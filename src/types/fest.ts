@@ -319,6 +319,39 @@ export interface PosterTemplate {
   updatedAt?: string;
 }
 
+export type FestivalLocale = 'en' | 'ml' | 'ar';
+
+export type PublicSectionKey =
+  | 'hero'
+  | 'championship'
+  | 'results'
+  | 'schedule'
+  | 'topScorers'
+  | 'posters'
+  | 'gallery'
+  | 'directory';
+
+export interface LocalizedThemeContent {
+  festivalName?: string;
+  institutionName?: string;
+  tagline?: string;
+  heroBannerText?: string;
+}
+
+export interface FestivalRecord {
+  id: string;
+  slug: string;
+  name: string;
+  year: string;
+  status: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
+  isDefault: boolean;
+  isLegacyRoot: boolean;
+  adminUid?: string;
+  adminEmail?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface PublicThemeSettings {
   /** Public visibility for house-wise championship standings; missing legacy values default to visible. */
   showHouseChampionshipLeaderboard?: boolean;
@@ -326,9 +359,11 @@ export interface PublicThemeSettings {
   /** Only the official festival name text uses this font. */
   festivalNameFont?: string;
   institutionName: string;
-  /** Inclusive local calendar dates in Asia/Kolkata (YYYY-MM-DD). */
+  /** Inclusive local calendar dates in configured festival timezone (YYYY-MM-DD). */
   festivalStartDate?: string;
   festivalEndDate?: string;
+  /** IANA timezone for festival status/dates; defaults to Asia/Kolkata when omitted. */
+  timezone?: string;
   tagline: string;
   year: string;
   primaryColor: string; // e.g. #2563EB or custom
@@ -341,6 +376,12 @@ export interface PublicThemeSettings {
   cardStyle: 'elevated' | 'glassmorphism' | 'bordered' | 'minimal';
   logoUrl?: string;
   heroBannerText: string;
+  /** Supported public locales and localized text overrides (English, Malayalam, Arabic). */
+  defaultLocale?: FestivalLocale;
+  enabledLocales?: FestivalLocale[];
+  localizedContent?: Partial<Record<FestivalLocale, LocalizedThemeContent>>;
+  /** Per-section public visibility toggles; omitted flags default to visible. */
+  publicSections?: Partial<Record<PublicSectionKey, boolean>>;
 }
 
 export type GreenRoomContestantStatus = 'CHECKED_IN' | 'ON_STAGE' | 'COMPLETED' | 'ABSENT';

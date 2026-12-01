@@ -63,12 +63,13 @@ describe('participant event registration counts', () => {
     expect(counts.get('part-2')).toBe(1);
   });
 
-  it('counts rejected registrations that remain in the registration records', () => {
+  it('excludes rejected and cancelled registrations from active event counts', () => {
     const counts = buildParticipantEventRegistrationCounts([
-      makeRegistration({ participantId: 'part-1', status: 'REJECTED' })
+      makeRegistration({ id: 'reg-rej', participantId: 'part-1', competitionId: 'cmp-1', status: 'REJECTED' }),
+      makeRegistration({ id: 'reg-can', participantId: 'part-1', competitionId: 'cmp-2', status: 'CANCELLED' })
     ]);
 
-    expect(counts.get('part-1')).toBe(1);
+    expect(counts.has('part-1')).toBe(false);
   });
 
   it('does not assign an entry by participant display name alone', () => {

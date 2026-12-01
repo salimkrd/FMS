@@ -14,6 +14,9 @@ export interface FirestoreUser {
   email: string;
   displayName: string;
   role: UserRole;
+  isChiefAdmin?: boolean; // True for installation-wide Chief Admin; festival-scoped Admins omit or set false
+  festivalId?: string; // Bound festival ID for festival-scoped ADMIN, TEAM_MANAGER, GREEN_ROOM_STAFF
+  festivalSlug?: string; // Bound public URL slug for automatic role routing
   teamId?: string; // Set only if role === 'TEAM_MANAGER'
   assignmentId?: string; // Set only if role === 'JUDGE'
   disabled?: boolean;

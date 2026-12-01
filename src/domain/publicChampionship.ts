@@ -1,4 +1,8 @@
 import type { CompetitionResult, ResultRank, Team } from '@/types/fest';
+import {
+  LEGACY_CHAMPIONSHIP_DIVISIONS,
+  type ChampionshipDivisionConfig,
+} from '@/domain/platformConfig';
 
 export type ChampionshipDivision = 'SENIOR' | 'GENERAL' | 'SUB_JUNIOR';
 
@@ -6,6 +10,36 @@ export interface DivisionTeamStanding extends Team {
   hasPublishedResults: true;
   pointsComplete: boolean;
   missingPointEntries: number;
+}
+
+function normalizeLabel(value: string): string {
+  return (value || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+}
+
+/**
+ * Resolves a category label against configured championship divisions.
+ * Falls back to legacy Sahithyolsav divisions when using LEGACY_CHAMPIONSHIP_DIVISIONS.
+ */
+export function resolveConfiguredDivision(
+  categoryName: string,
+  divisions: readonly ChampionshipDivisionConfig[] = LEGACY_CHAMPIONSHIP_DIVISIONS
+): string | null {
+  const normalized = normalizeLabel(categoryName);
+  if (!normalized) return null;
+
+  for (const division of divisions) {
+    const candidates = [division.label, ...division.categoryNames, ...(division.aliases || [])]
+      .map(normalizeLabel)
+      .filter(Boolean);
+    if (candidates.some(candidate => normalized === candidate || normalized.startsWith(candidate))) {
+      return division.id;
+    }
+  }
+  return null;
 }
 
 /**
@@ -48,14 +82,14 @@ export function getPublishedOfficialPoints(
 }
 
 /**
- * Builds division-specific team standings exclusively from published results.
- * A team appears only when it has a rank record in that division. Missing
- * persisted point values are flagged; no rank-based fallback is manufactured.
+ * Builds division-specific team standings exclusively from published results
+ * using either the legacy 3-division mapping or configured festival divisions.
  */
-export function buildDivisionTeamStandings(
+export function buildConfiguredDivisionTeamStandings(
   teams: Team[],
   results: CompetitionResult[],
-  division: ChampionshipDivision
+  divisionId: string,
+  divisions?: readonly ChampionshipDivisionConfig[]
 ): DivisionTeamStanding[] {
   interface Accumulator {
     totalPoints: number;
@@ -94,7 +128,10 @@ export function buildDivisionTeamStandings(
 
   results.forEach(result => {
     if (result.resultStatus !== 'PUBLISHED') return;
-    if (getChampionshipDivision(result.categoryName) !== division) return;
+    const matchedDivision = divisions
+      ? resolveConfiguredDivision(result.categoryName, divisions)
+      : getChampionshipDivision(result.categoryName);
+    if (matchedDivision !== divisionId) return;
 
     result.ranks.forEach(rank => {
       const team = resolveTeam(rank);
@@ -156,4 +193,17 @@ export function buildDivisionTeamStandings(
       if (b.thirdCount !== a.thirdCount) return b.thirdCount - a.thirdCount;
       return a.code.localeCompare(b.code);
     });
+}
+
+/**
+ * Builds division-specific team standings exclusively from published results.
+ * A team appears only when it has a rank record in that division. Missing
+ * persisted point values are flagged; no rank-based fallback is manufactured.
+ */
+export function buildDivisionTeamStandings(
+  teams: Team[],
+  results: CompetitionResult[],
+  division: ChampionshipDivision
+): DivisionTeamStanding[] {
+  return buildConfiguredDivisionTeamStandings(teams, results, division);
 }

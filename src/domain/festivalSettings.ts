@@ -58,9 +58,9 @@ export function validateFestivalDates(start: string, end: string): void {
   if (a > b) throw new Error('End Date must be on or after Start Date.');
 }
 
-export function indiaCalendarDate(date: Date = new Date()): string {
+export function festivalCalendarDate(timeZone: string = 'Asia/Kolkata', date: Date = new Date()): string {
   const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit'
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit'
   }).formatToParts(date);
   const year = parts.find(part => part.type === 'year')?.value;
   const month = parts.find(part => part.type === 'month')?.value;
@@ -68,13 +68,18 @@ export function indiaCalendarDate(date: Date = new Date()): string {
   return year + '-' + month + '-' + day;
 }
 
+export function indiaCalendarDate(date: Date = new Date()): string {
+  return festivalCalendarDate('Asia/Kolkata', date);
+}
+
 export function getFestivalStatus(
-  dates: Pick<PublicThemeSettings, 'festivalStartDate' | 'festivalEndDate'>,
-  today: string = indiaCalendarDate()
+  dates: Pick<PublicThemeSettings, 'festivalStartDate' | 'festivalEndDate' | 'timezone'>,
+  today?: string
 ): FestivalStatus {
+  const resolvedToday = today ?? festivalCalendarDate(dates.timezone || 'Asia/Kolkata');
   const a = dayNumber(dates.festivalStartDate || '');
   const b = dayNumber(dates.festivalEndDate || '');
-  const now = dayNumber(today);
+  const now = dayNumber(resolvedToday);
   if (a == null || b == null || now == null || a > b) return { phase: 'UNCONFIGURED', label: 'DATES NOT SET' };
   const totalDays = b - a + 1;
   if (now < a) return { phase: 'UPCOMING', label: 'UPCOMING', totalDays };

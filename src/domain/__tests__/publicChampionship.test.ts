@@ -114,7 +114,7 @@ describe('Public championship division standings', () => {
       totalPoints: 27,
       soloPoints: 11,
       groupPoints: 16,
-      firstCount: 0,
+      firstCount: 1,
       thirdCount: 1,
       pointsComplete: true
     });

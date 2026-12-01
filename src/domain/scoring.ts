@@ -6,6 +6,11 @@
  * lookup of (CompetitionType, Grade, Position).
  */
 
+import type {
+  ScoringProfileSettings,
+  TieBreakerPolicy,
+} from '@/domain/platformConfig';
+
 export type Grade = 'A+' | 'A' | 'B' | 'C' | 'NO_GRADE';
 export type PrizePosition = 1 | 2 | 3 | 'NO_PRIZE' | null;
 export type CompetitionType = 'SOLO' | 'GROUP';
@@ -199,6 +204,193 @@ export function assignCompetitionPositions<T extends { score: number }>(
     return {
       ...entry,
       rank: position <= 3 ? position as 1 | 2 | 3 : null
+    };
+  });
+}
+
+/**
+ * Named legacy preset preserving exact INSPIRATH / Sahithyolsav 2025 scoring behavior.
+ */
+export const SAHITHYOLSAV_LEGACY_SCORING_PROFILE: ScoringProfileSettings = {
+  schemaVersion: 1,
+  id: 'sahithyolsav-v1',
+  name: 'Sahithyolsav Official (Legacy)',
+  version: 1,
+  isLegacyPreset: true,
+  useGrades: true,
+  gradeBoundaries: [
+    { grade: 'A+', minPercentage: 90 },
+    { grade: 'A', minPercentage: 70 },
+    { grade: 'B', minPercentage: 60 },
+    { grade: 'C', minPercentage: 50 },
+  ],
+  pointsMatrix: SAHITHYOLSAV_POINTS_MATRIX,
+  tieBreakerPolicy: 'SHARED_DENSE_RANK',
+  championshipAggregation: 'COMBINED_SOLO_AND_GROUP',
+};
+
+/**
+ * Computes grade from percentage using a validated ScoringProfileSettings object.
+ * Defaults to SAHITHYOLSAV_LEGACY_SCORING_PROFILE when omitted.
+ */
+export function calculateGradeFromPercentageWithProfile(
+  percentage: number,
+  profile: ScoringProfileSettings = SAHITHYOLSAV_LEGACY_SCORING_PROFILE
+): Grade {
+  if (isNaN(percentage)) return 'NO_GRADE';
+  if (percentage < 0) {
+    throw new Error(`Invalid percentage: ${percentage}. Percentage cannot be negative.`);
+  }
+  if (percentage > 100) {
+    throw new Error(`Invalid percentage: ${percentage}. Percentage cannot exceed 100.`);
+  }
+  if (!profile.useGrades) {
+    return 'NO_GRADE';
+  }
+  const ordered = [...profile.gradeBoundaries].sort((a, b) => b.minPercentage - a.minPercentage);
+  for (const boundary of ordered) {
+    if (percentage >= boundary.minPercentage) {
+      return boundary.grade;
+    }
+  }
+  return 'NO_GRADE';
+}
+
+/**
+ * Looks up championship points using a configurable ScoringProfileSettings matrix.
+ */
+export function getChampionshipPointsWithProfile(
+  competitionType: CompetitionType,
+  grade: Grade,
+  position: PrizePosition,
+  profile: ScoringProfileSettings = SAHITHYOLSAV_LEGACY_SCORING_PROFILE
+): number {
+  const normalizedPos = normalizePosition(position);
+  const effectiveGrade: Grade = profile.useGrades ? grade : 'NO_GRADE';
+  const typeMatrix = profile.pointsMatrix[competitionType];
+  if (!typeMatrix) {
+    throw new Error(`Invalid competition type: ${competitionType}`);
+  }
+  const gradeRow = typeMatrix[effectiveGrade];
+  if (!gradeRow) {
+    throw new Error(`Invalid grade: ${effectiveGrade}`);
+  }
+  const points = gradeRow[normalizedPos];
+  if (points === undefined) {
+    throw new Error(`Missing points entry for (${competitionType}, ${effectiveGrade}, ${normalizedPos})`);
+  }
+  return points;
+}
+
+/**
+ * Assigns podium positions (1st, 2nd, 3rd) according to the configured tie-breaker policy.
+ */
+export function assignCompetitionPositionsWithPolicy<
+  T extends { score: number; primaryCriterionScore?: number; manualRank?: 1 | 2 | 3 | null }
+>(
+  entries: readonly T[],
+  policy: TieBreakerPolicy = 'SHARED_DENSE_RANK'
+): Array<T & { rank: 1 | 2 | 3 | null }> {
+  if (policy === 'MANUAL_ADMIN_OVERRIDE') {
+    const hasManualRanks = entries.some(entry => entry.manualRank !== undefined);
+    if (hasManualRanks) {
+      return [...entries]
+        .map((entry, index) => ({ entry, index }))
+        .sort((a, b) => {
+          const rankA = a.entry.manualRank ?? Number.MAX_SAFE_INTEGER;
+          const rankB = b.entry.manualRank ?? Number.MAX_SAFE_INTEGER;
+          return rankA - rankB || b.entry.score - a.entry.score || a.index - b.index;
+        })
+        .map(({ entry }) => ({
+          ...entry,
+          rank: entry.manualRank === 1 || entry.manualRank === 2 || entry.manualRank === 3 ? entry.manualRank : null,
+        }));
+    }
+  }
+
+  const sorted = entries
+    .map((entry, index) => ({ entry, index }))
+    .sort((a, b) => {
+      if (b.entry.score !== a.entry.score) return b.entry.score - a.entry.score;
+      if (policy === 'PRIMARY_CRITERION_TIEBREAK') {
+        const critA = a.entry.primaryCriterionScore ?? 0;
+        const critB = b.entry.primaryCriterionScore ?? 0;
+        if (critB !== critA) return critB - critA;
+      }
+      return a.index - b.index;
+    });
+
+  if (policy === 'STANDARD_COMPETITION_RANK') {
+    let previousKey = '';
+    let currentRank = 0;
+    return sorted.map(({ entry }, idx) => {
+      const key = `${entry.score}`;
+      if (idx === 0 || key !== previousKey) {
+        currentRank = idx + 1;
+        previousKey = key;
+      }
+      return {
+        ...entry,
+        rank: currentRank <= 3 ? (currentRank as 1 | 2 | 3) : null,
+      };
+    });
+  }
+
+  // SHARED_DENSE_RANK (and PRIMARY_CRITERION_TIEBREAK after sorting by primary criterion)
+  let previousScore: number | undefined;
+  let previousCriterion: number | undefined;
+  let position = 0;
+
+  return sorted.map(({ entry }) => {
+    const crit = policy === 'PRIMARY_CRITERION_TIEBREAK' ? (entry.primaryCriterionScore ?? 0) : undefined;
+    const isNewGroup =
+      previousScore === undefined ||
+      entry.score !== previousScore ||
+      (policy === 'PRIMARY_CRITERION_TIEBREAK' && crit !== previousCriterion);
+
+    if (isNewGroup) {
+      position += 1;
+      previousScore = entry.score;
+      previousCriterion = crit;
+    }
+
+    return {
+      ...entry,
+      rank: position <= 3 ? (position as 1 | 2 | 3) : null,
+    };
+  });
+}
+
+export interface ProfileEvaluatedEntry extends EvaluatedEntry {
+  scoringProfileId: string;
+  scoringProfileVersion: number;
+}
+
+/**
+ * Evaluates competition entries against a versioned ScoringProfileSettings instance
+ * and stamps each output with the profile ID and version for historical reproducibility.
+ */
+export function evaluateCompetitionEntriesWithProfile(
+  competitionType: CompetitionType,
+  entries: ScoredEntry[],
+  defaultMaxMarks: number = 100,
+  profile: ScoringProfileSettings = SAHITHYOLSAV_LEGACY_SCORING_PROFILE
+): ProfileEvaluatedEntry[] {
+  return entries.map(entry => {
+    const maxMarks = entry.maxMarks ?? defaultMaxMarks;
+    const percentage = Number(((entry.score / maxMarks) * 100).toFixed(2));
+    const grade = entry.grade ?? calculateGradeFromPercentageWithProfile(percentage, profile);
+    const normalizedPosition = normalizePosition(entry.position);
+    const officialPoints = getChampionshipPointsWithProfile(competitionType, grade, entry.position, profile);
+
+    return {
+      ...entry,
+      grade,
+      percentage,
+      normalizedPosition,
+      officialPoints,
+      scoringProfileId: profile.id,
+      scoringProfileVersion: profile.version,
     };
   });
 }

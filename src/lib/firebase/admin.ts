@@ -453,10 +453,14 @@ export function getAdminApp(): App | null {
     process.env.GOOGLE_APPLICATION_CREDENTIALS !== generatedWifConfigPath;
 
   if (isCustomProductionGac) {
+    if (!projectId) {
+      console.error('[Firebase Admin] Missing FIREBASE_ADMIN_PROJECT_ID or NEXT_PUBLIC_FIREBASE_PROJECT_ID for GOOGLE_APPLICATION_CREDENTIALS.');
+      return null;
+    }
     try {
       adminApp = initializeApp({
         credential: applicationDefault(),
-        projectId: projectId || 'inspirath-d6778',
+        projectId,
         storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET
       });
       return adminApp;
@@ -476,9 +480,14 @@ export function getAdminApp(): App | null {
         rawSa = Buffer.from(rawSa, 'base64').toString('utf-8');
       }
       const sa = JSON.parse(rawSa);
+      const resolvedProjectId = sa.project_id || projectId;
+      if (!resolvedProjectId) {
+        console.error('[Firebase Admin] Missing project_id in FIREBASE_ADMIN_SERVICE_ACCOUNT_JSON and env.');
+        return null;
+      }
       adminApp = initializeApp({
         credential: cert(sa),
-        projectId: sa.project_id || projectId || 'inspirath-d6778',
+        projectId: resolvedProjectId,
         storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET
       });
       return adminApp;

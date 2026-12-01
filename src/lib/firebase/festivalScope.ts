@@ -1,0 +1,178 @@
+/**
+ * Festival Data & Route Scope Resolver.
+ *
+ * Keeps existing INSPIRATH root-level Firestore collections and Storage paths
+ * untouched as the legacy default festival (`isLegacyRoot: true`), while isolating
+ * newly added festivals under `/festivals/{festivalId}/...` and `festivals/{festivalId}/...`.
+ */
+
+import type { FestivalRecord } from '@/types/fest';
+
+export const LEGACY_ROOT_FESTIVAL_ID = 'default';
+
+export const FESTIVAL_COLLECTION_NAMES = [
+  'users',
+  'categories',
+  'teams',
+  'participants',
+  'competitions',
+  'registrations',
+  'stages',
+  'schedules',
+  'judges',
+  'judgeAssignments',
+  'markEntries',
+  'greenRoomAssignments',
+  'greenRoomCounters',
+  'competitionMarkingLocks',
+  'results',
+  'pointsLedger',
+  'leaderboard',
+  'settings',
+  'auditLogs',
+  'systemCounters',
+  'participantLoginAttempts',
+  'galleryImages',
+  'resultPosters',
+  'resultPosterDrafts',
+] as const;
+
+export type FestivalCollectionName = (typeof FESTIVAL_COLLECTION_NAMES)[number];
+
+export interface FestivalScopeTarget {
+  festivalId: string;
+  slug?: string;
+  isLegacyRoot: boolean;
+}
+
+export function isValidFestivalId(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  return /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(trimmed);
+}
+
+export function assertValidFestivalId(festivalId: string): string {
+  if (!isValidFestivalId(festivalId)) {
+    throw new Error(`Security Violation: Invalid festivalId "${String(festivalId)}".`);
+  }
+  return festivalId.trim();
+}
+
+export function resolveFestivalScope(
+  festival?: Pick<FestivalRecord, 'id' | 'slug' | 'isLegacyRoot'> | null
+): FestivalScopeTarget {
+  if (!festival || festival.isLegacyRoot || festival.id === LEGACY_ROOT_FESTIVAL_ID) {
+    return {
+      festivalId: festival?.id || LEGACY_ROOT_FESTIVAL_ID,
+      slug: festival?.slug,
+      isLegacyRoot: true,
+    };
+  }
+
+  return {
+    festivalId: assertValidFestivalId(festival.id),
+    slug: festival.slug,
+    isLegacyRoot: false,
+  };
+}
+
+/**
+ * Returns the Firestore collection path for a given festival scope.
+ * Legacy root festival maps directly to root collections (e.g. `teams`),
+ * while isolated festivals map to `festivals/{festivalId}/teams`.
+ */
+export function getFestivalCollectionPath(
+  scope: FestivalScopeTarget,
+  collectionName: FestivalCollectionName
+): string {
+  if (scope.isLegacyRoot) {
+    return collectionName;
+  }
+  const id = assertValidFestivalId(scope.festivalId);
+  return `festivals/${id}/${collectionName}`;
+}
+
+/**
+ * Returns a Firestore document path inside the given festival scope.
+ */
+export function getFestivalDocPath(
+  scope: FestivalScopeTarget,
+  collectionName: FestivalCollectionName,
+  docId: string
+): string {
+  const cleanDocId = docId.trim();
+  if (!cleanDocId || cleanDocId.includes('/')) {
+    throw new Error(`Invalid document ID "${docId}" for collection "${collectionName}".`);
+  }
+  return `${getFestivalCollectionPath(scope, collectionName)}/${cleanDocId}`;
+}
+
+/**
+ * Returns a Firebase Storage object path scoped to the festival.
+ * Legacy root keeps `branding/...`, `participants/...`, `posters/...`, `gallery/...`, `exports/...`.
+ * Isolated festivals store under `festivals/{festivalId}/...`.
+ */
+export function getFestivalStoragePath(
+  scope: FestivalScopeTarget,
+  relativePath: string
+): string {
+  const normalized = relativePath.replace(/^\/+/, '');
+  if (!normalized || normalized.includes('..') || normalized.startsWith('festivals/')) {
+    throw new Error(`Invalid storage relative path "${relativePath}".`);
+  }
+  if (scope.isLegacyRoot) {
+    return normalized;
+  }
+  const id = assertValidFestivalId(scope.festivalId);
+  return `festivals/${id}/${normalized}`;
+}
+
+/**
+ * Builds public and portal URLs for a festival.
+ * Legacy root keeps `/` and `/admin` / `/team` canonical URLs;
+ * additional festivals use `/f/{slug}` scoped routes on the same domain.
+ */
+export function buildFestivalPortalUrls(scope: FestivalScopeTarget): {
+  publicHome: string;
+  publicCompetition: string;
+  publicChampionship: string;
+  publicDirectory: string;
+  publicPosters: string;
+  publicGallery: string;
+  adminDashboard: string;
+  teamPortal: string;
+  greenRoomPortal: string;
+  judgeLogin: string;
+  participantLogin: string;
+} {
+  if (scope.isLegacyRoot || !scope.slug) {
+    return {
+      publicHome: '/',
+      publicCompetition: '/public/competition',
+      publicChampionship: '/public/championship',
+      publicDirectory: '/public/directory',
+      publicPosters: '/public/posters',
+      publicGallery: '/gallery',
+      adminDashboard: '/admin',
+      teamPortal: '/team',
+      greenRoomPortal: '/admin/green-room',
+      judgeLogin: '/judge/login',
+      participantLogin: '/participant/login',
+    };
+  }
+
+  const prefix = `/f/${encodeURIComponent(scope.slug)}`;
+  return {
+    publicHome: prefix,
+    publicCompetition: `${prefix}/competition`,
+    publicChampionship: `${prefix}/championship`,
+    publicDirectory: `${prefix}/directory`,
+    publicPosters: `${prefix}/posters`,
+    publicGallery: `${prefix}/gallery`,
+    adminDashboard: `${prefix}/admin`,
+    teamPortal: `${prefix}/team`,
+    greenRoomPortal: `${prefix}/admin/green-room`,
+    judgeLogin: `${prefix}/judge/login`,
+    participantLogin: `${prefix}/participant/login`,
+  };
+}
