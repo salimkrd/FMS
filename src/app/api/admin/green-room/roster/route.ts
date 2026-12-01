@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { GreenRoomService } from '@/services/greenRoomService';
+import { AuthService } from '@/services/authService';
+import { resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import { handleApiError } from '@/lib/apiErrorHelper';
 
 function extractToken(req: NextRequest): string {
@@ -20,6 +22,9 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    const operator = await AuthService.assertAdminOrGreenRoom(idToken);
+    const scope = resolveApiFestivalScope(req, operator);
+
     const { searchParams } = new URL(req.url);
     const competitionId = searchParams.get('competitionId');
 
@@ -30,7 +35,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const roster = await GreenRoomService.getCompetitionRoster(competitionId, idToken);
+    const roster = await GreenRoomService.getCompetitionRoster(competitionId, idToken, scope);
     return NextResponse.json({ success: true, roster }, { status: 200 });
   } catch (error: unknown) {
     return handleApiError(error);

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { TeamService } from '@/services/teamService';
+import { resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 
 /**
  * Public Team Manager Account Activation Endpoint
@@ -8,6 +9,7 @@ import { TeamService } from '@/services/teamService';
  */
 export async function POST(req: NextRequest) {
   try {
+    const scope = resolveApiFestivalScope(req);
     const body = await req.json().catch(() => ({}));
 
     // Mode 1: Code Verification / Preview
@@ -19,7 +21,7 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
-      const verified = await TeamService.verifyInvitationCode(code, email, teamId);
+      const verified = await TeamService.verifyInvitationCode(code, email, teamId, scope);
       return NextResponse.json({ success: true, ...verified }, { status: 200 });
     }
 
@@ -44,7 +46,8 @@ export async function POST(req: NextRequest) {
       code,
       email,
       newPassword,
-      teamId
+      teamId,
+      scope
     });
 
     return NextResponse.json(result, { status: 200 });

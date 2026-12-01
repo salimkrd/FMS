@@ -26,7 +26,7 @@ type PortalData = { profile: Profile; events: Entry[]; summary: {
 
 export default function ParticipantDashboard() {
   const router = useRouter();
-  const { theme, themeSyncState } = useFest();
+  const { theme, themeSyncState, portalUrls, scopedHeaders } = useFest();
   const [data, setData] = useState<PortalData | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -46,13 +46,13 @@ export default function ParticipantDashboard() {
       const res = await fetch('/api/participant/me', {
         cache: 'no-store',
         credentials: 'same-origin',
-        headers: { Accept: 'application/json' }
+        headers: scopedHeaders({ Accept: 'application/json' })
       });
       if (res.status === 401) {
         setData(null);
         hasLoadedOnce.current = false;
         setError('');
-        router.replace('/participant/login');
+        router.replace(portalUrls.participantLogin);
         return;
       }
       const json = await res.json().catch(() => ({}));
@@ -68,10 +68,10 @@ export default function ParticipantDashboard() {
       setError(err instanceof Error ? err.message : 'Unable to load participant details.');
     } finally {
       requestInFlight.current = false;
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [router]);
+    setLoading(false);
+    setRefreshing(false);
+  }
+}, [router, portalUrls.participantLogin, scopedHeaders]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
@@ -103,7 +103,7 @@ export default function ParticipantDashboard() {
       return;
     }
     setData(null);
-    router.replace('/participant/login');
+    router.replace(portalUrls.participantLogin);
     router.refresh();
   };
 
@@ -126,7 +126,7 @@ export default function ParticipantDashboard() {
         <div className="flex gap-2 justify-center">
           <button type="button" onClick={() => { setLoading(true); void refresh(); }}
             className="text-sm font-bold rounded-lg border px-4 py-2">Retry</button>
-          <Link href="/participant/login" className="text-sm font-bold text-white bg-[#2563EB] rounded-lg px-4 py-2">Sign In</Link>
+          <Link href={portalUrls.participantLogin} className="text-sm font-bold text-white bg-[#2563EB] rounded-lg px-4 py-2">Sign In</Link>
         </div>
       </div>
     </div>

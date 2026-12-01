@@ -59,7 +59,7 @@ function formatSubmittedAt(value: string) {
 
 function ConfirmationContent() {
   const searchParams = useSearchParams();
-  const { theme } = useFest();
+  const { theme, portalUrls, scopedHeaders } = useFest();
   const [sessionData] = useState<StoredJudgeSession | null>(readStoredSession);
   const assignmentId = searchParams.get('assignmentId') || sessionData?.assignment?.id || '';
   const competitionId = searchParams.get('competitionId') || sessionData?.assignment?.competitionId || '';
@@ -89,7 +89,7 @@ function ConfirmationContent() {
       try {
         const response = await fetch('/api/judge/confirmation', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: scopedHeaders({ 'Content-Type': 'application/json' }),
           cache: 'no-store',
           credentials: 'same-origin',
           body: JSON.stringify({ assignmentId, competitionId, secret, verificationHash })
@@ -105,7 +105,7 @@ function ConfirmationContent() {
     };
     void loadReceipt();
     return () => { active = false; };
-  }, [assignmentId, competitionId, verificationHash, secret]);
+  }, [assignmentId, competitionId, verificationHash, secret, scopedHeaders]);
 
   const downloadReceiptPdf = () => {
     if (!receipt) return;
@@ -138,7 +138,7 @@ function ConfirmationContent() {
               <div className="min-w-0">
                 <h1 className="text-base font-extrabold text-slate-950">Receipt verification failed</h1>
                 <p className="mt-1 text-xs leading-5 text-red-700">{error}</p>
-                <Link href="/judge/login" className="mt-4 inline-flex"><Button variant="outline" size="sm">Return to Judge Login</Button></Link>
+                <Link href={portalUrls.judgeLogin} className="mt-4 inline-flex"><Button variant="outline" size="sm">Return to Judge Login</Button></Link>
               </div>
             </div>
           </div>
@@ -238,7 +238,7 @@ function ConfirmationContent() {
             </div>
 
             <div className="no-print flex flex-col gap-2 pt-1 sm:flex-row sm:items-center sm:justify-between">
-              <Link href="/judge/login"><Button variant="outline" size="md" className="w-full sm:w-auto">Return to Judge Login</Button></Link>
+              <Link href={portalUrls.judgeLogin}><Button variant="outline" size="md" className="w-full sm:w-auto">Return to Judge Login</Button></Link>
               <Button variant="primary" size="md" className="w-full bg-slate-950 hover:bg-slate-800 sm:w-auto" leftIcon={<Printer className="h-4 w-4" />} onClick={downloadReceiptPdf}>Print / Save Receipt PDF</Button>
             </div>
           </>

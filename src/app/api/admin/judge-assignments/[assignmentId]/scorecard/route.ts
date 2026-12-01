@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { JudgeService } from '@/services/judgeService';
+import { AuthService } from '@/services/authService';
 import { syncWorkloadIdentityToken } from '@/lib/firebase/admin';
+import { resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import { handleApiError } from '@/lib/apiErrorHelper';
 
 /**
@@ -26,8 +28,10 @@ export async function GET(
       );
     }
 
+    const adminUser = await AuthService.assertAdmin(adminIdToken);
+    const scope = resolveApiFestivalScope(req, adminUser);
     const { assignmentId } = await params;
-    const scorecard = await JudgeService.getAdminScorecard(assignmentId, adminIdToken);
+    const scorecard = await JudgeService.getAdminScorecard(assignmentId, adminIdToken, scope);
     return NextResponse.json({ success: true, scorecard }, {
       status: 200,
       headers: { 'Cache-Control': 'no-store, private' }

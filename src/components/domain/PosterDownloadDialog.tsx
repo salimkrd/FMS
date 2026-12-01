@@ -15,6 +15,7 @@ import {
   FileText
 } from 'lucide-react';
 import type { CompetitionResult, PosterTemplate, PublicThemeSettings } from '@/types/fest';
+import { useSafeFest } from '@/context/FestContext';
 import { ResultPosterPreview } from '@/components/domain/ResultPosterPreview';
 import { exportPosterAsPng } from '@/utils/canvasExport';
 
@@ -24,6 +25,7 @@ interface PosterDownloadDialogProps {
 }
 
 export function PosterDownloadDialog({ result, theme }: PosterDownloadDialogProps) {
+  const fest = useSafeFest();
   const [open, setOpen] = useState(false);
   const [templates, setTemplates] = useState<PosterTemplate[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
@@ -55,7 +57,11 @@ export function PosterDownloadDialog({ result, theme }: PosterDownloadDialogProp
     setLoading(true);
     setLoadError('');
 
-    fetch('/api/posters/public-templates', { cache: 'no-store', signal: controller.signal })
+    fetch('/api/posters/public-templates', {
+      cache: 'no-store',
+      signal: controller.signal,
+      headers: fest?.scopedHeaders()
+    })
       .then(async response => {
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error || 'Could not load released poster templates.');

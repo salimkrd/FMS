@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { JudgeService } from '@/services/judgeService';
+import { resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 
 /**
  * Server API Endpoint for Judge Mark Recording
@@ -8,6 +9,7 @@ import { JudgeService } from '@/services/judgeService';
  */
 export async function POST(req: NextRequest) {
   try {
+    const scope = resolveApiFestivalScope(req);
     const body = await req.json();
     const { action, assignmentId, competitionId, secret, rosterVersion, scores, remarks } = body;
 
@@ -25,7 +27,8 @@ export async function POST(req: NextRequest) {
         secret,
         rosterVersion,
         scores,
-        remarks
+        remarks,
+        scope
       });
       return NextResponse.json(result, { status: 200 });
     }
@@ -36,7 +39,8 @@ export async function POST(req: NextRequest) {
         competitionId,
         secret,
         rosterVersion,
-        scores
+        scores,
+        scope
       });
       return NextResponse.json(result, { status: 200 });
     }

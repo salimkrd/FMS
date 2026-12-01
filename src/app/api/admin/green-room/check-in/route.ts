@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { GreenRoomService } from '@/services/greenRoomService';
+import { AuthService } from '@/services/authService';
+import { resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import { handleApiError } from '@/lib/apiErrorHelper';
 
 function extractToken(req: NextRequest, body?: unknown): string {
@@ -28,6 +30,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const operator = await AuthService.assertAdminOrGreenRoom(idToken);
+    const scope = resolveApiFestivalScope(req, operator);
+
     const { competitionId, participantIdentifier, manualCodeLetter, notes, checkInMethod } = body;
     if (!competitionId || !participantIdentifier) {
       return NextResponse.json(
@@ -42,7 +47,8 @@ export async function POST(req: NextRequest) {
       checkInMethod,
       manualCodeLetter,
       notes,
-      operatorIdToken: idToken
+      operatorIdToken: idToken,
+      scope
     });
 
     return NextResponse.json(result, { status: 200 });

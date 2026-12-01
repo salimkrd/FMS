@@ -21,10 +21,15 @@ const inputStyle = 'w-full rounded-lg border border-slate-200 bg-white px-3 py-2
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <label className="block space-y-1.5 text-xs font-medium text-slate-600"><span>{label}</span>{children}</label>;
 }
-async function templateRequest(method = 'GET', body?: unknown): Promise<PosterTemplate[]> {
+async function templateRequest(method = 'GET', body?: unknown, extraHeaders?: Record<string, string>): Promise<PosterTemplate[]> {
   const token = await auth?.currentUser?.getIdToken();
   if (!token) throw new Error('Please sign in as an administrator to save templates.');
-  const response = await fetch('/api/posters/templates', { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}), cache: 'no-store' });
+  const response = await fetch('/api/posters/templates', {
+    method,
+    headers: { ...(extraHeaders || {}), Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+    cache: 'no-store'
+  });
   const payload = await response.json();
   if (!response.ok) throw new Error(payload.error || 'Could not save the template.');
   return payload.templates;
@@ -46,7 +51,7 @@ async function readArtwork(file: File, background: boolean): Promise<string> {
 }
 
 export function PosterTemplateEditor() {
-  const { results, theme } = useFest();
+  const { results, theme, scopedHeaders } = useFest();
   const [config, setConfig] = useState<PosterConfig>(() => createPosterPreset());
   const [resultId, setResultId] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>('announcement');
@@ -91,7 +96,7 @@ export function PosterTemplateEditor() {
     setTemplateSyncState('loading');
     setTemplateSyncError('');
     try {
-      const items = await templateRequest();
+      const items = await templateRequest('GET', undefined, scopedHeaders());
       setTemplates(items);
       setTemplateSyncState('ready');
       setTemplateSyncError('');
@@ -106,7 +111,7 @@ export function PosterTemplateEditor() {
       refreshInFlight.current = false;
       if (showLoading) setTemplatesLoading(false);
     }
-  }, []);
+  }, [scopedHeaders]);
 
   useEffect(() => {
     if (!auth) {
@@ -224,7 +229,7 @@ export function PosterTemplateEditor() {
         const checked = validatePosterConfig(config);
         const updatedTemplates = await templateRequest('PUT', {
           template: { id, name: templateName.trim(), config: checked, released },
-        });
+        }, scopedHeaders());
         setTemplates(updatedTemplates);
         setTemplateSyncState('ready');
         setTemplateSyncError('');
@@ -251,7 +256,7 @@ export function PosterTemplateEditor() {
       if (!token) throw new Error('Please sign in as an administrator to delete templates.');
       const response = await fetch(`/api/posters/templates?id=${encodeURIComponent(template.id)}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: scopedHeaders({ Authorization: `Bearer ${token}` }),
         cache: 'no-store',
       });
       const payload = await response.json();

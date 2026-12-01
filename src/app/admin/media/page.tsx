@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { ArrowUpRight, Download, Globe, Layers3, ShieldCheck, Sparkles, Palette, Users } from 'lucide-react';
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { PosterTemplateEditor } from '@/components/domain/PosterTemplateEditor';
+import { useFest } from '@/context/FestContext';
 
 const workflow = [
   { number: '01', title: 'Design one reusable template', description: 'Build the layout once. Use the sample preview while designing, or select a published competition to check the same design with real winners.', icon: Layers3 },
@@ -12,6 +13,7 @@ const workflow = [
 ];
 
 export default function MediaManagementPage() {
+  const { portalUrls } = useFest();
   return (
     <AdminLayout>
       <div className="mx-auto w-full max-w-[1600px] space-y-5 pb-8 sm:space-y-6">
@@ -28,7 +30,7 @@ export default function MediaManagementPage() {
               </p>
             </div>
             <Link
-              href="/public/posters"
+              href={portalUrls.publicPosters}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-100 sm:w-auto"
@@ -36,7 +38,7 @@ export default function MediaManagementPage() {
               <Globe className="h-4 w-4" /> Preview public gallery <ArrowUpRight className="h-4 w-4" />
             </Link>
             <Link
-              href="/admin/media/gallery"
+              href={`${portalUrls.adminDashboard}/media/gallery`}
               className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-200 sm:w-auto"
             >
               <ArrowUpRight className="h-4 w-4" /> Open Gallery Manager

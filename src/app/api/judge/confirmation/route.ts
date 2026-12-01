@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminDb, syncWorkloadIdentityToken } from '@/lib/firebase/admin';
+import { getAdminFestivalCollection, getAdminFestivalDoc, resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import { verifyHash, JudgeAssignmentRecord } from '@/domain/judgeAuth';
 import {
   buildGreenRoomRosterSnapshot,
@@ -29,15 +30,16 @@ export async function POST(req: NextRequest) {
       return error('The receipt link is incomplete. Open the receipt from the completed judge session.', 400);
     }
 
+    const scope = resolveApiFestivalScope(req);
     const db = getAdminDb();
     if (!db) return error('The receipt verification service is temporarily unavailable.', 503);
 
-    const assignmentRef = db.collection('judgeAssignments').doc(assignmentId);
-    const markEntryRef = db.collection('markEntries').doc(`me-${assignmentId}`);
+    const assignmentRef = getAdminFestivalDoc(db, scope, 'judgeAssignments', assignmentId);
+    const markEntryRef = getAdminFestivalDoc(db, scope, 'markEntries', `me-${assignmentId}`);
     const [assignmentDoc, markEntryDoc, competitionDoc] = await Promise.all([
       assignmentRef.get(),
       markEntryRef.get(),
-      db.collection('competitions').doc(competitionId).get()
+      getAdminFestivalDoc(db, scope, 'competitions', competitionId).get()
     ]);
 
     if (!assignmentDoc.exists || !markEntryDoc.exists || !competitionDoc.exists) {
@@ -82,10 +84,10 @@ export async function POST(req: NextRequest) {
     // registration IDs or participant identity to the judge.
     if (Array.isArray(markEntry.codeRegistrationSnapshot)) {
       const [rosterSnapshot, registrationsSnapshot] = await Promise.all([
-        db.collection('greenRoomAssignments')
+        getAdminFestivalCollection(db, scope, 'greenRoomAssignments')
           .where('competitionId', '==', competitionId)
           .get(),
-        db.collection('registrations')
+        getAdminFestivalCollection(db, scope, 'registrations')
           .where('competitionId', '==', competitionId)
           .get()
       ]);
@@ -138,10 +140,10 @@ export async function POST(req: NextRequest) {
       // Backward-compatible legacy receipt reconstruction still uses the same
       // fail-closed canonical mapping; duplicate codes are never overwritten.
       const [rosterSnapshot, registrationsSnapshot] = await Promise.all([
-        db.collection('greenRoomAssignments')
+        getAdminFestivalCollection(db, scope, 'greenRoomAssignments')
           .where('competitionId', '==', competitionId)
           .get(),
-        db.collection('registrations')
+        getAdminFestivalCollection(db, scope, 'registrations')
           .where('competitionId', '==', competitionId)
           .get()
       ]);

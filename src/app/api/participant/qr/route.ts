@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getParticipantSession } from '@/services/participantPortalAuth';
+import { getAdminFestivalCollection } from '@/lib/firebase/festivalApiScope';
 import { QrSignerService } from '@/services/qrSignerService';
 import { countParticipantRegisteredCompetitions } from '@/domain/registrationCounts';
 
@@ -11,10 +12,11 @@ export async function GET(req: NextRequest) {
     if (typeof bib !== 'string' || !bib) {
       return NextResponse.json({ error: 'Participant has no assigned bib number.' }, { status: 400 });
     }
+    const regsCol = getAdminFestivalCollection(session.db, session.scope, 'registrations');
     const [soloRegistrations, leaderRegistrations, legacyGroupRegistrations] = await Promise.all([
-      session.db.collection('registrations').where('participantId', '==', session.id).get(),
-      session.db.collection('registrations').where('groupLeaderId', '==', session.id).get(),
-      session.db.collection('registrations').where('groupMembers', 'array-contains', session.id).get()
+      regsCol.where('participantId', '==', session.id).get(),
+      regsCol.where('groupLeaderId', '==', session.id).get(),
+      regsCol.where('groupMembers', 'array-contains', session.id).get()
     ]);
     const registrationDocs = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
     [...soloRegistrations.docs, ...leaderRegistrations.docs, ...legacyGroupRegistrations.docs]

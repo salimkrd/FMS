@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminDb, syncWorkloadIdentityToken } from '@/lib/firebase/admin';
+import { getAdminFestivalCollection, resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import { AuthService } from '@/services/authService';
 import { handleApiError } from '@/lib/apiErrorHelper';
 
@@ -18,7 +19,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    await AuthService.assertAdmin(adminIdToken);
+    const adminUser = await AuthService.assertAdmin(adminIdToken);
+    const scope = resolveApiFestivalScope(req, adminUser);
 
     const db = getAdminDb();
     if (!db) {
@@ -35,11 +37,11 @@ export async function POST(req: NextRequest) {
     const isConfirmed = body.confirm === true || url.searchParams.get('confirm') === 'true';
 
     // 1. Fetch all existing competition IDs from Firestore
-    const competitionsSnap = await db.collection('competitions').get();
+    const competitionsSnap = await getAdminFestivalCollection(db, scope, 'competitions').get();
     const existingCompetitionIds = new Set(competitionsSnap.docs.map(d => d.id));
 
     // 2. Query all judge assignments and detect orphaned entries
-    const judgeAssignSnap = await db.collection('judgeAssignments').get();
+    const judgeAssignSnap = await getAdminFestivalCollection(db, scope, 'judgeAssignments').get();
     const orphanedJudgeAssignments: FirebaseFirestore.DocumentReference[] = [];
     const orphanedJudgeDetails: Array<{ id: string; competitionId: string; judgeName: string }> = [];
 
@@ -57,7 +59,7 @@ export async function POST(req: NextRequest) {
     });
 
     // 3. Query all mark entries and detect orphaned entries
-    const markEntriesSnap = await db.collection('markEntries').get();
+    const markEntriesSnap = await getAdminFestivalCollection(db, scope, 'markEntries').get();
     const orphanedMarkEntries: FirebaseFirestore.DocumentReference[] = [];
     const orphanedMarkDetails: Array<{ id: string; competitionId: string }> = [];
 

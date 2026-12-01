@@ -1,16 +1,18 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { getAdminDb, syncWorkloadIdentityToken } from '@/lib/firebase/admin';
+import { getAdminFestivalDoc, resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import { loadParticipantPhotoForExport } from '@/services/participantPhotoExportService';
 
 /** Public same-origin copy of the authoritative festival logo for clean canvas exports.
  * It accepts no user supplied URL, and reuses SSRF-hardened pinned HTTPS fetching.
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     await syncWorkloadIdentityToken();
+    const scope = resolveApiFestivalScope(req);
     const db = getAdminDb();
     if (!db) throw new Error('Database unavailable');
-    const snapshot = await db.collection('settings').doc('publicTheme').get();
+    const snapshot = await getAdminFestivalDoc(db, scope, 'settings', 'publicTheme').get();
     const logoUrl = snapshot.data()?.logoUrl;
     if (!logoUrl || typeof logoUrl !== 'string') {
       return NextResponse.json({ error: 'Festival logo not configured.' }, { status: 404 });

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { TeamService } from '@/services/teamService';
+import { AuthService } from '@/services/authService';
+import { resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import { handleApiError } from '@/lib/apiErrorHelper';
 
 function extractToken(req: NextRequest, body?: unknown): string {
@@ -31,7 +33,9 @@ export async function GET(
       );
     }
 
-    const team = await TeamService.getTeam(id, adminIdToken);
+    const adminUser = await AuthService.assertAdmin(adminIdToken);
+    const scope = resolveApiFestivalScope(req, adminUser);
+    const team = await TeamService.getTeam(id, adminIdToken, scope);
     if (!team) {
       return NextResponse.json({ error: 'Team not found' }, { status: 404 });
     }
@@ -57,12 +61,15 @@ export async function PATCH(
       );
     }
 
+    const adminUser = await AuthService.assertAdmin(adminIdToken);
+    const scope = resolveApiFestivalScope(req, adminUser);
+
     if (body.action === 'SET_STATUS') {
-      const updated = await TeamService.setTeamStatus(adminIdToken, id, Boolean(body.enabled));
+      const updated = await TeamService.setTeamStatus(adminIdToken, id, Boolean(body.enabled), scope);
       return NextResponse.json({ success: true, team: updated }, { status: 200 });
     }
 
-    const updated = await TeamService.updateTeamInfo(adminIdToken, id, body);
+    const updated = await TeamService.updateTeamInfo(adminIdToken, id, body, scope);
     return NextResponse.json({ success: true, team: updated }, { status: 200 });
   } catch (err: unknown) {
     return handleApiError(err);

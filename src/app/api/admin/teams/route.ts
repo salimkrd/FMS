@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { TeamService } from '@/services/teamService';
+import { AuthService } from '@/services/authService';
+import { resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import { handleApiError } from '@/lib/apiErrorHelper';
 
 function extractToken(req: NextRequest, body?: unknown): string {
@@ -25,7 +27,9 @@ export async function GET(req: NextRequest) {
         { status: 401 }
       );
     }
-    const teams = await TeamService.listTeams(adminIdToken);
+    const adminUser = await AuthService.assertAdmin(adminIdToken);
+    const scope = resolveApiFestivalScope(req, adminUser);
+    const teams = await TeamService.listTeams(adminIdToken, scope);
     return NextResponse.json({ teams }, { status: 200 });
   } catch (err: unknown) {
     return handleApiError(err);
@@ -46,6 +50,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const adminUser = await AuthService.assertAdmin(adminIdToken);
+    const scope = resolveApiFestivalScope(req, adminUser);
+
     const result = await TeamService.createTeamWithManager(adminIdToken, {
       name: body.name,
       code: body.code,
@@ -54,7 +61,8 @@ export async function POST(req: NextRequest) {
       managerEmail: body.managerEmail,
       managerName: body.managerName,
       managerPhone: body.managerPhone,
-      appUrl: getTrustedAppUrl(req)
+      appUrl: getTrustedAppUrl(req),
+      scope
     });
 
     return NextResponse.json({

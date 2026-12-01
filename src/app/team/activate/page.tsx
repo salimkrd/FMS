@@ -11,7 +11,7 @@ import { FestivalLogo, FestivalStatusBadge } from '@/components/domain/FestivalB
 import { UNIFIED_STAFF_LOGIN_ROUTE, buildStaffLoginUrl } from '@/lib/authRoutes';
 
 function TeamActivateForm() {
-  const { theme } = useFest();
+  const { theme, portalUrls, scopedHeaders, festivalScope } = useFest();
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -53,7 +53,7 @@ function TeamActivateForm() {
     try {
       const res = await fetch('/api/team/activate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: scopedHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           code: trimmedCode,
           email: trimmedEmail || undefined,
@@ -122,7 +122,16 @@ function TeamActivateForm() {
                 <Button
                   variant="primary"
                   className="w-full justify-center gap-2 py-3 shadow-md shadow-blue-600/20"
-                  onClick={() => router.push(buildStaffLoginUrl({ email: activatedTeam.email, onboarding: 'complete' }))}
+                  onClick={() => {
+                    if (festivalScope.isLegacyRoot) {
+                      router.push(buildStaffLoginUrl({ email: activatedTeam.email, onboarding: 'complete' }));
+                      return;
+                    }
+                    const params = new URLSearchParams();
+                    if (activatedTeam.email) params.set('email', activatedTeam.email);
+                    params.set('onboarding', 'complete');
+                    router.push(`${portalUrls.login}?${params.toString()}`);
+                  }}
                 >
                   <span>Proceed to Manager Login</span>
                   <ArrowRight className="w-4 h-4" />

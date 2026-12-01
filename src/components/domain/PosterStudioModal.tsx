@@ -20,7 +20,7 @@ function PosterPreviewContent({ result, onClose }: {
   result: CompetitionResult;
   onClose: () => void;
 }) {
-  const { theme } = useFest();
+  const { theme, portalUrls } = useFest();
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [downloadComplete, setDownloadComplete] = useState(false);
@@ -62,7 +62,7 @@ function PosterPreviewContent({ result, onClose }: {
             {isDownloading ? 'Preparing poster…' : 'Download PNG'}
           </Button>
           <Link
-            href="/admin/media"
+            href={`${portalUrls.adminDashboard}/media`}
             onClick={onClose}
             className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#2563EB] px-3 text-xs font-medium text-white hover:bg-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
           >
@@ -82,7 +82,7 @@ function PosterPreviewContent({ result, onClose }: {
             {isPublic ? 'A released version is available on the public site.' : 'This poster is not released to the public site.'}
           </p>
           {isPublic && (
-            <Link href={`/public/competition/${result.competitionId}#poster`} onClick={onClose} className="mt-2 inline-block text-xs font-semibold text-[#2563EB] hover:underline">
+            <Link href={`${portalUrls.publicCompetition}/${result.competitionId}#poster`} onClick={onClose} className="mt-2 inline-block text-xs font-semibold text-[#2563EB] hover:underline">
               View public poster
             </Link>
           )}

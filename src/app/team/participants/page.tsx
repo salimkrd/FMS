@@ -25,7 +25,9 @@ export default function TeamParticipantsPage() {
     categories,
     addParticipant,
     updateParticipant,
-    deleteParticipant
+    deleteParticipant,
+    festivalScope,
+    festivalId
   } = useFest();
 
   const team = currentTeamUser
@@ -90,7 +92,12 @@ export default function TeamParticipantsPage() {
     }
 
     if (photoFile) {
-      const photoUrl = await uploadParticipantPhoto(participantId, photoFile);
+      const photoUrl = await uploadParticipantPhoto(
+        participantId,
+        photoFile,
+        'firebase',
+        festivalScope.isLegacyRoot ? undefined : festivalId
+      );
       await updateParticipant(participantId, { photoUrl });
     }
     return participantId;

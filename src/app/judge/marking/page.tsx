@@ -3,6 +3,7 @@
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import { useFest } from '@/context/FestContext';
 import { JudgeLayout } from '@/components/layout/JudgeLayout';
 import { calculateGrade } from '@/domain/scoring';
 import { isValidJudgeMarkText, isValidJudgeTotalMark } from '@/domain/judgeMarks';
@@ -112,6 +113,7 @@ function readStoredSession(): StoredJudgeSession | null {
 function JudgeMarkingContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { portalUrls, scopedHeaders } = useFest();
   const [sessionData] = useState<StoredJudgeSession | null>(readStoredSession);
 
   const assignmentId = searchParams.get('assignmentId') || sessionData?.assignment?.id || '';
@@ -141,7 +143,9 @@ function JudgeMarkingContent() {
   const autoSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const autoSaveRevisionRef = useRef(0);
   const latestDraftRef = useRef<DraftSnapshot>({ scores: {}, remarks: '' });
-  latestDraftRef.current = { scores, remarks };
+  useEffect(() => {
+    latestDraftRef.current = { scores, remarks };
+  }, [scores, remarks]);
 
   const loadSession = useCallback(async () => {
     if (!assignmentId || !competitionId || !secret) {
@@ -158,7 +162,7 @@ function JudgeMarkingContent() {
     try {
       const response = await fetch('/api/judge/session', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: scopedHeaders({ 'Content-Type': 'application/json' }),
         cache: 'no-store',
         credentials: 'same-origin',
         body: JSON.stringify({ assignmentId, competitionId, secret })
@@ -172,7 +176,7 @@ function JudgeMarkingContent() {
           competitionId,
           hash: result.verificationHash || ''
         });
-        router.replace(`/judge/confirmation?${params.toString()}`);
+        router.replace(`${portalUrls.judgeConfirmation}?${params.toString()}`);
         return;
       }
 
@@ -308,11 +312,12 @@ function JudgeMarkingContent() {
     setDraftSavedNotice(false);
   };
 
+  const activeCompetitionId = competition?.id;
   const saveMarks = useCallback(async (
     action: 'DRAFT' | 'SUBMIT',
     snapshot: DraftSnapshot = latestDraftRef.current
   ) => {
-    if (!assignmentId || !secret || !competition?.id || !rosterVersion) {
+    if (!assignmentId || !secret || !activeCompetitionId || !rosterVersion) {
       throw new Error('Your verified Green Room roster session is missing. Refresh the judge session before saving.');
     }
     if (contestants.length === 0) {
@@ -335,13 +340,13 @@ function JudgeMarkingContent() {
 
     const response = await fetch('/api/judge/marks', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: scopedHeaders({ 'Content-Type': 'application/json' }),
       cache: 'no-store',
       credentials: 'same-origin',
       body: JSON.stringify({
         action,
         assignmentId,
-        competitionId: competition.id,
+        competitionId: activeCompetitionId,
         secret,
         rosterVersion,
         scores: validatedScores,
@@ -351,7 +356,7 @@ function JudgeMarkingContent() {
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || `Could not ${action.toLowerCase()} the scorecard.`);
     return result;
-  }, [assignmentId, secret, competition?.id, rosterVersion, contestants, maxMarksTotal]);
+  }, [assignmentId, secret, activeCompetitionId, rosterVersion, contestants, maxMarksTotal, scopedHeaders]);
 
   useEffect(() => {
     if (!isDirty || syncState !== 'ready' || contestants.length === 0 || !rosterVersion || submitting) return;
@@ -446,7 +451,7 @@ function JudgeMarkingContent() {
         competitionId: competition?.id || competitionId,
         hash: result.verificationHash
       });
-      router.push(`/judge/confirmation?${params.toString()}`);
+      router.push(`${portalUrls.judgeConfirmation}?${params.toString()}`);
     } catch (error) {
       setSubmissionError(error instanceof Error ? error.message : 'Could not submit the final scorecard.');
       setAutoSaveState(isDirty ? 'error' : autoSaveState);
@@ -548,7 +553,7 @@ function JudgeMarkingContent() {
                 <p className="mt-1 text-xs leading-5">{sessionError}</p>
                 <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                   <Button size="sm" variant="outline" onClick={loadSession} isLoading={refreshing}>Retry sync</Button>
-                  <Link href="/judge/login"><Button size="sm" variant="secondary">Return to Judge Login</Button></Link>
+                  <Link href={portalUrls.judgeLogin}><Button size="sm" variant="secondary">Return to Judge Login</Button></Link>
                 </div>
               </div>
             </div>

@@ -1,5 +1,7 @@
 import { randomUUID } from 'crypto';
 import { getAdminDb } from '@/lib/firebase/admin';
+import { getAdminFestivalCollection, getAdminFestivalDoc } from '@/lib/firebase/festivalApiScope';
+import { resolveFestivalScope, type FestivalScopeTarget } from '@/lib/firebase/festivalScope';
 import type { VerifiedUserContext } from '@/services/authService';
 import {
   getKolkataDateInput,
@@ -12,7 +14,10 @@ export class CompetitionScheduleService {
    * Idempotently promotes due schedule slots to LIVE using festival-local
    * Asia/Kolkata date/time. Completion is deliberately never inferred from endTime.
    */
-  static async activateDueSlots(now: Date = new Date()): Promise<{
+  static async activateDueSlots(
+    now: Date = new Date(),
+    scope: FestivalScopeTarget = resolveFestivalScope(null)
+  ): Promise<{
     checkedAt: string;
     activatedSlots: number;
     competitionsMarkedLive: number;
@@ -24,7 +29,7 @@ export class CompetitionScheduleService {
     const nowIso = now.toISOString();
     // Query only today's timetable in India time; this keeps frequent portal polling efficient.
     const todayDate = getKolkataDateInput(now);
-    const dueSnapshot = await db.collection('schedules').where('date', '==', todayDate).get();
+    const dueSnapshot = await getAdminFestivalCollection(db, scope, 'schedules').where('date', '==', todayDate).get();
     const dueCompetitionIds = new Set<string>();
 
     for (const slotDoc of dueSnapshot.docs) {
@@ -47,8 +52,8 @@ export class CompetitionScheduleService {
 
     for (const competitionId of dueCompetitionIds) {
       const result = await db.runTransaction(async transaction => {
-        const competitionRef = db.collection('competitions').doc(competitionId);
-        const slotsQuery = db.collection('schedules').where('competitionId', '==', competitionId);
+        const competitionRef = getAdminFestivalDoc(db, scope, 'competitions', competitionId);
+        const slotsQuery = getAdminFestivalCollection(db, scope, 'schedules').where('competitionId', '==', competitionId);
         const [competitionSnapshot, slotsSnapshot] = await Promise.all([
           transaction.get(competitionRef),
           transaction.get(slotsQuery)
@@ -99,7 +104,13 @@ export class CompetitionScheduleService {
    * A Green Room Admin/Staff member confirms the whole competition is over.
    * The operation updates all schedule slots and the parent competition atomically.
    */
-  static async completeCompetition(competitionId: string, operator: VerifiedUserContext): Promise<{
+  static async completeCompetition(
+    competitionId: string,
+    operator: VerifiedUserContext,
+    scope: FestivalScopeTarget = resolveFestivalScope(
+      operator.festivalId ? { id: operator.festivalId, slug: operator.festivalSlug, isLegacyRoot: false } : null
+    )
+  ): Promise<{
     competitionId: string;
     scheduleStatus: 'COMPLETED';
     completedAt: string;
@@ -115,8 +126,8 @@ export class CompetitionScheduleService {
 
     const now = new Date().toISOString();
     const result = await db.runTransaction(async transaction => {
-      const competitionRef = db.collection('competitions').doc(competitionId);
-      const slotsQuery = db.collection('schedules').where('competitionId', '==', competitionId);
+      const competitionRef = getAdminFestivalDoc(db, scope, 'competitions', competitionId);
+      const slotsQuery = getAdminFestivalCollection(db, scope, 'schedules').where('competitionId', '==', competitionId);
       const [competitionSnapshot, slotsSnapshot] = await Promise.all([
         transaction.get(competitionRef),
         transaction.get(slotsQuery)
@@ -152,7 +163,7 @@ export class CompetitionScheduleService {
         updatedAt: now
       });
 
-      const auditRef = db.collection('auditLogs').doc(randomUUID());
+      const auditRef = getAdminFestivalDoc(db, scope, 'auditLogs', randomUUID());
       transaction.set(auditRef, {
         action: 'COMPETITION_MARKED_COMPLETED',
         actorId: operator.uid,
@@ -189,7 +200,13 @@ export class CompetitionScheduleService {
    * Reverses the most recent, unreverted Green Room completion.
    * Original per-slot states are restored from the completion audit record.
    */
-  static async reopenCompetition(competitionId: string, operator: VerifiedUserContext): Promise<{
+  static async reopenCompetition(
+    competitionId: string,
+    operator: VerifiedUserContext,
+    scope: FestivalScopeTarget = resolveFestivalScope(
+      operator.festivalId ? { id: operator.festivalId, slug: operator.festivalSlug, isLegacyRoot: false } : null
+    )
+  ): Promise<{
     competitionId: string;
     scheduleStatus: 'SCHEDULED' | 'LIVE';
     restoredSlots: number;
@@ -204,11 +221,11 @@ export class CompetitionScheduleService {
 
     const now = new Date().toISOString();
     const result = await db.runTransaction(async transaction => {
-      const competitionRef = db.collection('competitions').doc(competitionId);
-      const slotsQuery = db.collection('schedules').where('competitionId', '==', competitionId);
+      const competitionRef = getAdminFestivalDoc(db, scope, 'competitions', competitionId);
+      const slotsQuery = getAdminFestivalCollection(db, scope, 'schedules').where('competitionId', '==', competitionId);
       // Query by the single-field targetDocId index, then filter/sort locally.
       // This avoids requiring a new Firestore composite index for recovery.
-      const auditQuery = db.collection('auditLogs')
+      const auditQuery = getAdminFestivalCollection(db, scope, 'auditLogs')
         .where('targetDocId', '==', competitionId);
 
       const [competitionSnapshot, slotsSnapshot, auditSnapshot] = await Promise.all([
@@ -273,7 +290,7 @@ export class CompetitionScheduleService {
         revertedByRole: operator.role
       });
 
-      const undoAuditRef = db.collection('auditLogs').doc(randomUUID());
+      const undoAuditRef = getAdminFestivalDoc(db, scope, 'auditLogs', randomUUID());
       transaction.set(undoAuditRef, {
         action: 'COMPETITION_COMPLETION_REVERTED',
         actorId: operator.uid,

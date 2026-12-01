@@ -1,6 +1,8 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { NextRequest } from 'next/server';
 import { getAdminDb, syncWorkloadIdentityToken } from '@/lib/firebase/admin';
+import { getAdminFestivalCollection, getAdminFestivalDoc, resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
+import { resolveFestivalScope, type FestivalScopeTarget } from '@/lib/firebase/festivalScope';
 
 /**
  * Participant access is server-only. Never sign a Firebase client user into an
@@ -62,16 +64,17 @@ export const PARTICIPANT_COOKIE_OPTIONS = {
   maxAge: SESSION_SECONDS
 };
 
-function createSession(participantId: string): string {
+function createSession(participantId: string, festivalId: string): string {
   const payload = Buffer.from(JSON.stringify({
     participantId,
+    festivalId,
     expiry: Date.now() + SESSION_SECONDS * 1000,
     nonce: randomBytes(16).toString('hex')
   }), 'utf8').toString('base64url');
   return payload + '.' + sign(payload);
 }
 
-function verifySession(token: string | undefined): string | null {
+function verifySession(token: string | undefined): { participantId: string; festivalId?: string } | null {
   if (!token || token.length > 2048) return null;
   const parts = token.split('.');
   if (parts.length !== 2) return null;
@@ -86,21 +89,31 @@ function verifySession(token: string | undefined): string | null {
         typeof parsed.expiry !== 'number' || parsed.expiry <= Date.now() ||
         parsed.expiry > Date.now() + (SESSION_SECONDS + 60) * 1000 ||
         typeof parsed.nonce !== 'string') return null;
-    return parsed.participantId;
+    return {
+      participantId: parsed.participantId,
+      festivalId: typeof parsed.festivalId === 'string' && parsed.festivalId.trim() ? parsed.festivalId.trim() : undefined,
+    };
   } catch {
     return null;
   }
 }
 
 export async function getParticipantSession(request: NextRequest) {
-  const participantId = verifySession(request.cookies.get(COOKIE_NAME)?.value);
-  if (!participantId) return null;
+  const parsed = verifySession(request.cookies.get(COOKIE_NAME)?.value);
+  if (!parsed) return null;
+  const requestScope = resolveApiFestivalScope(request);
+  const scope: FestivalScopeTarget = parsed.festivalId
+    ? resolveFestivalScope({ id: parsed.festivalId, isLegacyRoot: parsed.festivalId === 'default' })
+    : requestScope;
+  if (request.headers.get('x-festival-id') && !requestScope.isLegacyRoot && scope.festivalId !== requestScope.festivalId) {
+    return null;
+  }
   await syncWorkloadIdentityToken().catch(() => {});
   const db = getAdminDb();
   if (!db) return null;
-  const snapshot = await db.collection('participants').doc(participantId).get();
+  const snapshot = await getAdminFestivalDoc(db, scope, 'participants', parsed.participantId).get();
   if (!snapshot.exists || snapshot.data()?.portalDisabled === true) return null;
-  return { id: participantId, data: snapshot.data()!, db };
+  return { id: parsed.participantId, data: snapshot.data()!, db, scope };
 }
 
 /**
@@ -113,15 +126,15 @@ export async function getParticipantSession(request: NextRequest) {
  * Fail Closed: If the transaction cannot be executed, it throws an error and
  * blocks the login attempt rather than allowing unauthorized access.
  */
-async function reserveLoginAttempt(bib: string, request: NextRequest): Promise<boolean> {
+async function reserveLoginAttempt(bib: string, request: NextRequest, scope: FestivalScopeTarget): Promise<boolean> {
   const db = getAdminDb();
   if (!db) throw new Error('Participant service unavailable.');
   const ip = (request.headers.get('x-real-ip') ||
     request.headers.get('x-forwarded-for')?.split(',').at(-1) ||
     'unknown').trim().slice(0, 120);
 
-  const bibRef = db.collection('participantLoginAttempts').doc('bib-' + digest(bib));
-  const ipRef = db.collection('participantLoginAttempts').doc('ip-' + digest(ip));
+  const bibRef = getAdminFestivalDoc(db, scope, 'participantLoginAttempts', 'bib-' + digest(bib));
+  const ipRef = getAdminFestivalDoc(db, scope, 'participantLoginAttempts', 'ip-' + digest(ip));
   const refs = [
     { ref: bibRef, limit: MAX_ATTEMPTS_BIB },
     { ref: ipRef, limit: MAX_ATTEMPTS_IP }
@@ -169,15 +182,15 @@ async function reserveLoginAttempt(bib: string, request: NextRequest): Promise<b
  * 1. Resets the Bib failed attempt counter to 0 so legitimate repeat logins are never locked out.
  * 2. Decrements the IP counter so legitimate logins do not count towards the shared network failure limit.
  */
-async function onLoginSuccess(bib: string, request: NextRequest): Promise<void> {
+async function onLoginSuccess(bib: string, request: NextRequest, scope: FestivalScopeTarget): Promise<void> {
   const db = getAdminDb();
   if (!db) return;
   const ip = (request.headers.get('x-real-ip') ||
     request.headers.get('x-forwarded-for')?.split(',').at(-1) ||
     'unknown').trim().slice(0, 120);
 
-  const bibRef = db.collection('participantLoginAttempts').doc('bib-' + digest(bib));
-  const ipRef = db.collection('participantLoginAttempts').doc('ip-' + digest(ip));
+  const bibRef = getAdminFestivalDoc(db, scope, 'participantLoginAttempts', 'bib-' + digest(bib));
+  const ipRef = getAdminFestivalDoc(db, scope, 'participantLoginAttempts', 'ip-' + digest(ip));
 
   try {
     await db.runTransaction(async txn => {
@@ -209,6 +222,7 @@ async function onLoginSuccess(bib: string, request: NextRequest): Promise<void> 
 export async function loginParticipant(request: NextRequest, bibInput: unknown, dob: unknown) {
   // Validate the signing key before checking credentials.
   getSecret();
+  const scope = resolveApiFestivalScope(request);
   const bib = normalizeBib(bibInput);
   const birthDate = typeof dob === 'string' ? normalizeDob(dob) : null;
   if (!bib || !birthDate) {
@@ -218,14 +232,14 @@ export async function loginParticipant(request: NextRequest, bibInput: unknown, 
 
   // Atomically check and reserve an attempt slot inside a transaction.
   // Fails closed if rate-limit writes cannot be safely completed.
-  const allowed = await reserveLoginAttempt(bib, request);
+  const allowed = await reserveLoginAttempt(bib, request, scope);
   if (!allowed) {
     return { ok: false as const, limited: true };
   }
 
   const db = getAdminDb();
   if (!db) throw new Error('Participant service unavailable.');
-  const matches = await db.collection('participants').where('bib', '==', bib).limit(2).get();
+  const matches = await getAdminFestivalCollection(db, scope, 'participants').where('bib', '==', bib).limit(2).get();
   // Fail closed on duplicate Bib numbers. Never pick the first arbitrarily,
   // including when two participants have the same date of birth.
   if (matches.size !== 1) {
@@ -242,6 +256,6 @@ export async function loginParticipant(request: NextRequest, bibInput: unknown, 
   }
 
   // Release the reservation and clear Bib counter on successful login so legitimate repeat logins are never blocked
-  await onLoginSuccess(bib, request);
-  return { ok: true as const, token: createSession(participantId) };
+  await onLoginSuccess(bib, request, scope);
+  return { ok: true as const, token: createSession(participantId, scope.festivalId) };
 }

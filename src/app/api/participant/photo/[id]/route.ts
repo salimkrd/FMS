@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { AuthService } from '@/services/authService';
 import { getParticipantSession } from '@/services/participantPortalAuth';
 import { getAdminDb, syncWorkloadIdentityToken } from '@/lib/firebase/admin';
+import { getAdminFestivalDoc, resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import { loadParticipantPhotoForExport } from '@/services/participantPhotoExportService';
 
 /**
@@ -21,12 +22,14 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
     if (idToken) {
       await syncWorkloadIdentityToken();
+      const user = await AuthService.verifySession(idToken);
+      const scope = resolveApiFestivalScope(req, user);
       const db = getAdminDb();
       if (!db) throw new Error('Participant database unavailable.');
-      const participantDoc = await db.collection('participants').doc(id).get();
+      const participantDoc = await getAdminFestivalDoc(db, scope, 'participants', id).get();
       if (!participantDoc.exists) return NextResponse.json({ error: 'Participant not found.' }, { status: 404 });
       const data = participantDoc.data()!;
-      await AuthService.assertTeamManager(idToken, data.teamId || '');
+      await AuthService.assertTeamManager(idToken, data.teamId || '', scope);
       photoUrl = data.photoUrl;
     } else {
       const session = await getParticipantSession(req);

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { AuthService } from '@/services/authService';
 import { PointsLedgerService } from '@/services/pointsLedgerService';
 import { getAdminDb, syncWorkloadIdentityToken } from '@/lib/firebase/admin';
+import { getAdminFestivalDoc, resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import type { CompetitionRankInput } from '@/domain/ledger';
 import type { CompetitionType } from '@/domain/scoring';
 
@@ -29,14 +30,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Validation Error: Provide 1–100 unique result IDs.' }, { status: 400 });
     }
 
-    await AuthService.assertAdmin(adminIdToken);
+    const adminUser = await AuthService.assertAdmin(adminIdToken);
+    const scope = resolveApiFestivalScope(req, adminUser);
     const db = getAdminDb();
     if (!db) {
       return NextResponse.json({ error: 'Database service unavailable.' }, { status: 503 });
     }
 
     const ids = resultIds as string[];
-    const snapshots = await Promise.all(ids.map(id => db.collection('results').doc(id).get()));
+    const snapshots = await Promise.all(ids.map(id => getAdminFestivalDoc(db, scope, 'results', id).get()));
     const results = snapshots.map((snapshot, index) => {
       if (!snapshot.exists) throw new Error(`Validation Error: Result "${ids[index]}" was not found.`);
       const result = snapshot.data()!;
@@ -58,7 +60,7 @@ export async function POST(req: NextRequest) {
       };
     });
 
-    const outcome = await PointsLedgerService.publishResultsPoints({ results, adminIdToken });
+    const outcome = await PointsLedgerService.publishResultsPoints({ results, adminIdToken, scope });
     return NextResponse.json(outcome, { status: 200 });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Internal Server Error';

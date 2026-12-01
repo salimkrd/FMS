@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { getAdminDb, getAdminStorage } from '@/lib/firebase/admin';
+import { getAdminFestivalCollection, getAdminFestivalDoc } from '@/lib/firebase/festivalApiScope';
+import { getFestivalStoragePath, resolveFestivalScope, type FestivalScopeTarget } from '@/lib/firebase/festivalScope';
 import { AuthService } from '@/services/authService';
 import { isGalleryAlbumId, isGalleryStatus, type GalleryAlbumId, type GalleryImage, type GalleryStatus } from '@/domain/gallery';
 
@@ -50,8 +52,10 @@ export class GalleryService {
     albumId?: GalleryAlbumId;
     offset?: number;
     limit?: number;
+    scope?: FestivalScopeTarget;
   } = {}): Promise<{ images: GalleryImage[]; total: number; nextOffset: number; hasMore: boolean }> {
-    const collection = database().collection('galleryImages');
+    const scope = options.scope ?? resolveFestivalScope(null);
+    const collection = getAdminFestivalCollection(database(), scope, 'galleryImages');
     const snapshot = options.includeUnpublished
       ? await collection.get()
       : await collection.where('status', '==', 'PUBLISHED').get();
@@ -80,9 +84,13 @@ export class GalleryService {
       title: unknown;
       caption: unknown;
       altText: unknown;
+      scope?: FestivalScopeTarget;
     },
   ): Promise<GalleryImage> {
     const admin = await AuthService.assertAdmin(adminIdToken);
+    const scope = input.scope ?? resolveFestivalScope(
+      admin.festivalId ? { id: admin.festivalId, slug: admin.festivalSlug, isLegacyRoot: false } : null
+    );
     if (!isGalleryAlbumId(input.albumId)) throw new Error('Validation error: Choose a valid gallery album.');
 
     const title = cleanText(input.title, 'Photo title', 100, true);
@@ -96,7 +104,7 @@ export class GalleryService {
     if (!bucket.name) throw new Error('Gallery image storage bucket is not configured.');
 
     const id = randomUUID();
-    const storagePath = `gallery/${input.albumId}/${id}.${input.extension}`;
+    const storagePath = getFestivalStoragePath(scope, `gallery/${input.albumId}/${id}.${input.extension}`);
     const downloadToken = randomUUID();
     const object = bucket.file(storagePath);
     const imageUrl = `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(storagePath)}?alt=media&token=${downloadToken}`;
@@ -127,7 +135,7 @@ export class GalleryService {
     };
 
     try {
-      await database().collection('galleryImages').doc(id).set(record);
+      await getAdminFestivalDoc(database(), scope, 'galleryImages', id).set(record);
     } catch (error) {
       await object.delete({ ignoreNotFound: true }).catch(() => undefined);
       throw error;
@@ -145,14 +153,18 @@ export class GalleryService {
       caption?: unknown;
       altText?: unknown;
       status?: unknown;
+      scope?: FestivalScopeTarget;
     },
   ): Promise<GalleryImage> {
     const admin = await AuthService.assertAdmin(adminIdToken);
+    const scope = input.scope ?? resolveFestivalScope(
+      admin.festivalId ? { id: admin.festivalId, slug: admin.festivalSlug, isLegacyRoot: false } : null
+    );
     if (typeof idValue !== 'string' || !/^[a-zA-Z0-9_-]{8,100}$/.test(idValue)) {
       throw new Error('Validation error: Invalid gallery image ID.');
     }
 
-    const ref = database().collection('galleryImages').doc(idValue);
+    const ref = getAdminFestivalDoc(database(), scope, 'galleryImages', idValue);
     const existing = await ref.get();
     if (!existing.exists) throw new Error('Gallery image not found.');
 
@@ -180,10 +192,16 @@ export class GalleryService {
     return image;
   }
 
-  static async publishAllDrafts(adminIdToken: string): Promise<number> {
+  static async publishAllDrafts(
+    adminIdToken: string,
+    scopeOverride?: FestivalScopeTarget
+  ): Promise<number> {
     const admin = await AuthService.assertAdmin(adminIdToken);
+    const scope = scopeOverride ?? resolveFestivalScope(
+      admin.festivalId ? { id: admin.festivalId, slug: admin.festivalSlug, isLegacyRoot: false } : null
+    );
     const db = database();
-    const drafts = await db.collection('galleryImages').where('status', '==', 'DRAFT').get();
+    const drafts = await getAdminFestivalCollection(db, scope, 'galleryImages').where('status', '==', 'DRAFT').get();
     if (drafts.empty) return 0;
 
     const now = new Date().toISOString();
@@ -203,19 +221,27 @@ export class GalleryService {
     return drafts.docs.length;
   }
 
-  static async delete(adminIdToken: string, idValue: unknown): Promise<void> {
-    await AuthService.assertAdmin(adminIdToken);
+  static async delete(
+    adminIdToken: string,
+    idValue: unknown,
+    scopeOverride?: FestivalScopeTarget
+  ): Promise<void> {
+    const admin = await AuthService.assertAdmin(adminIdToken);
+    const scope = scopeOverride ?? resolveFestivalScope(
+      admin.festivalId ? { id: admin.festivalId, slug: admin.festivalSlug, isLegacyRoot: false } : null
+    );
     if (typeof idValue !== 'string' || !/^[a-zA-Z0-9_-]{8,100}$/.test(idValue)) {
       throw new Error('Validation error: Invalid gallery image ID.');
     }
 
     const db = database();
-    const ref = db.collection('galleryImages').doc(idValue);
+    const ref = getAdminFestivalDoc(db, scope, 'galleryImages', idValue);
     const snapshot = await ref.get();
     if (!snapshot.exists) throw new Error('Gallery image not found.');
 
     const storagePath = snapshot.data()?.storagePath;
-    if (typeof storagePath === 'string' && storagePath.startsWith('gallery/')) {
+    const expectedPrefix = getFestivalStoragePath(scope, 'gallery/');
+    if (typeof storagePath === 'string' && storagePath.startsWith(expectedPrefix)) {
       const storage = getAdminStorage();
       if (storage) await storage.bucket().file(storagePath).delete({ ignoreNotFound: true });
     }

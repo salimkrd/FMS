@@ -3,13 +3,17 @@ import { auth } from '@/lib/firebase/client';
 export async function uploadParticipantPhoto(
   participantId: string,
   file: File,
-  authMode: 'firebase' | 'participant' = 'firebase'
+  authMode: 'firebase' | 'participant' = 'firebase',
+  festivalId?: string
 ): Promise<string> {
   if (!participantId) throw new Error('Participant ID is required.');
   const form = new FormData();
   form.append('photo', file);
 
   const headers: Record<string, string> = {};
+  if (festivalId) {
+    headers['x-festival-id'] = festivalId;
+  }
   if (authMode === 'firebase') {
     const user = auth?.currentUser;
     if (!user) throw new Error('Please sign in again before uploading a photo.');

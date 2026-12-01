@@ -13,6 +13,8 @@
 import { randomUUID } from 'crypto';
 import { getRandomAvailableCodeLetter } from './greenRoomCodeAllocator';
 import { getAdminDb } from '@/lib/firebase/admin';
+import { getAdminFestivalCollection, getAdminFestivalDoc } from '@/lib/firebase/festivalApiScope';
+import { resolveFestivalScope, type FestivalScopeTarget } from '@/lib/firebase/festivalScope';
 import { AuthService } from './authService';
 import {
   codeLetterToIndex,
@@ -34,6 +36,7 @@ export interface CheckInContestantParams {
   manualCodeLetter?: string;
   notes?: string;
   operatorIdToken: string;
+  scope?: FestivalScopeTarget;
 }
 
 export interface CheckInResult {
@@ -51,6 +54,7 @@ export interface ReassignCodeParams {
   newCodeLetter: string;
   reason: string;
   operatorIdToken: string;
+  scope?: FestivalScopeTarget;
 }
 
 export interface UpdateStatusParams {
@@ -58,6 +62,7 @@ export interface UpdateStatusParams {
   registrationId: string;
   status: GreenRoomContestantStatus;
   operatorIdToken: string;
+  scope?: FestivalScopeTarget;
 }
 
 export class GreenRoomService {
@@ -67,6 +72,9 @@ export class GreenRoomService {
    */
   static async checkInContestant(params: CheckInContestantParams): Promise<CheckInResult> {
     const operator = await AuthService.assertAdminOrGreenRoom(params.operatorIdToken);
+    const scope = params.scope ?? resolveFestivalScope(
+      operator.festivalId ? { id: operator.festivalId, slug: operator.festivalSlug, isLegacyRoot: false } : null
+    );
     const db = getAdminDb();
     if (!db) {
       throw new Error('Database Unavailable: Cannot process Green Room check-in.');
@@ -78,7 +86,7 @@ export class GreenRoomService {
     }
 
     // 1. Fetch competition document
-    const compDoc = await db.collection('competitions').doc(competitionId).get();
+    const compDoc = await getAdminFestivalDoc(db, scope, 'competitions', competitionId).get();
     if (!compDoc.exists) {
       throw new Error(`Validation Error: Competition "${competitionId}" not found.`);
     }
@@ -128,7 +136,7 @@ export class GreenRoomService {
     ].filter((value): value is string => typeof value === 'string' && value.trim().length > 0)));
 
     // 3. Find matching registration for this competition
-    const regsSnap = await db.collection('registrations')
+    const regsSnap = await getAdminFestivalCollection(db, scope, 'registrations')
       .where('competitionId', '==', competitionId)
       .get();
 
@@ -171,7 +179,7 @@ export class GreenRoomService {
 
     if (!matchingRegDoc) {
       // Check if participant is registered for a DIFFERENT competition to give a helpful diagnostic
-      const allRegsSnap = await db.collection('registrations').limit(100).get();
+      const allRegsSnap = await getAdminFestivalCollection(db, scope, 'registrations').limit(100).get();
       const otherReg = allRegsSnap.docs.find(doc => {
         const data = doc.data();
         return candidateIdentifiers.some(cid =>
@@ -203,14 +211,14 @@ export class GreenRoomService {
 
     // 5. Transactional Code Letter Assignment
     const assignmentDocId = `${competitionId}_${registrationId}`;
-    const assignmentRef = db.collection('greenRoomAssignments').doc(assignmentDocId);
-    const counterRef = db.collection('greenRoomCounters').doc(competitionId);
-    const lockRef = db.collection('competitionMarkingLocks').doc(competitionId);
-    const assignmentQuery = db.collection('greenRoomAssignments')
+    const assignmentRef = getAdminFestivalDoc(db, scope, 'greenRoomAssignments', assignmentDocId);
+    const counterRef = getAdminFestivalDoc(db, scope, 'greenRoomCounters', competitionId);
+    const lockRef = getAdminFestivalDoc(db, scope, 'competitionMarkingLocks', competitionId);
+    const assignmentQuery = getAdminFestivalCollection(db, scope, 'greenRoomAssignments')
       .where('competitionId', '==', competitionId);
-    const registrationQuery = db.collection('registrations')
+    const registrationQuery = getAdminFestivalCollection(db, scope, 'registrations')
       .where('competitionId', '==', competitionId);
-    const auditLogRef = db.collection('auditLogs').doc(`audit-${randomUUID()}`);
+    const auditLogRef = getAdminFestivalDoc(db, scope, 'auditLogs', `audit-${randomUUID()}`);
 
     let assignedCode = '';
     let isExisting = false;
@@ -449,6 +457,9 @@ export class GreenRoomService {
    */
   static async reassignCodeLetter(params: ReassignCodeParams): Promise<FirestoreGreenRoomAssignment> {
     const operator = await AuthService.assertAdminOrGreenRoom(params.operatorIdToken);
+    const scope = params.scope ?? resolveFestivalScope(
+      operator.festivalId ? { id: operator.festivalId, slug: operator.festivalSlug, isLegacyRoot: false } : null
+    );
     const db = getAdminDb();
     if (!db) {
       throw new Error('Database Unavailable: Cannot reassign Code Letter.');
@@ -466,7 +477,7 @@ export class GreenRoomService {
 
     // Invariant: Lock Code Letter reassignment once judge draft marking begins, marks are submitted, or results are finalized.
     // 1. Check if official results exist or have been published
-    const resDoc = await db.collection('results').doc(`res-${competitionId}`).get();
+    const resDoc = await getAdminFestivalDoc(db, scope, 'results', `res-${competitionId}`).get();
     if (resDoc.exists) {
       const resData = resDoc.data();
       if (['PUBLISHED', 'READY_TO_PUBLISH', 'SEALED'].includes(resData?.resultStatus) || resData?.published === true) {
@@ -477,7 +488,7 @@ export class GreenRoomService {
     }
 
     // 2. Check if draft mark entries or submitted scorecards exist with marks
-    const markEntriesSnap = await db.collection('markEntries')
+    const markEntriesSnap = await getAdminFestivalCollection(db, scope, 'markEntries')
       .where('competitionId', '==', competitionId)
       .get();
     const hasActiveMarks = markEntriesSnap.docs.some(doc => {
@@ -496,7 +507,7 @@ export class GreenRoomService {
     }
 
     // 3. Check if any judge assignment has status SUBMITTED
-    const judgeAssignSnap = await db.collection('judgeAssignments')
+    const judgeAssignSnap = await getAdminFestivalCollection(db, scope, 'judgeAssignments')
       .where('competitionId', '==', competitionId)
       .where('status', '==', 'SUBMITTED')
       .limit(1)
@@ -509,7 +520,7 @@ export class GreenRoomService {
     }
 
     // 4. Check if competition is marked COMPLETED
-    const compDoc = await db.collection('competitions').doc(competitionId).get();
+    const compDoc = await getAdminFestivalDoc(db, scope, 'competitions', competitionId).get();
     if (compDoc.exists && compDoc.data()?.status === 'COMPLETED') {
       throw new Error(
         `Lock Error: Code Letter reassignment is locked. Competition status is marked as COMPLETED.`
@@ -517,13 +528,13 @@ export class GreenRoomService {
     }
 
     const assignmentDocId = `${competitionId}_${registrationId}`;
-    const assignmentRef = db.collection('greenRoomAssignments').doc(assignmentDocId);
-    const counterRef = db.collection('greenRoomCounters').doc(competitionId);
-    const auditLogRef = db.collection('auditLogs').doc(`audit-${randomUUID()}`);
-    const lockRef = db.collection('competitionMarkingLocks').doc(competitionId);
-    const assignmentQuery = db.collection('greenRoomAssignments')
+    const assignmentRef = getAdminFestivalDoc(db, scope, 'greenRoomAssignments', assignmentDocId);
+    const counterRef = getAdminFestivalDoc(db, scope, 'greenRoomCounters', competitionId);
+    const auditLogRef = getAdminFestivalDoc(db, scope, 'auditLogs', `audit-${randomUUID()}`);
+    const lockRef = getAdminFestivalDoc(db, scope, 'competitionMarkingLocks', competitionId);
+    const assignmentQuery = getAdminFestivalCollection(db, scope, 'greenRoomAssignments')
       .where('competitionId', '==', competitionId);
-    const registrationQuery = db.collection('registrations')
+    const registrationQuery = getAdminFestivalCollection(db, scope, 'registrations')
       .where('competitionId', '==', competitionId);
 
     let updatedAssignment: FirestoreGreenRoomAssignment | null = null;
@@ -666,6 +677,9 @@ export class GreenRoomService {
    */
   static async updateContestantStatus(params: UpdateStatusParams): Promise<FirestoreGreenRoomAssignment> {
     const operator = await AuthService.assertAdminOrGreenRoom(params.operatorIdToken);
+    const scope = params.scope ?? resolveFestivalScope(
+      operator.festivalId ? { id: operator.festivalId, slug: operator.festivalSlug, isLegacyRoot: false } : null
+    );
     const db = getAdminDb();
     if (!db) {
       throw new Error('Database Unavailable: Cannot update contestant status.');
@@ -673,7 +687,7 @@ export class GreenRoomService {
 
     const { competitionId, registrationId, status } = params;
     const assignmentDocId = `${competitionId}_${registrationId}`;
-    const assignmentRef = db.collection('greenRoomAssignments').doc(assignmentDocId);
+    const assignmentRef = getAdminFestivalDoc(db, scope, 'greenRoomAssignments', assignmentDocId);
 
     const docSnap = await assignmentRef.get();
     if (!docSnap.exists) {
@@ -689,7 +703,7 @@ export class GreenRoomService {
     const updated = (await assignmentRef.get()).data() as FirestoreGreenRoomAssignment;
 
     // Log status change
-    await db.collection('auditLogs').add({
+    await getAdminFestivalCollection(db, scope, 'auditLogs').add({
       action: 'GREEN_ROOM_STATUS_CHANGED',
       actorId: operator.uid,
       actorEmail: operator.email,
@@ -713,13 +727,17 @@ export class GreenRoomService {
    */
   static async getCompetitionRoster(
     competitionId: string,
-    operatorIdToken: string
+    operatorIdToken: string,
+    scopeOverride?: FestivalScopeTarget
   ): Promise<FirestoreGreenRoomAssignment[]> {
-    await AuthService.assertAdminOrGreenRoom(operatorIdToken);
+    const operator = await AuthService.assertAdminOrGreenRoom(operatorIdToken);
+    const scope = scopeOverride ?? resolveFestivalScope(
+      operator.festivalId ? { id: operator.festivalId, slug: operator.festivalSlug, isLegacyRoot: false } : null
+    );
     const db = getAdminDb();
     if (!db) return [];
 
-    const snap = await db.collection('greenRoomAssignments')
+    const snap = await getAdminFestivalCollection(db, scope, 'greenRoomAssignments')
       .where('competitionId', '==', competitionId)
       .get();
 
@@ -737,16 +755,17 @@ export class GreenRoomService {
    * Does NOT return participant names or teams to maintain server-side isolation.
    */
   static async resolveCodeLettersToRegistrations(
-    competitionId: string
+    competitionId: string,
+    scope: FestivalScopeTarget = resolveFestivalScope(null)
   ): Promise<Map<string, string>> {
     const db = getAdminDb();
     if (!db) return new Map();
 
     const [snap, registrationsSnapshot] = await Promise.all([
-      db.collection('greenRoomAssignments')
+      getAdminFestivalCollection(db, scope, 'greenRoomAssignments')
         .where('competitionId', '==', competitionId)
         .get(),
-      db.collection('registrations')
+      getAdminFestivalCollection(db, scope, 'registrations')
         .where('competitionId', '==', competitionId)
         .get()
     ]);

@@ -1,6 +1,8 @@
 import { randomUUID } from 'crypto';
 import { AuthService } from '@/services/authService';
 import { getAdminDb } from '@/lib/firebase/admin';
+import { getAdminFestivalCollection, getAdminFestivalDoc } from '@/lib/firebase/festivalApiScope';
+import { resolveFestivalScope, type FestivalScopeTarget } from '@/lib/firebase/festivalScope';
 import { isParticipantEligibleForCategory } from '@/domain/eligibility';
 import { Category, Participant } from '@/types/fest';
 import { FirestoreRegistration } from '@/types/firestore';
@@ -21,9 +23,10 @@ export class RegistrationService {
   static async createForTeam(
     idToken: string,
     teamId: string,
-    input: CreateRegistrationInput
+    input: CreateRegistrationInput,
+    scopeOverride?: FestivalScopeTarget
   ): Promise<FirestoreRegistration> {
-    const registrations = await this.createManyForTeam(idToken, teamId, input);
+    const registrations = await this.createManyForTeam(idToken, teamId, input, scopeOverride);
     return registrations[0];
   }
 
@@ -35,9 +38,13 @@ export class RegistrationService {
   static async createManyForTeam(
     idToken: string,
     teamId: string,
-    input: CreateRegistrationInput
+    input: CreateRegistrationInput,
+    scopeOverride?: FestivalScopeTarget
   ): Promise<FirestoreRegistration[]> {
-    await AuthService.assertTeamManager(idToken, teamId);
+    const caller = await AuthService.assertTeamManager(idToken, teamId, scopeOverride);
+    const scope = scopeOverride ?? resolveFestivalScope(
+      caller.festivalId ? { id: caller.festivalId, slug: caller.festivalSlug, isLegacyRoot: false } : null
+    );
 
     const db = getAdminDb();
     if (!db) throw new Error('Database Unavailable: Cannot register for a competition.');
@@ -45,9 +52,9 @@ export class RegistrationService {
       throw new Error('Validation Error: Team and competition are required.');
     }
 
-    const teamRef = db.collection('teams').doc(teamId);
-    const competitionRef = db.collection('competitions').doc(input.competitionId);
-    const counterRef = db.collection('systemCounters').doc('registrationCode');
+    const teamRef = getAdminFestivalDoc(db, scope, 'teams', teamId);
+    const competitionRef = getAdminFestivalDoc(db, scope, 'competitions', input.competitionId);
+    const counterRef = getAdminFestivalDoc(db, scope, 'systemCounters', 'registrationCode');
     const selectedIds = Array.from(new Set(
       (input.groupLeaderIds?.length
         ? input.groupLeaderIds
@@ -66,7 +73,7 @@ export class RegistrationService {
     }
 
     const registrationRefs = selectedIds.map(() =>
-      db.collection('registrations').doc(`reg-${randomUUID()}`)
+      getAdminFestivalDoc(db, scope, 'registrations', `reg-${randomUUID()}`)
     );
 
     return db.runTransaction(async transaction => {
@@ -74,7 +81,7 @@ export class RegistrationService {
         transaction.get(teamRef),
         transaction.get(competitionRef),
         transaction.get(counterRef),
-        transaction.get(db.collection('registrations').where('competitionId', '==', input.competitionId))
+        transaction.get(getAdminFestivalCollection(db, scope, 'registrations').where('competitionId', '==', input.competitionId))
       ]);
       if (!teamSnapshot.exists || teamSnapshot.data()?.status === 'DISABLED') {
         throw new Error('Validation Error: The assigned team is unavailable.');
@@ -86,8 +93,8 @@ export class RegistrationService {
       const team = teamSnapshot.data()!;
       const competition = competitionSnapshot.data()!;
       const [categorySnapshot, categoriesSnapshot] = await Promise.all([
-        transaction.get(db.collection('categories').doc(competition.categoryId)),
-        transaction.get(db.collection('categories')),
+        transaction.get(getAdminFestivalDoc(db, scope, 'categories', competition.categoryId)),
+        transaction.get(getAdminFestivalCollection(db, scope, 'categories')),
       ]);
       if (!categorySnapshot.exists || categorySnapshot.data()?.status === 'INACTIVE') {
         throw new Error('Validation Error: The competition category is not active.');
@@ -125,7 +132,7 @@ export class RegistrationService {
         throw new Error('Validation Error: A participant cannot be selected more than once in the same group.');
       }
       const participantSnapshots = await Promise.all(
-        allSelectedIds.map(id => transaction.get(db.collection('participants').doc(id)))
+        allSelectedIds.map(id => transaction.get(getAdminFestivalDoc(db, scope, 'participants', id)))
       );
       const allParticipants = participantSnapshots.map(snapshot => {
         if (!snapshot.exists) {
@@ -189,7 +196,7 @@ export class RegistrationService {
 
       let lastCodeNumber = Number(counterSnapshot.data()?.value);
       if (!Number.isInteger(lastCodeNumber) || lastCodeNumber < 8820) {
-        const allRegistrations = await transaction.get(db.collection('registrations'));
+        const allRegistrations = await transaction.get(getAdminFestivalCollection(db, scope, 'registrations'));
         lastCodeNumber = allRegistrations.docs.reduce((maximum, doc) => {
           const match = /^REG-(\d+)$/.exec(String(doc.data().code || ''));
           return match ? Math.max(maximum, Number(match[1])) : maximum;
@@ -235,7 +242,7 @@ export class RegistrationService {
       transaction.set(competitionRef, {
         entriesCount: Number(competition.entriesCount || 0) + registrations.length
       }, { merge: true });
-      transaction.update(db.collection('categories').doc(competition.categoryId), { updatedAt: now });
+      transaction.update(getAdminFestivalDoc(db, scope, 'categories', competition.categoryId), { updatedAt: now });
 
       registrations.forEach((registration, index) => {
         transaction.create(registrationRefs[index], registration);
@@ -246,7 +253,7 @@ export class RegistrationService {
         const currentEvents: string[] = Array.isArray(participant.registeredEventIds)
           ? participant.registeredEventIds
           : [];
-        transaction.update(db.collection('participants').doc(participant.id), {
+        transaction.update(getAdminFestivalDoc(db, scope, 'participants', participant.id), {
           registeredEventIds: Array.from(new Set([...currentEvents, input.competitionId])),
           updatedAt: now
         });

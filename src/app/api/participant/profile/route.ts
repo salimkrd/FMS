@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getParticipantSession } from '@/services/participantPortalAuth';
+import { getAdminFestivalDoc } from '@/lib/firebase/festivalApiScope';
 
 const EDITABLE_FIELDS = ['name', 'place', 'classGrade', 'email', 'phone', 'photoUrl', 'remarks'] as const;
 type EditableField = typeof EDITABLE_FIELDS[number];
@@ -69,7 +70,7 @@ export async function PATCH(req: NextRequest) {
     // Participant-entered accommodation notes are stored separately from the
     // legacy administrative "remarks" field, which may contain confidential staff notes.
     const { remarks: participantRemarks, ...profileUpdates } = updates;
-    await session.db.collection('participants').doc(session.id).update({
+    await getAdminFestivalDoc(session.db, session.scope, 'participants', session.id).update({
       ...profileUpdates,
       ...(participantRemarks !== undefined ? { participantRemarks } : {}),
       profileUpdatedAt: new Date().toISOString(),

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { TeamService } from '@/services/teamService';
+import { resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 
 /**
  * Public & Authenticated Team Contingent Metadata Endpoint
@@ -19,7 +20,8 @@ export async function GET(
       );
     }
 
-    const team = await TeamService.getTeam(id.trim());
+    const scope = resolveApiFestivalScope(req);
+    const team = await TeamService.getTeam(id.trim(), undefined, scope);
     if (!team) {
       return NextResponse.json(
         { error: `Team contingent "${id}" not found.` },

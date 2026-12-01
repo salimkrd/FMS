@@ -64,7 +64,7 @@ async function parseResponseError(res: Response, fallback: string): Promise<stri
 }
 
 export default function TeamsPage() {
-  const { teams, updateTeam } = useFest();
+  const { teams, updateTeam, scopedHeaders } = useFest();
 
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
@@ -187,7 +187,7 @@ export default function TeamsPage() {
         return;
       }
 
-      const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+      const headers = scopedHeaders({ Authorization: `Bearer ${token}` });
       const res = await fetch('/api/admin/teams', { headers });
 
       if (!res.ok) {
@@ -241,7 +241,7 @@ export default function TeamsPage() {
     } finally {
       setLoadingTeams(false);
     }
-  }, [teams, getAdminToken]);
+  }, [teams, getAdminToken, scopedHeaders]);
 
   useEffect(() => {
     let active = true;
@@ -321,10 +321,10 @@ export default function TeamsPage() {
         // Edit existing team
         const res = await fetch(`/api/admin/teams/${editingTeam.id}`, {
           method: 'PATCH',
-          headers: {
+          headers: scopedHeaders({
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`
-          },
+          }),
           body: JSON.stringify({
             name: name.trim(),
             code: code.trim().toUpperCase(),
@@ -356,10 +356,10 @@ export default function TeamsPage() {
         // Create new team with dynamic manager provisioning & WhatsApp invitation
         const res = await fetch('/api/admin/teams', {
           method: 'POST',
-          headers: {
+          headers: scopedHeaders({
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`
-          },
+          }),
           body: JSON.stringify({
             name: name.trim(),
             code: code.trim().toUpperCase() || undefined,
@@ -418,10 +418,10 @@ export default function TeamsPage() {
       const token = await getAdminToken();
       const res = await fetch(`/api/admin/teams/${selectedTeam.id}/replace-manager`, {
         method: 'POST',
-        headers: {
+        headers: scopedHeaders({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
-        },
+        }),
         body: JSON.stringify({
           newManagerEmail: newManagerEmail.trim(),
           newManagerName: newManagerName.trim() || undefined,
@@ -470,10 +470,10 @@ export default function TeamsPage() {
       const token = await getAdminToken();
       const res = await fetch(`/api/admin/teams/${team.id}/generate-invitation`, {
         method: 'POST',
-        headers: {
+        headers: scopedHeaders({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
-        }
+        })
       });
 
       if (!res.ok) {
@@ -510,10 +510,10 @@ export default function TeamsPage() {
       const token = await getAdminToken();
       const res = await fetch(`/api/admin/teams/${teamId}/mark-sent`, {
         method: 'POST',
-        headers: {
+        headers: scopedHeaders({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
-        }
+        })
       });
 
       if (!res.ok) {
@@ -544,10 +544,10 @@ export default function TeamsPage() {
       const token = await getAdminToken();
       const res = await fetch(`/api/admin/teams/${team.id}/revoke-invitation`, {
         method: 'POST',
-        headers: {
+        headers: scopedHeaders({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
-        }
+        })
       });
 
       if (!res.ok) {
@@ -599,10 +599,10 @@ export default function TeamsPage() {
       const token = await getAdminToken();
       const res = await fetch(`/api/admin/teams/${team.id}`, {
         method: 'PATCH',
-        headers: {
+        headers: scopedHeaders({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
-        },
+        }),
         body: JSON.stringify({
           action: 'SET_STATUS',
           enabled: newTarget

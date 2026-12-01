@@ -13,7 +13,7 @@ function DirectoryContent() {
   const searchParams = useSearchParams();
   const initialQuery = searchParams.get('q') || '';
 
-  const { results, categories, competitions, competitionsSyncState, theme, resultsSyncState } = useFest();
+  const { results, categories, competitions, competitionsSyncState, theme, resultsSyncState, portalUrls } = useFest();
   const festivalYear = theme.year?.trim() || theme.festivalStartDate?.slice(0, 4) || '';
 
   const [search, setSearch] = useState(initialQuery);
@@ -408,7 +408,7 @@ function DirectoryContent() {
                 <div className="grid grid-cols-2 gap-2 pt-3 mt-2 border-t border-[#BA1912]/20">
                   <PosterDownloadDialog result={res} theme={theme} />
                   <Link
-                    href={`/public/competition/${res.competitionId}`}
+                    href={`${portalUrls.publicCompetition}/${res.competitionId}`}
                     className="px-3 py-2 bg-[#BA1912] hover:bg-[#A91D3A] text-[#F2F3E6] text-xs font-bold uppercase tracking-wider rounded-lg flex items-center justify-center gap-1.5 transition-colors shadow-sm"
                   >
                     <span>Tabulation</span>

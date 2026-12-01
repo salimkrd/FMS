@@ -15,19 +15,19 @@ interface PublicLayoutProps {
 
 function PublicNavLinks() {
   const pathname = usePathname();
-  const { theme } = useFest();
+  const { theme, portalUrls } = useFest();
 
   const navLinks = [
-    { name: 'Latest Results', href: '/', icon: Sparkles, label: 'HOME' },
-    { name: 'Gallery', href: '/gallery', icon: ImageIcon, label: 'GALLERY' },
-    { name: 'Results Directory', href: '/public/directory', icon: FileText, label: 'RESULTS DIRECTORY' },
-    ...(theme.showHouseChampionshipLeaderboard !== false ? [{ name: 'Team Championship', href: '/public/championship', icon: Trophy, label: 'TEAM CHAMPIONSHIP' }] : []),
+    { name: 'Latest Results', href: portalUrls.publicHome, icon: Sparkles, label: 'HOME' },
+    { name: 'Gallery', href: portalUrls.publicGallery, icon: ImageIcon, label: 'GALLERY' },
+    { name: 'Results Directory', href: portalUrls.publicDirectory, icon: FileText, label: 'RESULTS DIRECTORY' },
+    ...(theme.showHouseChampionshipLeaderboard !== false ? [{ name: 'Team Championship', href: portalUrls.publicChampionship, icon: Trophy, label: 'TEAM CHAMPIONSHIP' }] : []),
   ];
 
   return (
     <nav className="hidden lg:flex items-center gap-1.5" aria-label="Main Navigation">
       {navLinks.map((link) => {
-        const isActive = link.href === '/' ? pathname === '/' : pathname.startsWith(link.href);
+        const isActive = link.href === portalUrls.publicHome ? pathname === portalUrls.publicHome : pathname.startsWith(link.href);
         const Icon = link.icon;
         return (
           <Link
@@ -51,13 +51,13 @@ function PublicNavLinks() {
 
 function MobileBottomNav() {
   const pathname = usePathname();
-  const { theme } = useFest();
+  const { theme, portalUrls } = useFest();
 
   const mobileTabs = [
-    { name: 'Home', href: '/', icon: 'home' },
-    { name: 'Gallery', href: '/gallery', icon: 'photo_library' },
-    { name: 'Results', href: '/public/directory', icon: 'menu_book' },
-    ...(theme.showHouseChampionshipLeaderboard !== false ? [{ name: 'Teams', href: '/public/championship', icon: 'military_tech' }] : []),
+    { name: 'Home', href: portalUrls.publicHome, icon: 'home' },
+    { name: 'Gallery', href: portalUrls.publicGallery, icon: 'photo_library' },
+    { name: 'Results', href: portalUrls.publicDirectory, icon: 'menu_book' },
+    ...(theme.showHouseChampionshipLeaderboard !== false ? [{ name: 'Teams', href: portalUrls.publicChampionship, icon: 'military_tech' }] : []),
   ];
 
   return (
@@ -68,7 +68,7 @@ function MobileBottomNav() {
     >
       <div className="flex justify-around items-center h-16 px-2">
         {mobileTabs.map(tab => {
-          const isActive = tab.href === '/' ? pathname === '/' : pathname.startsWith(tab.href);
+          const isActive = tab.href === portalUrls.publicHome ? pathname === portalUrls.publicHome : pathname.startsWith(tab.href);
           return (
             <Link
               key={tab.name}
@@ -94,7 +94,7 @@ function MobileBottomNav() {
 }
 
 export const PublicLayout: React.FC<PublicLayoutProps> = ({ children, fullBleed = false }) => {
-  const { theme, themeSyncState } = useFest();
+  const { theme, themeSyncState, portalUrls } = useFest();
 
   const formattedDates = useMemo(
     () => formatPublicFestivalDates(theme.festivalStartDate, theme.festivalEndDate),
@@ -118,7 +118,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ children, fullBleed 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between gap-3 min-h-[4.5rem] py-2 lg:h-[4.5rem]">
             {/* Brand Logo & Title */}
-            <Link href="/" className="flex items-center gap-2 min-w-0 group" aria-label={festivalDisplayName} title={festivalDisplayName}>
+            <Link href={portalUrls.publicHome} className="flex items-center gap-2 min-w-0 group" aria-label={festivalDisplayName} title={festivalDisplayName}>
               <div className="min-w-0 max-w-[55vw] lg:max-w-[24vw]">
                 <span className="public-brand-title font-brand font-bruno block text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-wider text-[#F2F3E6] group-hover:text-[#FDBF0F] transition-colors uppercase truncate">
                   <span className="festival-name">{festivalDisplayName}</span>
@@ -142,7 +142,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ children, fullBleed 
                 </span>
               </div>
               <Link
-                href="/participant/login"
+                href={portalUrls.participantLogin}
                 aria-label="Participant Login"
                 title="Participant Login"
                 className="inline-flex items-center justify-center w-10 h-10 rounded-lg border border-[#FDBF0F]/50 bg-[#230D0F] text-[#FDBF0F] hover:bg-[#FDBF0F] hover:text-[#1B090B] hover:border-[#FDBF0F] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FDBF0F] focus-visible:ring-offset-2 focus-visible:ring-offset-[#1B090B]"

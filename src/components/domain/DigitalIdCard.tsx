@@ -87,7 +87,10 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = ({
 
         const res = await fetch(
           authMode === 'participant' ? '/api/participant/qr' : `/api/participants/${participantId}/qr`,
-          { headers: authMode === 'firebase' ? { Authorization: `Bearer ${idToken}` } : {}, cache: 'no-store' }
+          {
+            headers: fest?.scopedHeaders(authMode === 'firebase' ? { Authorization: `Bearer ${idToken}` } : {}),
+            cache: 'no-store'
+          }
         );
 
         if (!res.ok) {
@@ -174,7 +177,7 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = ({
         const response = await fetch('/api/participant/photo/' + encodeURIComponent(participant.id), {
           cache: 'no-store',
           credentials: 'same-origin',
-          headers: idToken ? { Authorization: 'Bearer ' + idToken } : {}
+          headers: fest?.scopedHeaders(idToken ? { Authorization: 'Bearer ' + idToken } : {})
         });
         if (!response.ok) {
           throw new Error('The participant photo could not be loaded for PNG export. Please check the photo URL and retry.');

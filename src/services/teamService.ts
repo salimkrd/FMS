@@ -17,8 +17,10 @@
 import { randomUUID } from 'crypto';
 import * as crypto from 'crypto';
 import { getAdminAuth, getAdminDb } from '@/lib/firebase/admin';
+import { getAdminFestivalCollection, getAdminFestivalDoc } from '@/lib/firebase/festivalApiScope';
+import { resolveFestivalScope, type FestivalScopeTarget } from '@/lib/firebase/festivalScope';
 import { FirestoreTeam, FirestoreTeamPrivate, CombinedTeam, FirestoreUser, InvitationStatus } from '@/types/firestore';
-import { AuthService } from './authService';
+import { AuthService, type VerifiedUserContext } from './authService';
 import { InvitationService } from './invitationService';
 import { UNIFIED_STAFF_LOGIN_ROUTE } from '@/lib/authRoutes';
 
@@ -31,6 +33,7 @@ export interface CreateTeamParams {
   managerName?: string;
   managerPhone?: string; // WhatsApp Number
   appUrl?: string;
+  scope?: FestivalScopeTarget;
 }
 
 export interface ReplaceManagerParams {
@@ -38,6 +41,7 @@ export interface ReplaceManagerParams {
   newManagerName?: string;
   newManagerPhone?: string; // WhatsApp Number
   appUrl?: string;
+  scope?: FestivalScopeTarget;
 }
 
 export interface CreateTeamResult {
@@ -108,12 +112,50 @@ export class TeamService {
    * - A one-time WhatsApp invitation code is generated, hashed with SHA-256 (only hash stored).
    * - Plaintext invitation code and formatted WhatsApp message are returned once to the Admin.
    */
+  private static resolveOperatorScope(
+    operator?: Pick<VerifiedUserContext, 'festivalId' | 'festivalSlug'> | null,
+    scopeOverride?: FestivalScopeTarget
+  ): FestivalScopeTarget {
+    if (scopeOverride) return scopeOverride;
+    if (operator?.festivalId) {
+      return resolveFestivalScope({
+        id: operator.festivalId,
+        slug: operator.festivalSlug,
+        isLegacyRoot: false
+      });
+    }
+    return resolveFestivalScope(null);
+  }
+
+  private static async resolveScopedAppUrl(
+    db: FirebaseFirestore.Firestore,
+    baseAppUrl: string | undefined,
+    scope: FestivalScopeTarget
+  ): Promise<{ appUrl: string | undefined; slug?: string }> {
+    if (scope.isLegacyRoot) {
+      return { appUrl: baseAppUrl, slug: scope.slug };
+    }
+    let slug = scope.slug;
+    if (!slug) {
+      const festDoc = await db.collection('festivals').doc(scope.festivalId).get();
+      slug = festDoc.exists ? String(festDoc.data()?.slug || '') : undefined;
+    }
+    if (!slug || !baseAppUrl) {
+      return { appUrl: baseAppUrl, slug };
+    }
+    return {
+      appUrl: `${baseAppUrl.trim().replace(/\/+$/, '')}/${encodeURIComponent(slug)}`,
+      slug
+    };
+  }
+
   static async createTeamWithManager(
     adminIdToken: string,
     params: CreateTeamParams
   ): Promise<CreateTeamResult> {
-    // 1. Authorize: Caller MUST possess verified ADMIN role
+    // 1. Authorize: Caller MUST possess verified ADMIN or SUPER_ADMIN role
     const adminUser = await AuthService.assertAdmin(adminIdToken);
+    const scope = this.resolveOperatorScope(adminUser, params.scope);
 
     const auth = getAdminAuth();
     const db = getAdminDb();
@@ -132,7 +174,8 @@ export class TeamService {
     const now = new Date().toISOString();
 
     // 2. Validate Duplicate Team Name
-    const existingNameSnap = await db.collection('teams').where('name', '==', teamName).limit(1).get();
+    const teamsCol = getAdminFestivalCollection(db, scope, 'teams');
+    const existingNameSnap = await teamsCol.where('name', '==', teamName).limit(1).get();
     if (!existingNameSnap.empty) {
       throw new Error(`Validation Error: A team named "${teamName}" already exists.`);
     }
@@ -165,10 +208,11 @@ export class TeamService {
         updatedAt: now
       };
 
-      await db.collection('teams').doc(teamId).set(publicTeam);
-      await db.collection('teams').doc(teamId).collection('private').doc('managerInfo').set(privateManager);
+      const teamDocRef = getAdminFestivalDoc(db, scope, 'teams', teamId);
+      await teamDocRef.set(publicTeam);
+      await teamDocRef.collection('private').doc('managerInfo').set(privateManager);
 
-      await db.collection('auditLogs').add({
+      await getAdminFestivalCollection(db, scope, 'auditLogs').add({
         action: 'TEAM_CREATED_WITHOUT_MANAGER',
         teamId,
         teamName,
@@ -232,7 +276,7 @@ export class TeamService {
         managerUid = existingAuth.uid;
 
         // Prevent hijacking or demoting an Administrator
-        if (existingAuth.customClaims?.role === 'ADMIN') {
+        if (existingAuth.customClaims?.role === 'ADMIN' || existingAuth.customClaims?.role === 'SUPER_ADMIN') {
           throw new Error(
             `Security Violation: User "${rawEmail}" is an Administrator and cannot be assigned as a Team Manager.`
           );
@@ -266,11 +310,22 @@ export class TeamService {
         }
       }
 
-      // 6. Assign Custom Claims: Strictly bind role to TEAM_MANAGER and teamId
-      await auth.setCustomUserClaims(managerUid, {
+      const { appUrl: scopedAppUrl, slug: resolvedSlug } = await this.resolveScopedAppUrl(
+        db,
+        params.appUrl,
+        scope
+      );
+
+      // 6. Assign Custom Claims: Strictly bind role to TEAM_MANAGER and teamId (plus festival scope)
+      const managerClaims: Record<string, string> = {
         role: 'TEAM_MANAGER',
         teamId: teamId
-      });
+      };
+      if (!scope.isLegacyRoot) {
+        managerClaims.festivalId = scope.festivalId;
+        if (resolvedSlug) managerClaims.festivalSlug = resolvedSlug;
+      }
+      await auth.setCustomUserClaims(managerUid, managerClaims);
 
       // 7. Write authoritative Firestore users/{uid} document with status: 'PENDING'
       // PENDING managers are strictly prohibited by Firestore rules from accessing team data
@@ -280,6 +335,12 @@ export class TeamService {
         displayName: params.managerName?.trim() || `${teamName} Manager`,
         role: 'TEAM_MANAGER',
         teamId: teamId,
+        ...(!scope.isLegacyRoot
+          ? {
+              festivalId: scope.festivalId,
+              ...(resolvedSlug ? { festivalSlug: resolvedSlug } : {})
+            }
+          : {}),
         status: 'PENDING',
         disabled: false,
         createdAt: now,
@@ -292,7 +353,7 @@ export class TeamService {
         teamName,
         managerEmail: rawEmail,
         managerPhone: rawPhone,
-        appUrl: params.appUrl,
+        appUrl: scopedAppUrl,
         teamId
       });
 
@@ -307,7 +368,8 @@ export class TeamService {
         createdAt: now,
         updatedAt: now
       };
-      await db.collection('teams').doc(teamId).set(publicTeam);
+      const scopedTeamRef = getAdminFestivalDoc(db, scope, 'teams', teamId);
+      await scopedTeamRef.set(publicTeam);
 
       // 10. Write Private Admin-Only Firestore document (/teams/{teamId}/private/managerInfo)
       // RAW INVITATION CODE IS NEVER STORED IN FIRESTORE — ONLY SHA-256 HASH
@@ -327,10 +389,10 @@ export class TeamService {
         createdAt: now,
         updatedAt: now
       };
-      await db.collection('teams').doc(teamId).collection('private').doc('managerInfo').set(privateManager);
+      await scopedTeamRef.collection('private').doc('managerInfo').set(privateManager);
 
       // 11. Write Audit Log (NEVER logs raw invitation code)
-      await db.collection('auditLogs').add({
+      await getAdminFestivalCollection(db, scope, 'auditLogs').add({
         action: 'TEAM_MANAGER_PROVISIONED',
         teamId,
         teamName,
@@ -379,16 +441,18 @@ export class TeamService {
   static async generateInvitation(
     adminIdToken: string,
     teamId: string,
-    appUrl?: string
+    appUrl?: string,
+    scopeOverride?: FestivalScopeTarget
   ): Promise<GenerateInvitationResponse> {
     const adminUser = await AuthService.assertAdmin(adminIdToken);
+    const scope = this.resolveOperatorScope(adminUser, scopeOverride);
 
     const db = getAdminDb();
     if (!db) {
       throw new Error('Service Unavailable: Firebase Admin SDK not initialized.');
     }
 
-    const teamRef = db.collection('teams').doc(teamId);
+    const teamRef = getAdminFestivalDoc(db, scope, 'teams', teamId);
     const snap = await teamRef.get();
     if (!snap.exists) {
       throw new Error(`Validation Error: Team "${teamId}" does not exist.`);
@@ -407,12 +471,13 @@ export class TeamService {
       throw new Error(`Validation Error: Team "${publicTeam.name}" has no manager email configured.`);
     }
 
+    const { appUrl: scopedAppUrl } = await this.resolveScopedAppUrl(db, appUrl, scope);
     const now = new Date().toISOString();
     const invitationPackage = InvitationService.createInvitationPackage({
       teamName: publicTeam.name,
       managerEmail: privateData.managerEmail,
       managerPhone: privateData.managerPhone || '',
-      appUrl,
+      appUrl: scopedAppUrl,
       teamId
     });
 
@@ -425,7 +490,7 @@ export class TeamService {
       updatedAt: now
     });
 
-    await db.collection('auditLogs').add({
+    await getAdminFestivalCollection(db, scope, 'auditLogs').add({
       action: 'TEAM_MANAGER_INVITATION_GENERATED',
       teamId,
       teamName: publicTeam.name,
@@ -455,16 +520,18 @@ export class TeamService {
    */
   static async markInvitationSent(
     adminIdToken: string,
-    teamId: string
+    teamId: string,
+    scopeOverride?: FestivalScopeTarget
   ): Promise<{ success: boolean; invitationStatus: InvitationStatus }> {
     const adminUser = await AuthService.assertAdmin(adminIdToken);
+    const scope = this.resolveOperatorScope(adminUser, scopeOverride);
 
     const db = getAdminDb();
     if (!db) {
       throw new Error('Service Unavailable: Firebase Admin SDK not initialized.');
     }
 
-    const teamRef = db.collection('teams').doc(teamId);
+    const teamRef = getAdminFestivalDoc(db, scope, 'teams', teamId);
     const snap = await teamRef.get();
     if (!snap.exists) {
       throw new Error(`Validation Error: Team "${teamId}" does not exist.`);
@@ -485,7 +552,7 @@ export class TeamService {
       updatedAt: now
     });
 
-    await db.collection('auditLogs').add({
+    await getAdminFestivalCollection(db, scope, 'auditLogs').add({
       action: 'TEAM_MANAGER_INVITATION_MARKED_SENT',
       teamId,
       teamName: publicTeam.name,
@@ -505,16 +572,18 @@ export class TeamService {
    */
   static async revokeInvitation(
     adminIdToken: string,
-    teamId: string
+    teamId: string,
+    scopeOverride?: FestivalScopeTarget
   ): Promise<{ success: boolean; invitationStatus: InvitationStatus }> {
     const adminUser = await AuthService.assertAdmin(adminIdToken);
+    const scope = this.resolveOperatorScope(adminUser, scopeOverride);
 
     const db = getAdminDb();
     if (!db) {
       throw new Error('Service Unavailable: Firebase Admin SDK not initialized.');
     }
 
-    const teamRef = db.collection('teams').doc(teamId);
+    const teamRef = getAdminFestivalDoc(db, scope, 'teams', teamId);
     const snap = await teamRef.get();
     if (!snap.exists) {
       throw new Error(`Validation Error: Team "${teamId}" does not exist.`);
@@ -535,7 +604,7 @@ export class TeamService {
       updatedAt: now
     });
 
-    await db.collection('auditLogs').add({
+    await getAdminFestivalCollection(db, scope, 'auditLogs').add({
       action: 'TEAM_MANAGER_INVITATION_REVOKED',
       teamId,
       teamName: publicTeam.name,
@@ -556,9 +625,10 @@ export class TeamService {
   static async resendInvitation(
     adminIdToken: string,
     teamId: string,
-    appUrl?: string
+    appUrl?: string,
+    scope?: FestivalScopeTarget
   ): Promise<GenerateInvitationResponse> {
-    return this.generateInvitation(adminIdToken, teamId, appUrl);
+    return this.generateInvitation(adminIdToken, teamId, appUrl, scope);
   }
 
   /**
@@ -568,7 +638,8 @@ export class TeamService {
   static async verifyInvitationCode(
     code: string,
     email?: string,
-    teamId?: string
+    teamId?: string,
+    scope: FestivalScopeTarget = resolveFestivalScope(null)
   ): Promise<{
     valid: boolean;
     teamName: string;
@@ -592,24 +663,28 @@ export class TeamService {
 
     // Fast path: direct team lookup if teamId provided
     if (teamId) {
-      const ref = db.collection('teams').doc(teamId).collection('private').doc('managerInfo');
+      const ref = getAdminFestivalDoc(db, scope, 'teams', teamId).collection('private').doc('managerInfo');
       const snap = await ref.get();
       if (snap.exists && (snap.data() as FirestoreTeamPrivate).invitationTokenHash === tokenHash) {
         privateDoc = snap;
       }
     }
 
-    // Secondary path: attempt collectionGroup query with resilient catch
+    // Secondary path: attempt collectionGroup query with resilient catch (restricted to scope)
     if (!privateDoc) {
       try {
         const querySnap = await db
           .collectionGroup('private')
           .where('invitationTokenHash', '==', tokenHash)
-          .limit(1)
           .get();
 
-        if (!querySnap.empty) {
-          privateDoc = querySnap.docs[0];
+        const matched = querySnap.docs.find((d) =>
+          scope.isLegacyRoot
+            ? !d.ref.path.startsWith('festivals/')
+            : d.ref.path.startsWith(`festivals/${scope.festivalId}/`)
+        );
+        if (matched) {
+          privateDoc = matched;
         }
       } catch (cgErr: unknown) {
         const message = cgErr instanceof Error ? cgErr.message : String(cgErr);
@@ -619,7 +694,7 @@ export class TeamService {
 
     // Direct team subcollection scan fallback (guarantees success even without collection group index)
     if (!privateDoc) {
-      const teamsSnap = await db.collection('teams').get();
+      const teamsSnap = await getAdminFestivalCollection(db, scope, 'teams').get();
       for (const tDoc of teamsSnap.docs) {
         const pRef = tDoc.ref.collection('private').doc('managerInfo');
         const pSnap = await pRef.get();
@@ -662,7 +737,7 @@ export class TeamService {
       throw new Error('Validation Error: This invitation code has expired. Please contact your Chief Administrator.');
     }
 
-    const teamSnap = await db.collection('teams').doc(privateData.teamId).get();
+    const teamSnap = await getAdminFestivalDoc(db, scope, 'teams', privateData.teamId).get();
     const publicTeam = teamSnap.data() as FirestoreTeam;
 
     if (publicTeam.status === 'DISABLED') {
@@ -695,6 +770,7 @@ export class TeamService {
     email?: string;
     newPassword: string;
     teamId?: string;
+    scope?: FestivalScopeTarget;
   }): Promise<{
     success: boolean;
     message: string;
@@ -716,6 +792,7 @@ export class TeamService {
       throw new Error('Service Unavailable: Firebase Admin SDK not initialized.');
     }
 
+    const scope = params.scope ?? resolveFestivalScope(null);
     const normalizedCode = InvitationService.normalizeInvitationCode(params.code);
     const tokenHash = InvitationService.hashInvitationCode(normalizedCode);
 
@@ -723,7 +800,7 @@ export class TeamService {
     let targetTeamId: string | null = params.teamId || null;
 
     if (targetTeamId) {
-      const ref = db.collection('teams').doc(targetTeamId).collection('private').doc('managerInfo');
+      const ref = getAdminFestivalDoc(db, scope, 'teams', targetTeamId).collection('private').doc('managerInfo');
       const snap = await ref.get();
       if (snap.exists) {
         const data = snap.data() as FirestoreTeamPrivate;
@@ -738,12 +815,16 @@ export class TeamService {
         const querySnap = await db
           .collectionGroup('private')
           .where('invitationTokenHash', '==', tokenHash)
-          .limit(1)
           .get();
 
-        if (!querySnap.empty) {
-          privateDocRef = querySnap.docs[0].ref;
-          targetTeamId = (querySnap.docs[0].data() as FirestoreTeamPrivate).teamId;
+        const matched = querySnap.docs.find((d) =>
+          scope.isLegacyRoot
+            ? !d.ref.path.startsWith('festivals/')
+            : d.ref.path.startsWith(`festivals/${scope.festivalId}/`)
+        );
+        if (matched) {
+          privateDocRef = matched.ref;
+          targetTeamId = (matched.data() as FirestoreTeamPrivate).teamId;
         }
       } catch (cgErr: unknown) {
         const message = cgErr instanceof Error ? cgErr.message : String(cgErr);
@@ -753,7 +834,7 @@ export class TeamService {
 
     // Direct team subcollection scan fallback (guarantees success even without collection group index)
     if (!privateDocRef) {
-      const teamsSnap = await db.collection('teams').get();
+      const teamsSnap = await getAdminFestivalCollection(db, scope, 'teams').get();
       for (const tDoc of teamsSnap.docs) {
         const pRef = tDoc.ref.collection('private').doc('managerInfo');
         const pSnap = await pRef.get();
@@ -877,7 +958,7 @@ export class TeamService {
     }
 
     // Verify team is active and exists
-    const teamSnap = await db.collection('teams').doc(reservation.teamId).get();
+    const teamSnap = await getAdminFestivalDoc(db, scope, 'teams', reservation.teamId).get();
     if (!teamSnap.exists) {
       await privateDocRef.update({ activationInProgress: false, updatedAt: new Date().toISOString() });
       throw new Error('Validation Error: The delegation team no longer exists.');
@@ -938,7 +1019,7 @@ export class TeamService {
     });
 
     // Record audit log
-    await db.collection('auditLogs').add({
+    await getAdminFestivalCollection(db, scope, 'auditLogs').add({
       action: 'TEAM_MANAGER_ACTIVATED_VIA_WHATSAPP_CODE',
       teamId: reservation.teamId,
       teamName: publicTeam.name,
@@ -975,6 +1056,7 @@ export class TeamService {
     };
   }> {
     const adminUser = await AuthService.assertAdmin(adminIdToken);
+    const scope = this.resolveOperatorScope(adminUser, params.scope);
 
     const auth = getAdminAuth();
     const db = getAdminDb();
@@ -987,7 +1069,7 @@ export class TeamService {
       throw new Error('Validation Error: newManagerEmail is required.');
     }
 
-    const teamRef = db.collection('teams').doc(teamId);
+    const teamRef = getAdminFestivalDoc(db, scope, 'teams', teamId);
     const teamSnap = await teamRef.get();
     if (!teamSnap.exists) {
       throw new Error(`Validation Error: Team "${teamId}" does not exist.`);
@@ -1005,7 +1087,7 @@ export class TeamService {
     const dupUserSnap = await db.collection('users').where('email', '==', newEmail).limit(1).get();
     if (!dupUserSnap.empty) {
       const existingUser = dupUserSnap.docs[0].data() as FirestoreUser;
-      if (existingUser.role === 'ADMIN') {
+      if (existingUser.role === 'ADMIN' || existingUser.role === 'SUPER_ADMIN') {
         throw new Error(`Security Violation: User "${newEmail}" is an Administrator.`);
       }
       if (existingUser.role === 'TEAM_MANAGER' && existingUser.teamId && existingUser.teamId !== teamId) {
@@ -1044,7 +1126,7 @@ export class TeamService {
         const existingAuth = await auth.getUserByEmail(newEmail);
         newManagerUid = existingAuth.uid;
 
-        if (existingAuth.customClaims?.role === 'ADMIN') {
+        if (existingAuth.customClaims?.role === 'ADMIN' || existingAuth.customClaims?.role === 'SUPER_ADMIN') {
           throw new Error(`Security Violation: User "${newEmail}" is an Administrator.`);
         }
       } catch (authLookupErr: unknown) {
@@ -1064,11 +1146,22 @@ export class TeamService {
         }
       }
 
+      const { appUrl: scopedAppUrl, slug: resolvedSlug } = await this.resolveScopedAppUrl(
+        db,
+        params.appUrl,
+        scope
+      );
+
       // 3. Assign Custom Claims
-      await auth.setCustomUserClaims(newManagerUid, {
+      const claims: Record<string, string> = {
         role: 'TEAM_MANAGER',
         teamId
-      });
+      };
+      if (!scope.isLegacyRoot) {
+        claims.festivalId = scope.festivalId;
+        if (resolvedSlug) claims.festivalSlug = resolvedSlug;
+      }
+      await auth.setCustomUserClaims(newManagerUid, claims);
 
       // 4. Write authoritative user document with status: 'PENDING'
       const userDoc: FirestoreUser = {
@@ -1077,6 +1170,12 @@ export class TeamService {
         displayName: params.newManagerName?.trim() || `${publicTeam.name} Manager`,
         role: 'TEAM_MANAGER',
         teamId,
+        ...(!scope.isLegacyRoot
+          ? {
+              festivalId: scope.festivalId,
+              ...(resolvedSlug ? { festivalSlug: resolvedSlug } : {})
+            }
+          : {}),
         status: 'PENDING',
         disabled: false,
         createdAt: now,
@@ -1089,7 +1188,7 @@ export class TeamService {
         teamName: publicTeam.name,
         managerEmail: newEmail,
         managerPhone: newPhone,
-        appUrl: params.appUrl,
+        appUrl: scopedAppUrl,
         teamId
       });
 
@@ -1115,7 +1214,7 @@ export class TeamService {
       // Touch public team updatedAt
       await teamRef.update({ updatedAt: now });
 
-      await db.collection('auditLogs').add({
+      await getAdminFestivalCollection(db, scope, 'auditLogs').add({
         action: 'TEAM_MANAGER_REPLACED',
         teamId,
         teamName: publicTeam.name,
@@ -1157,9 +1256,11 @@ export class TeamService {
   static async setTeamStatus(
     adminIdToken: string,
     teamId: string,
-    enabled: boolean
+    enabled: boolean,
+    scopeOverride?: FestivalScopeTarget
   ): Promise<CombinedTeam> {
     const adminUser = await AuthService.assertAdmin(adminIdToken);
+    const scope = this.resolveOperatorScope(adminUser, scopeOverride);
 
     const auth = getAdminAuth();
     const db = getAdminDb();
@@ -1168,7 +1269,7 @@ export class TeamService {
       throw new Error('Service Unavailable: Firebase Admin SDK not initialized.');
     }
 
-    const teamRef = db.collection('teams').doc(teamId);
+    const teamRef = getAdminFestivalDoc(db, scope, 'teams', teamId);
     const snap = await teamRef.get();
     if (!snap.exists) {
       throw new Error(`Validation Error: Team "${teamId}" does not exist.`);
@@ -1220,7 +1321,7 @@ export class TeamService {
       }
     }
 
-    await db.collection('auditLogs').add({
+    await getAdminFestivalCollection(db, scope, 'auditLogs').add({
       action: enabled ? 'TEAM_ENABLED' : 'TEAM_DISABLED',
       teamId,
       teamName: publicTeam.name,
@@ -1248,16 +1349,18 @@ export class TeamService {
   static async updateTeamInfo(
     adminIdToken: string,
     teamId: string,
-    updates: Partial<Pick<CombinedTeam, 'name' | 'code' | 'color' | 'zone' | 'managerName' | 'managerPhone'>>
+    updates: Partial<Pick<CombinedTeam, 'name' | 'code' | 'color' | 'zone' | 'managerName' | 'managerPhone'>>,
+    scopeOverride?: FestivalScopeTarget
   ): Promise<CombinedTeam> {
     const adminUser = await AuthService.assertAdmin(adminIdToken);
+    const scope = this.resolveOperatorScope(adminUser, scopeOverride);
 
     const db = getAdminDb();
     if (!db) {
       throw new Error('Service Unavailable: Firebase Admin SDK not initialized.');
     }
 
-    const teamRef = db.collection('teams').doc(teamId);
+    const teamRef = getAdminFestivalDoc(db, scope, 'teams', teamId);
     const snap = await teamRef.get();
     if (!snap.exists) {
       throw new Error(`Validation Error: Team "${teamId}" does not exist.`);
@@ -1291,7 +1394,7 @@ export class TeamService {
       await privateRef.set(updatedPrivate);
     }
 
-    await db.collection('auditLogs').add({
+    await getAdminFestivalCollection(db, scope, 'auditLogs').add({
       action: 'TEAM_UPDATED',
       teamId,
       teamName: updatedPublic.name,
@@ -1311,21 +1414,26 @@ export class TeamService {
    * Retrieves all teams from Firestore.
    * If adminIdToken is provided, merges private manager & onboarding details.
    */
-  static async listTeams(adminIdToken?: string): Promise<CombinedTeam[]> {
+  static async listTeams(
+    adminIdToken?: string,
+    scopeOverride?: FestivalScopeTarget
+  ): Promise<CombinedTeam[]> {
     const db = getAdminDb();
     if (!db) return [];
 
     let isAdminCaller = false;
+    let adminUser: VerifiedUserContext | null = null;
     if (adminIdToken) {
       try {
-        await AuthService.assertAdmin(adminIdToken);
+        adminUser = await AuthService.assertAdmin(adminIdToken);
         isAdminCaller = true;
       } catch {
         isAdminCaller = false;
       }
     }
+    const scope = this.resolveOperatorScope(adminUser, scopeOverride);
 
-    const snap = await db.collection('teams').get();
+    const snap = await getAdminFestivalCollection(db, scope, 'teams').get();
     const teams: CombinedTeam[] = [];
 
     for (const doc of snap.docs) {
@@ -1361,21 +1469,27 @@ export class TeamService {
   /**
    * Retrieves a single team by ID.
    */
-  static async getTeam(teamId: string, adminIdToken?: string): Promise<CombinedTeam | null> {
+  static async getTeam(
+    teamId: string,
+    adminIdToken?: string,
+    scopeOverride?: FestivalScopeTarget
+  ): Promise<CombinedTeam | null> {
     const db = getAdminDb();
     if (!db) return null;
 
     let isAdminCaller = false;
+    let adminUser: VerifiedUserContext | null = null;
     if (adminIdToken) {
       try {
-        await AuthService.assertAdmin(adminIdToken);
+        adminUser = await AuthService.assertAdmin(adminIdToken);
         isAdminCaller = true;
       } catch {
         isAdminCaller = false;
       }
     }
+    const scope = this.resolveOperatorScope(adminUser, scopeOverride);
 
-    const doc = await db.collection('teams').doc(teamId).get();
+    const doc = await getAdminFestivalDoc(db, scope, 'teams', teamId).get();
     if (!doc.exists) return null;
 
     const publicData = doc.data() as FirestoreTeam;

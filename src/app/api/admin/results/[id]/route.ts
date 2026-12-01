@@ -3,6 +3,7 @@ import { AuthService } from '@/services/authService';
 import { PointsLedgerService } from '@/services/pointsLedgerService';
 import { JudgeService } from '@/services/judgeService';
 import { getAdminDb, syncWorkloadIdentityToken } from '@/lib/firebase/admin';
+import { getAdminFestivalCollection, getAdminFestivalDoc, resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import { calculateGrade, getChampionshipPoints, Grade } from '@/domain/scoring';
 import {
   recoverResultRankIntegrity,
@@ -24,7 +25,8 @@ export async function POST(
       return NextResponse.json({ error: 'Unauthorized: Missing administrator authentication token.' }, { status: 401 });
     }
 
-    await AuthService.assertAdmin(adminIdToken);
+    const adminUser = await AuthService.assertAdmin(adminIdToken);
+    const scope = resolveApiFestivalScope(req, adminUser);
     const db = getAdminDb();
     if (!db) {
       return NextResponse.json({ error: 'Database service unavailable.' }, { status: 503 });
@@ -32,7 +34,7 @@ export async function POST(
 
     const { id } = await params;
     const body = await req.json();
-    const resultRef = db.collection('results').doc(id);
+    const resultRef = getAdminFestivalDoc(db, scope, 'results', id);
     const resultSnapshot = await resultRef.get();
     if (!resultSnapshot.exists) {
       return NextResponse.json({ error: 'Result not found.' }, { status: 404 });
@@ -50,7 +52,7 @@ export async function POST(
         return NextResponse.json({ error: 'Validation Error: Result ranks must be an array.' }, { status: 400 });
       }
 
-      const competitionSnapshot = await db.collection('competitions').doc(result.competitionId).get();
+      const competitionSnapshot = await getAdminFestivalDoc(db, scope, 'competitions', result.competitionId).get();
       if (!competitionSnapshot.exists) {
         return NextResponse.json({ error: 'Validation Error: Competition no longer exists.' }, { status: 400 });
       }
@@ -72,12 +74,12 @@ export async function POST(
 
       const [sourceSnapshots, targetRegistrationsSnapshot, greenRoomAssignmentsSnapshot] = await Promise.all([
         Promise.all(rawRanks.map(rank =>
-          db.collection('registrations').doc(String(rank.registrationId)).get()
+          getAdminFestivalDoc(db, scope, 'registrations', String(rank.registrationId)).get()
         )),
-        db.collection('registrations')
+        getAdminFestivalCollection(db, scope, 'registrations')
           .where('competitionId', '==', result.competitionId)
           .get(),
-        db.collection('greenRoomAssignments')
+        getAdminFestivalCollection(db, scope, 'greenRoomAssignments')
           .where('competitionId', '==', result.competitionId)
           .get()
       ]);
@@ -98,7 +100,7 @@ export async function POST(
           .filter(Boolean)
       ));
       const foreignCompetitionSnapshots = await Promise.all(
-        foreignCompetitionIds.map(competitionId => db.collection('competitions').doc(competitionId).get())
+        foreignCompetitionIds.map(competitionId => getAdminFestivalDoc(db, scope, 'competitions', competitionId).get())
       );
       const normalizeIdentity = (value: unknown) =>
         String(value ?? '').trim().toLocaleLowerCase().replace(/\s+/g, ' ');
@@ -188,7 +190,8 @@ export async function POST(
           type: result.type
         },
         ranks: resultRanks,
-        adminIdToken
+        adminIdToken,
+        scope
       });
       return NextResponse.json(outcome, { status: 200 });
     }
@@ -202,11 +205,12 @@ export async function POST(
         typeof body.reason === 'string' && body.reason.trim()
           ? body.reason.trim()
           : 'Administrative review',
-        adminIdToken
+        adminIdToken,
+        scope
       );
       let resultRecalculated = false;
       if (success && typeof result.competitionId === 'string' && result.competitionId) {
-        await JudgeService.refreshResultForCompetition(result.competitionId);
+        await JudgeService.refreshResultForCompetition(result.competitionId, scope);
         const refreshedResult = await resultRef.get();
         resultRecalculated = refreshedResult.exists &&
           refreshedResult.data()?.resultStatus === 'READY_FOR_REVIEW';

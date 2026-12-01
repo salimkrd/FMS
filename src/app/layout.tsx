@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import { FestProvider } from "@/context/FestContext";
+import { RootFestShell } from "@/components/layout/RootFestShell";
 
 export const metadata: Metadata = {
   title: "Festival Management | Official Festival Portal",
@@ -23,9 +23,9 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-screen bg-white text-[#111111] font-sans antialiased">
-        <FestProvider>
+        <RootFestShell>
           {children}
-        </FestProvider>
+        </RootFestShell>
       </body>
     </html>
   );

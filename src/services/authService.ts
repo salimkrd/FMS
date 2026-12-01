@@ -13,6 +13,11 @@
 import * as fs from 'fs';
 import { randomUUID } from 'crypto';
 import { getAdminAuth, getAdminDb } from '@/lib/firebase/admin';
+import {
+  getFestivalDocPath,
+  resolveFestivalScope,
+  type FestivalScopeTarget,
+} from '@/lib/firebase/festivalScope';
 import { FirestoreUser, UserRole, FirestoreJudgeAssignment } from '@/types/firestore';
 import { verifyJudgeAssignment } from '@/domain/judgeAuth';
 
@@ -337,12 +342,12 @@ export class AuthService {
   }
 
   /**
-   * Asserts caller possesses verified ADMIN or GREEN_ROOM_STAFF role.
+   * Asserts caller possesses verified ADMIN, SUPER_ADMIN, or GREEN_ROOM_STAFF role.
    */
   static async assertAdminOrGreenRoom(idToken: string): Promise<VerifiedUserContext> {
     const user = await this.verifySession(idToken);
-    if (user.role !== 'ADMIN' && user.role !== 'GREEN_ROOM_STAFF') {
-      throw new Error(`Unauthorized: Operation requires ADMIN or GREEN_ROOM_STAFF role. Current role: ${user.role}`);
+    if (user.role !== 'ADMIN' && user.role !== 'GREEN_ROOM_STAFF' && user.role !== 'SUPER_ADMIN') {
+      throw new Error(`Unauthorized: Operation requires ADMIN, SUPER_ADMIN, or GREEN_ROOM_STAFF role. Current role: ${user.role}`);
     }
     return user;
   }
@@ -359,14 +364,18 @@ export class AuthService {
   }
 
   /**
-   * Asserts caller is ADMIN or a TEAM_MANAGER assigned to targetTeamId.
+   * Asserts caller is ADMIN, SUPER_ADMIN, or a TEAM_MANAGER assigned to targetTeamId.
    * Prevents cross-team tampering.
    */
-  static async assertTeamManager(idToken: string, targetTeamId: string): Promise<VerifiedUserContext> {
+  static async assertTeamManager(
+    idToken: string,
+    targetTeamId: string,
+    scope?: FestivalScopeTarget
+  ): Promise<VerifiedUserContext> {
     const user = await this.verifySession(idToken);
 
-    if (user.role === 'ADMIN') {
-      return user; // Admins have supervisory access to all teams
+    if (user.role === 'ADMIN' || user.role === 'SUPER_ADMIN') {
+      return user; // Admins and Super Admins have supervisory access to all teams in scope
     }
 
     if (user.role === 'TEAM_MANAGER') {
@@ -377,7 +386,10 @@ export class AuthService {
       }
       const db = getAdminDb();
       if (db) {
-        const teamDoc = await db.collection('teams').doc(targetTeamId).get();
+        const effectiveScope = scope ?? (user.festivalId
+          ? resolveFestivalScope({ id: user.festivalId, slug: user.festivalSlug, isLegacyRoot: false })
+          : resolveFestivalScope(null));
+        const teamDoc = await db.doc(getFestivalDocPath(effectiveScope, 'teams', targetTeamId)).get();
         if (teamDoc.exists && teamDoc.data()?.status === 'DISABLED') {
           throw new Error('Unauthorized: Team contingent is currently disabled by fest administration.');
         }
@@ -396,13 +408,15 @@ export class AuthService {
     assignmentId: string;
     targetCompetitionId: string;
     secret?: string;
+    scope?: FestivalScopeTarget;
   }): Promise<{ valid: boolean; assignmentId: string; competitionId: string }> {
     const db = getAdminDb();
     if (!db) {
       throw new Error('Database Unavailable: Cannot verify judge assignment.');
     }
 
-    const docSnap = await db.collection('judgeAssignments').doc(params.assignmentId).get();
+    const effectiveScope = params.scope ?? resolveFestivalScope(null);
+    const docSnap = await db.doc(getFestivalDocPath(effectiveScope, 'judgeAssignments', params.assignmentId)).get();
     if (!docSnap.exists) {
       throw new Error('Unauthorized: Judge assignment not found.');
     }
@@ -452,12 +466,14 @@ export class AuthService {
     assignmentId: string;
     secret: string;
     targetCompetitionId: string;
+    scope?: FestivalScopeTarget;
   }): Promise<{ customToken: string; assignmentId: string; competitionId: string }> {
     // 1. Assert judge assignment is valid, unexpired, unrevoked, matching scope, and secret matches scrypt KDF
     await this.assertJudgeAssignment({
       assignmentId: params.assignmentId,
       targetCompetitionId: params.targetCompetitionId,
-      secret: params.secret
+      secret: params.secret,
+      scope: params.scope
     });
 
     const auth = getAdminAuth();
@@ -647,10 +663,11 @@ export class AuthService {
       password: string;
       displayName: string;
       teamId: string;
+      scope?: FestivalScopeTarget;
     }
   ): Promise<{ uid: string; email: string; teamId: string }> {
-    // 1. Strict authorization: Caller MUST be verified ADMIN
-    await this.assertAdmin(adminIdToken);
+    // 1. Strict authorization: Caller MUST be verified ADMIN or SUPER_ADMIN
+    const caller = await this.assertAdmin(adminIdToken);
 
     const auth = getAdminAuth();
     const db = getAdminDb();
@@ -663,8 +680,12 @@ export class AuthService {
       throw new Error('Validation Error: teamId is mandatory for Team Manager accounts.');
     }
 
-    // Verify team exists in teams collection
-    const teamDoc = await db.collection('teams').doc(params.teamId).get();
+    const effectiveScope = params.scope ?? (caller.festivalId
+      ? resolveFestivalScope({ id: caller.festivalId, slug: caller.festivalSlug, isLegacyRoot: false })
+      : resolveFestivalScope(null));
+
+    // Verify team exists in festival-scoped teams collection
+    const teamDoc = await db.doc(getFestivalDocPath(effectiveScope, 'teams', params.teamId)).get();
     if (!teamDoc.exists) {
       throw new Error(`Validation Error: Team "${params.teamId}" does not exist.`);
     }
@@ -688,11 +709,17 @@ export class AuthService {
       }
     }
 
-    // Set custom role claim strictly binding user to their teamId
-    await auth.setCustomUserClaims(uid, {
+    const claims: Record<string, string> = {
       role: 'TEAM_MANAGER',
       teamId: params.teamId
-    });
+    };
+    if (!effectiveScope.isLegacyRoot) {
+      claims.festivalId = effectiveScope.festivalId;
+      if (effectiveScope.slug) claims.festivalSlug = effectiveScope.slug;
+    }
+
+    // Set custom role claim strictly binding user to their teamId (and festivalId if isolated)
+    await auth.setCustomUserClaims(uid, claims);
 
     // Write to Firestore users collection
     const now = new Date().toISOString();
@@ -702,6 +729,12 @@ export class AuthService {
       displayName: params.displayName,
       role: 'TEAM_MANAGER',
       teamId: params.teamId,
+      ...(!effectiveScope.isLegacyRoot
+        ? {
+            festivalId: effectiveScope.festivalId,
+            ...(effectiveScope.slug ? { festivalSlug: effectiveScope.slug } : {})
+          }
+        : {}),
       createdAt: now,
       updatedAt: now
     };
@@ -768,9 +801,13 @@ export class AuthService {
       email: string;
       password: string;
       displayName: string;
+      scope?: FestivalScopeTarget;
     }
   ): Promise<{ uid: string; email: string }> {
-    await this.assertAdmin(adminIdToken);
+    const caller = await this.assertAdmin(adminIdToken);
+    const effectiveScope = params.scope ?? (caller.festivalId
+      ? resolveFestivalScope({ id: caller.festivalId, slug: caller.festivalSlug, isLegacyRoot: false })
+      : resolveFestivalScope(null));
 
     const auth = getAdminAuth();
     const db = getAdminDb();
@@ -797,9 +834,15 @@ export class AuthService {
     });
     const uid = userRecord.uid;
 
-    await auth.setCustomUserClaims(uid, {
+    const claims: Record<string, string> = {
       role: 'GREEN_ROOM_STAFF'
-    });
+    };
+    if (!effectiveScope.isLegacyRoot) {
+      claims.festivalId = effectiveScope.festivalId;
+      if (effectiveScope.slug) claims.festivalSlug = effectiveScope.slug;
+    }
+
+    await auth.setCustomUserClaims(uid, claims);
 
     const now = new Date().toISOString();
     const userDoc: FirestoreUser = {
@@ -809,6 +852,12 @@ export class AuthService {
       role: 'GREEN_ROOM_STAFF',
       status: 'ACTIVE',
       disabled: false,
+      ...(!effectiveScope.isLegacyRoot
+        ? {
+            festivalId: effectiveScope.festivalId,
+            ...(effectiveScope.slug ? { festivalSlug: effectiveScope.slug } : {})
+          }
+        : {}),
       createdAt: now,
       updatedAt: now
     };

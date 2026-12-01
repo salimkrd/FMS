@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getParticipantSession } from '@/services/participantPortalAuth';
+import { getAdminFestivalCollection, getAdminFestivalDoc } from '@/lib/firebase/festivalApiScope';
 import { countParticipantRegisteredCompetitions } from '@/domain/registrationCounts';
 
 export async function GET(req: NextRequest) {
@@ -7,13 +8,14 @@ export async function GET(req: NextRequest) {
     const session = await getParticipantSession(req);
     if (!session) return NextResponse.json({ error: 'Authentication required.' }, { status: 401, headers: { 'Cache-Control': 'no-store' } });
 
-    const { id, data, db } = session;
+    const { id, data, db, scope } = session;
     // Only the authenticated participant's own editable contact details are returned.
     // DOB, admin-only remarks, unpublished marks, the full roster, and other participants stay private.
+    const regsCol = getAdminFestivalCollection(db, scope, 'registrations');
     const [solo, leader, legacy] = await Promise.all([
-      db.collection('registrations').where('participantId', '==', id).get(),
-      db.collection('registrations').where('groupLeaderId', '==', id).get(),
-      db.collection('registrations').where('groupMembers', 'array-contains', id).get()
+      regsCol.where('participantId', '==', id).get(),
+      regsCol.where('groupLeaderId', '==', id).get(),
+      regsCol.where('groupMembers', 'array-contains', id).get()
     ]);
     const registrationDocs = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
     [...solo.docs, ...leader.docs, ...legacy.docs].forEach(doc => registrationDocs.set(doc.id, doc));
@@ -29,9 +31,9 @@ export async function GET(req: NextRequest) {
     const competitionIds = [...new Set(registrations.map(doc => doc.data().competitionId).filter((val): val is string => typeof val === 'string' && !!val))];
     const details = await Promise.all(competitionIds.map(async compId => {
       const [competition, results, schedules] = await Promise.all([
-        db.collection('competitions').doc(compId).get(),
-        db.collection('results').where('competitionId', '==', compId).get(),
-        db.collection('schedules').where('competitionId', '==', compId).get()
+        getAdminFestivalDoc(db, scope, 'competitions', compId).get(),
+        getAdminFestivalCollection(db, scope, 'results').where('competitionId', '==', compId).get(),
+        getAdminFestivalCollection(db, scope, 'schedules').where('competitionId', '==', compId).get()
       ]);
       const published = results.docs.find(doc => doc.data().resultStatus === 'PUBLISHED');
       const scheduleSlots = schedules.docs

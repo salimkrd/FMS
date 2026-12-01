@@ -5,6 +5,8 @@
 
 import { createHash, randomUUID } from 'crypto';
 import { getAdminDb } from '@/lib/firebase/admin';
+import { getAdminFestivalCollection, getAdminFestivalDoc } from '@/lib/firebase/festivalApiScope';
+import { resolveFestivalScope, type FestivalScopeTarget } from '@/lib/firebase/festivalScope';
 import {
   createJudgeAssignment,
   verifyJudgeAssignment,
@@ -39,11 +41,15 @@ export class JudgeService {
     durationHours?: number;
     baseUrl?: string;
     adminIdToken: string;
+    scope?: FestivalScopeTarget;
   }): Promise<GeneratedCredentials> {
     if (!params.adminIdToken || typeof params.adminIdToken !== 'string') {
       throw new Error('Unauthorized: Admin ID token is required to issue judge assignments.');
     }
-    await AuthService.assertAdmin(params.adminIdToken);
+    const adminUser = await AuthService.assertAdmin(params.adminIdToken);
+    const scope = params.scope ?? resolveFestivalScope(
+      adminUser.festivalId ? { id: adminUser.festivalId, slug: adminUser.festivalSlug, isLegacyRoot: false } : null
+    );
 
     const db = getAdminDb();
     const docId = `asgn-${randomUUID()}`;
@@ -63,7 +69,7 @@ export class JudgeService {
     });
 
     if (db) {
-      await db.collection('judgeAssignments').doc(docId).set(creds.assignment);
+      await getAdminFestivalDoc(db, scope, 'judgeAssignments', docId).set(creds.assignment);
     }
 
     return creds;
@@ -72,13 +78,17 @@ export class JudgeService {
   /**
    * Server-side authentication: Verifies a judge's access code and one-time secret.
    */
-  static async authenticateJudge(accessCode: string, secret: string): Promise<VerificationResult> {
+  static async authenticateJudge(
+    accessCode: string,
+    secret: string,
+    scope: FestivalScopeTarget = resolveFestivalScope(null)
+  ): Promise<VerificationResult> {
     const db = getAdminDb();
     if (!db) {
       return { valid: false, reason: 'NOT_FOUND' };
     }
 
-    const snap = await db.collection('judgeAssignments')
+    const snap = await getAdminFestivalCollection(db, scope, 'judgeAssignments')
       .where('accessCode', '==', accessCode.trim().toUpperCase())
       .limit(1)
       .get();
@@ -105,7 +115,8 @@ export class JudgeService {
     competitionId: string,
     scores: Record<string, Record<string, number> | number>,
     expectedRosterVersion: string,
-    allowPartial = false
+    allowPartial = false,
+    scope: FestivalScopeTarget = resolveFestivalScope(null)
   ): Promise<{
     resolvedRegistrations: Map<string, string>;
     rosterEntries: GreenRoomRosterEntry[];
@@ -120,9 +131,9 @@ export class JudgeService {
     }
 
     const [compDoc, regsSnap, grSnap] = await Promise.all([
-      db.collection('competitions').doc(competitionId).get(),
-      db.collection('registrations').where('competitionId', '==', competitionId).get(),
-      db.collection('greenRoomAssignments').where('competitionId', '==', competitionId).get()
+      getAdminFestivalDoc(db, scope, 'competitions', competitionId).get(),
+      getAdminFestivalCollection(db, scope, 'registrations').where('competitionId', '==', competitionId).get(),
+      getAdminFestivalCollection(db, scope, 'greenRoomAssignments').where('competitionId', '==', competitionId).get()
     ]);
 
     if (!compDoc.exists) {
@@ -357,6 +368,7 @@ export class JudgeService {
     rosterVersion: string;
     scores: Record<string, Record<string, number> | number>;
     remarks?: string;
+    scope?: FestivalScopeTarget;
   }): Promise<{
     success: boolean;
     markEntryId: string;
@@ -366,8 +378,9 @@ export class JudgeService {
     if (!db) {
       throw new Error('Database Unavailable: Cannot save draft marks.');
     }
+    const scope = params.scope ?? resolveFestivalScope(null);
 
-    const docSnap = await db.collection('judgeAssignments').doc(params.assignmentId).get();
+    const docSnap = await getAdminFestivalDoc(db, scope, 'judgeAssignments', params.assignmentId).get();
     if (!docSnap.exists) {
       throw new Error('Unauthorized: Judge assignment not found.');
     }
@@ -402,7 +415,8 @@ export class JudgeService {
       params.competitionId,
       params.scores,
       params.rosterVersion,
-      true
+      true,
+      scope
     );
     const normalizedScores = Object.fromEntries(
       Object.entries(params.scores).map(([key, value]) => [resolvedRegistrations.get(key) || key, value])
@@ -410,12 +424,12 @@ export class JudgeService {
 
     const updatedAt = new Date().toISOString();
     const markEntryId = `me-${params.assignmentId}`;
-    const lockRef = db.collection('competitionMarkingLocks').doc(params.competitionId);
-    const markEntryRef = db.collection('markEntries').doc(markEntryId);
-    const assignRef = db.collection('judgeAssignments').doc(params.assignmentId);
-    const assignmentQuery = db.collection('greenRoomAssignments')
+    const lockRef = getAdminFestivalDoc(db, scope, 'competitionMarkingLocks', params.competitionId);
+    const markEntryRef = getAdminFestivalDoc(db, scope, 'markEntries', markEntryId);
+    const assignRef = getAdminFestivalDoc(db, scope, 'judgeAssignments', params.assignmentId);
+    const assignmentQuery = getAdminFestivalCollection(db, scope, 'greenRoomAssignments')
       .where('competitionId', '==', params.competitionId);
-    const registrationQuery = db.collection('registrations')
+    const registrationQuery = getAdminFestivalCollection(db, scope, 'registrations')
       .where('competitionId', '==', params.competitionId);
 
     await db.runTransaction(async (transaction) => {
@@ -516,23 +530,27 @@ export class JudgeService {
    * Rebuilds a result from the submitted judge scorecards after an Admin unpublishes it.
    * This ensures corrections to tabulation logic can be applied to an existing result.
    */
-  static async refreshResultForCompetition(competitionId: string): Promise<void> {
+  static async refreshResultForCompetition(
+    competitionId: string,
+    scope: FestivalScopeTarget = resolveFestivalScope(null)
+  ): Promise<void> {
     const db = getAdminDb();
     if (!db) {
       throw new Error('Database Unavailable: Cannot refresh result positions.');
     }
-    await this.updateResultForCompetition(db, competitionId);
+    await this.updateResultForCompetition(db, competitionId, scope);
   }
 
   private static async updateResultForCompetition(
     db: FirebaseFirestore.Firestore,
-    competitionId: string
+    competitionId: string,
+    scope: FestivalScopeTarget = resolveFestivalScope(null)
   ): Promise<void> {
     const [competitionSnapshot, assignmentSnapshot, registrationSnapshot, greenRoomSnapshot] = await Promise.all([
-      db.collection('competitions').doc(competitionId).get(),
-      db.collection('judgeAssignments').where('competitionId', '==', competitionId).get(),
-      db.collection('registrations').where('competitionId', '==', competitionId).get(),
-      db.collection('greenRoomAssignments').where('competitionId', '==', competitionId).get()
+      getAdminFestivalDoc(db, scope, 'competitions', competitionId).get(),
+      getAdminFestivalCollection(db, scope, 'judgeAssignments').where('competitionId', '==', competitionId).get(),
+      getAdminFestivalCollection(db, scope, 'registrations').where('competitionId', '==', competitionId).get(),
+      getAdminFestivalCollection(db, scope, 'greenRoomAssignments').where('competitionId', '==', competitionId).get()
     ]);
 
     if (!competitionSnapshot.exists) return;
@@ -544,7 +562,7 @@ export class JudgeService {
     if (assignments.length === 0 || assignments.some(doc => doc.data().status !== 'SUBMITTED')) return;
 
     const submittedMarks = await Promise.all(assignments.map(async assignment => {
-      const markSnapshot = await db.collection('markEntries').doc(`me-${assignment.id}`).get();
+      const markSnapshot = await getAdminFestivalDoc(db, scope, 'markEntries', `me-${assignment.id}`).get();
       return markSnapshot.exists ? markSnapshot.data() : null;
     }));
     if (submittedMarks.some(mark => !mark || mark.status !== 'SUBMITTED')) return;
@@ -761,7 +779,7 @@ export class JudgeService {
     }));
 
     const resultId = `res-${competitionId}`;
-    const resultRef = db.collection('results').doc(resultId);
+    const resultRef = getAdminFestivalDoc(db, scope, 'results', resultId);
     const existingResult = await resultRef.get();
     if (existingResult.exists && ['PUBLISHED', 'READY_TO_PUBLISH'].includes(existingResult.data()?.resultStatus)) {
       return;
@@ -793,6 +811,7 @@ export class JudgeService {
     secret: string;
     rosterVersion: string;
     scores: Record<string, Record<string, number> | number>;
+    scope?: FestivalScopeTarget;
   }): Promise<{
     success: boolean;
     marksRecorded: number;
@@ -804,8 +823,9 @@ export class JudgeService {
     if (!db) {
       throw new Error('Database Unavailable: Cannot submit marks.');
     }
+    const scope = params.scope ?? resolveFestivalScope(null);
 
-    const docSnap = await db.collection('judgeAssignments').doc(params.assignmentId).get();
+    const docSnap = await getAdminFestivalDoc(db, scope, 'judgeAssignments', params.assignmentId).get();
     if (!docSnap.exists) {
       throw new Error('Unauthorized: Judge assignment not found.');
     }
@@ -839,7 +859,9 @@ export class JudgeService {
       db,
       params.competitionId,
       params.scores,
-      params.rosterVersion
+      params.rosterVersion,
+      false,
+      scope
     );
     const normalizedScores = Object.fromEntries(
       Object.entries(params.scores).map(([key, value]) => [resolvedRegistrations.get(key)!, value])
@@ -860,12 +882,12 @@ export class JudgeService {
     const verificationHash = 'SHA256:' + createHash('sha256').update(hashPayload).digest('hex');
     const markEntryId = `me-${params.assignmentId}`;
 
-    const lockRef = db.collection('competitionMarkingLocks').doc(params.competitionId);
-    const markEntryRef = db.collection('markEntries').doc(markEntryId);
-    const assignRef = db.collection('judgeAssignments').doc(params.assignmentId);
-    const assignmentQuery = db.collection('greenRoomAssignments')
+    const lockRef = getAdminFestivalDoc(db, scope, 'competitionMarkingLocks', params.competitionId);
+    const markEntryRef = getAdminFestivalDoc(db, scope, 'markEntries', markEntryId);
+    const assignRef = getAdminFestivalDoc(db, scope, 'judgeAssignments', params.assignmentId);
+    const assignmentQuery = getAdminFestivalCollection(db, scope, 'greenRoomAssignments')
       .where('competitionId', '==', params.competitionId);
-    const registrationQuery = db.collection('registrations')
+    const registrationQuery = getAdminFestivalCollection(db, scope, 'registrations')
       .where('competitionId', '==', params.competitionId);
 
     // Atomically persist the scorecard only if the complete mapping still
@@ -957,7 +979,7 @@ export class JudgeService {
       });
     });
 
-    await this.updateResultForCompetition(db, params.competitionId);
+    await this.updateResultForCompetition(db, params.competitionId, scope);
 
     return {
       success: true,
@@ -975,12 +997,16 @@ export class JudgeService {
    */
   static async getAdminScorecard(
     assignmentId: string,
-    adminIdToken: string
+    adminIdToken: string,
+    scopeOverride?: FestivalScopeTarget
   ) {
     if (!adminIdToken || typeof adminIdToken !== 'string') {
       throw new Error('Unauthorized: Admin ID token is required to view judge marks.');
     }
-    await AuthService.assertAdmin(adminIdToken);
+    const adminUser = await AuthService.assertAdmin(adminIdToken);
+    const scope = scopeOverride ?? resolveFestivalScope(
+      adminUser.festivalId ? { id: adminUser.festivalId, slug: adminUser.festivalSlug, isLegacyRoot: false } : null
+    );
 
     if (typeof assignmentId !== 'string' || !assignmentId.trim()) {
       throw new Error('Validation Error: A valid judge assignment ID is required.');
@@ -991,7 +1017,7 @@ export class JudgeService {
       throw new Error('Database Unavailable: Cannot load judge marks.');
     }
 
-    const assignmentSnapshot = await db.collection('judgeAssignments').doc(assignmentId).get();
+    const assignmentSnapshot = await getAdminFestivalDoc(db, scope, 'judgeAssignments', assignmentId).get();
     if (!assignmentSnapshot.exists) {
       throw new Error('Not Found: Judge assignment does not exist.');
     }
@@ -1003,8 +1029,8 @@ export class JudgeService {
     }
 
     const [competitionSnapshot, markSnapshot] = await Promise.all([
-      db.collection('competitions').doc(competitionId).get(),
-      db.collection('markEntries').doc(`me-${assignmentId}`).get()
+      getAdminFestivalDoc(db, scope, 'competitions', competitionId).get(),
+      getAdminFestivalDoc(db, scope, 'markEntries', `me-${assignmentId}`).get()
     ]);
 
     if (!competitionSnapshot.exists) {
@@ -1014,7 +1040,7 @@ export class JudgeService {
     const markData = markSnapshot.exists ? markSnapshot.data() as Record<string, unknown> : null;
     const markStatus = String(markData?.status || '').trim().toUpperCase();
     const greenRoomDocuments = markStatus === 'DRAFT'
-      ? await db.collection('greenRoomAssignments').where('competitionId', '==', competitionId).get()
+      ? await getAdminFestivalCollection(db, scope, 'greenRoomAssignments').where('competitionId', '==', competitionId).get()
       : null;
 
     return buildAdminJudgeScorecard({
@@ -1035,7 +1061,8 @@ export class JudgeService {
    */
   static async revokeAssignment(
     assignmentId: string,
-    adminIdToken: string
+    adminIdToken: string,
+    scopeOverride?: FestivalScopeTarget
   ): Promise<{ assignmentId: string; competitionId: string; remainingActiveJudges: number; resultRefreshWarning?: string }> {
     if (!adminIdToken || typeof adminIdToken !== 'string') {
       throw new Error('Unauthorized: Admin ID token is required to revoke judge assignments.');
@@ -1045,6 +1072,9 @@ export class JudgeService {
     }
 
     const admin = await AuthService.assertAdmin(adminIdToken);
+    const scope = scopeOverride ?? resolveFestivalScope(
+      admin.festivalId ? { id: admin.festivalId, slug: admin.festivalSlug, isLegacyRoot: false } : null
+    );
     const db = getAdminDb();
     if (!db) {
       throw new Error('Database Unavailable: Cannot revoke judge assignments.');
@@ -1055,8 +1085,8 @@ export class JudgeService {
     const revokedAt = new Date().toISOString();
 
     await db.runTransaction(async (transaction) => {
-      const assignmentRef = db.collection('judgeAssignments').doc(assignmentId);
-      const submittedMarkRef = db.collection('markEntries').doc(`me-${assignmentId}`);
+      const assignmentRef = getAdminFestivalDoc(db, scope, 'judgeAssignments', assignmentId);
+      const submittedMarkRef = getAdminFestivalDoc(db, scope, 'markEntries', `me-${assignmentId}`);
       const assignmentSnapshot = await transaction.get(assignmentRef);
 
       if (!assignmentSnapshot.exists) {
@@ -1072,9 +1102,9 @@ export class JudgeService {
         throw new Error('Conflict Error: This judge assignment has already been removed.');
       }
 
-      const competitionRef = db.collection('competitions').doc(competitionId);
-      const resultRef = db.collection('results').doc(`res-${competitionId}`);
-      const assignmentQuery = db.collection('judgeAssignments').where('competitionId', '==', competitionId);
+      const competitionRef = getAdminFestivalDoc(db, scope, 'competitions', competitionId);
+      const resultRef = getAdminFestivalDoc(db, scope, 'results', `res-${competitionId}`);
+      const assignmentQuery = getAdminFestivalCollection(db, scope, 'judgeAssignments').where('competitionId', '==', competitionId);
       const [competitionSnapshot, resultSnapshot, markSnapshot, competitionAssignments] = await Promise.all([
         transaction.get(competitionRef),
         transaction.get(resultRef),
@@ -1139,7 +1169,7 @@ export class JudgeService {
     // If any remaining judge is still pending, no result is prematurely generated.
     let resultRefreshWarning: string | undefined;
     try {
-      await this.updateResultForCompetition(db, competitionId);
+      await this.updateResultForCompetition(db, competitionId, scope);
     } catch (error: unknown) {
       resultRefreshWarning = error instanceof Error
         ? error.message

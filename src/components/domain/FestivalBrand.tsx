@@ -5,7 +5,7 @@ import { useFest } from '@/context/FestContext';
 import { getFestivalStatus, type FestivalStatus } from '@/domain/festivalSettings';
 
 export function FestivalLogo({ size = 36, className = '' }: { size?: number; className?: string }) {
-  const { theme, themeSyncState } = useFest();
+  const { theme, themeSyncState, festivalScope } = useFest();
   const url = theme.logoUrl?.trim() || '';
   const [failed, setFailed] = useState<'proxy' | 'direct' | null>(null);
   useEffect(() => { setFailed(null); }, [url]);
@@ -17,7 +17,11 @@ export function FestivalLogo({ size = 36, className = '' }: { size?: number; cla
   if (url && failed !== 'direct') {
     // Same-origin proxy first: avoids hotlink protection and external image restrictions.
     // If this provider does not support the format, retry the saved direct URL.
-    const proxySource = '/api/festival/logo?v=' + encodeURIComponent(url.slice(-64));
+    const proxyParams = new URLSearchParams({ v: url.slice(-64) });
+    if (!festivalScope.isLegacyRoot) {
+      proxyParams.set('festivalId', festivalScope.festivalId);
+    }
+    const proxySource = '/api/festival/logo?' + proxyParams.toString();
     const source = failed === 'proxy' ? url : proxySource;
     return <img key={url + ':' + (failed || '')} src={source} alt={theme.festivalName + ' logo'}
       onError={() => setFailed(failed === 'proxy' ? 'direct' : 'proxy')} loading="eager"

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ParticipantService } from '@/services/participantService';
+import { AuthService } from '@/services/authService';
+import { resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import { handleApiError } from '@/lib/apiErrorHelper';
 
 export async function PATCH(
@@ -18,9 +20,11 @@ export async function PATCH(
       );
     }
 
+    const user = await AuthService.verifySession(idToken);
+    const scope = resolveApiFestivalScope(req, user);
     const { id } = await params;
     const body = await req.json();
-    const participant = await ParticipantService.updateParticipant(idToken, id, body);
+    const participant = await ParticipantService.updateParticipant(idToken, id, body, scope);
     return NextResponse.json({ success: true, participant }, { status: 200 });
   } catch (error) {
     return handleApiError(error);

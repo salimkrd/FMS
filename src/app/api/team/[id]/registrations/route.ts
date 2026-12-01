@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { RegistrationService } from '@/services/registrationService';
+import { AuthService } from '@/services/authService';
+import { resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import { handleApiError } from '@/lib/apiErrorHelper';
 
 export async function POST(
@@ -16,8 +18,10 @@ export async function POST(
     }
 
     const { id: teamId } = await params;
+    const caller = await AuthService.assertTeamManager(idToken, teamId);
+    const scope = resolveApiFestivalScope(req, caller);
     const body = await req.json();
-    const registrations = await RegistrationService.createManyForTeam(idToken, teamId, body);
+    const registrations = await RegistrationService.createManyForTeam(idToken, teamId, body, scope);
     return NextResponse.json({
       success: true,
       registrations,

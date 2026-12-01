@@ -161,7 +161,7 @@ function PodiumLaureateCard({ rank, position, photoUrl }: PodiumLaureateCardProp
 function CompetitionDetailContent() {
   const params = useParams<{ id: string }>();
   const compId = params?.id;
-  const { results, theme, resultsSyncState } = useFest();
+  const { results, theme, resultsSyncState, portalUrls, scopedHeaders } = useFest();
 
   const [copied, setCopied] = useState(false);
   const [shareError, setShareError] = useState<string | null>(null);
@@ -188,7 +188,10 @@ function CompetitionDetailContent() {
       };
     }
 
-    fetch(`/api/public/results/${encodeURIComponent(result.id)}/winner-photos`, { cache: 'no-store' })
+    fetch(`/api/public/results/${encodeURIComponent(result.id)}/winner-photos`, {
+      cache: 'no-store',
+      headers: scopedHeaders()
+    })
       .then(async response => {
         if (!response.ok) return { photos: {} as Record<string, string> };
         const payload = await response.json();
@@ -206,7 +209,7 @@ function CompetitionDetailContent() {
     return () => {
       active = false;
     };
-  }, [result]);
+  }, [result, scopedHeaders]);
 
   const handleShare = async () => {
     setShareError(null);
@@ -254,7 +257,7 @@ function CompetitionDetailContent() {
         </p>
         <div className="mt-6">
           <Link
-            href="/public/directory"
+            href={portalUrls.publicDirectory}
             className="px-4 py-2.5 rounded-lg bg-[#BA1912] hover:bg-[#A91D3A] text-[#F2F3E6] text-xs font-mono font-bold uppercase tracking-wider inline-flex items-center gap-2 transition-colors shadow-md"
           >
             <PublicIcon name="arrow_back" className="text-[16px]" />
@@ -274,12 +277,12 @@ function CompetitionDetailContent() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           {/* Breadcrumb Hierarchy */}
           <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-[#F2F3E6]/60 flex-wrap">
-            <Link href="/" className="hover:text-[#FDBF0F] transition-colors flex items-center gap-1">
+            <Link href={portalUrls.publicHome} className="hover:text-[#FDBF0F] transition-colors flex items-center gap-1">
               <PublicIcon name="home" className="text-[14px]" />
               <span>Home</span>
             </Link>
             <span className="text-[#FDBF0F]/60">/</span>
-            <Link href="/public/directory" className="hover:text-[#FDBF0F] transition-colors">
+            <Link href={portalUrls.publicDirectory} className="hover:text-[#FDBF0F] transition-colors">
               Results Directory
             </Link>
             <span className="text-[#FDBF0F]/60">/</span>

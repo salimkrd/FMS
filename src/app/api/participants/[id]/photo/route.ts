@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { AuthService } from '@/services/authService';
 import { getParticipantSession } from '@/services/participantPortalAuth';
 import { getAdminDb, getAdminStorage, syncWorkloadIdentityToken } from '@/lib/firebase/admin';
+import { getAdminFestivalDoc, resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
+import { getFestivalStoragePath, type FestivalScopeTarget } from '@/lib/firebase/festivalScope';
 
 export const runtime = 'nodejs';
 
@@ -35,22 +37,30 @@ export async function POST(
       return NextResponse.json({ error: 'Photo storage is currently unavailable.' }, { status: 503 });
     }
 
-    const participantRef = db.collection('participants').doc(id);
-    const participantSnap = await participantRef.get();
-    if (!participantSnap.exists) {
-      return NextResponse.json({ error: 'Participant not found.' }, { status: 404 });
-    }
-    const participant = participantSnap.data()!;
     const authorization = req.headers.get('authorization') || '';
     const idToken = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+    let scope: FestivalScopeTarget;
+    let participant: FirebaseFirestore.DocumentData;
+    let participantRef: FirebaseFirestore.DocumentReference;
 
     if (idToken) {
-      await AuthService.assertTeamManager(idToken, String(participant.teamId || ''));
+      const user = await AuthService.verifySession(idToken);
+      scope = resolveApiFestivalScope(req, user);
+      participantRef = getAdminFestivalDoc(db, scope, 'participants', id);
+      const participantSnap = await participantRef.get();
+      if (!participantSnap.exists) {
+        return NextResponse.json({ error: 'Participant not found.' }, { status: 404 });
+      }
+      participant = participantSnap.data()!;
+      await AuthService.assertTeamManager(idToken, String(participant.teamId || ''), scope);
     } else {
       const session = await getParticipantSession(req);
       if (!session || session.id !== id) {
         return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
       }
+      scope = session.scope;
+      participantRef = getAdminFestivalDoc(db, scope, 'participants', id);
+      participant = session.data;
     }
 
     const form = await req.formData();
@@ -78,7 +88,7 @@ export async function POST(
       return NextResponse.json({ error: 'Firebase Storage bucket is not configured.' }, { status: 503 });
     }
 
-    const filePath = `participants/${id}/profile.${definition.extension}`;
+    const filePath = getFestivalStoragePath(scope, `participants/${id}/profile.${definition.extension}`);
     const previousStoragePath = typeof participant.photoStoragePath === 'string' ? participant.photoStoragePath : '';
     const downloadToken = randomUUID();
     const object = bucket.file(filePath);

@@ -24,8 +24,10 @@ export default function TeamManagerDashboardPage() {
     participants,
     registrations,
     schedules,
-    results
+    results,
+    portalUrls
   } = useFest();
+  const teamBase = portalUrls.teamPortal;
 
   const team = currentTeamUser
     ? teams.find(candidate => candidate.id === currentTeamUser.id) || currentTeamUser
@@ -49,28 +51,28 @@ export default function TeamManagerDashboardPage() {
 
   const quickLinks = [
     {
-      href: '/team/participants',
+      href: `${teamBase}/participants`,
       title: 'Manage participants',
       description: 'Add contestants and update their profiles',
       icon: Users,
       tone: 'bg-blue-50 text-blue-700'
     },
     {
-      href: '/team/registration',
+      href: `${teamBase}/registration`,
       title: 'Competition registration',
       description: 'Enroll eligible team members in events',
       icon: ClipboardList,
       tone: 'bg-emerald-50 text-emerald-700'
     },
     {
-      href: '/team/results',
+      href: `${teamBase}/results`,
       title: 'Results and standings',
       description: 'Review published grades and team standings',
       icon: Award,
       tone: 'bg-amber-50 text-amber-700'
     },
     {
-      href: '/team/export',
+      href: `${teamBase}/export`,
       title: 'Export team results',
       description: 'Download your official results register',
       icon: FileDown,
@@ -109,7 +111,7 @@ export default function TeamManagerDashboardPage() {
               {team?.managerPhone && <p className="mt-1 text-xs text-slate-500">Contact: {team.managerPhone}</p>}
             </div>
             <Link
-              href="/team/registration"
+              href={`${teamBase}/registration`}
               className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 sm:w-auto"
             >
               <Plus className="h-4 w-4" />
@@ -137,7 +139,7 @@ export default function TeamManagerDashboardPage() {
                   <p className="mt-0.5 text-xs text-slate-500">Schedule slots linked to your registrations</p>
                 </div>
               </div>
-              <Link href="/team/registration" className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-800">
+              <Link href={`${teamBase}/registration`} className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-800">
                 Registrations <ChevronRight className="h-3.5 w-3.5" />
               </Link>
             </div>
@@ -174,7 +176,7 @@ export default function TeamManagerDashboardPage() {
               )}
             </div>
             <div className="border-t border-slate-100 px-4 py-3 sm:px-5">
-              <Link href="/team/participants" className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 transition hover:text-blue-700">
+              <Link href={`${teamBase}/participants`} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 transition hover:text-blue-700">
                 View participant roster <ArrowUpRight className="h-3.5 w-3.5" />
               </Link>
             </div>
@@ -229,7 +231,7 @@ export default function TeamManagerDashboardPage() {
                 )}
               </div>
               <div className="border-t border-slate-100 px-4 py-3 sm:px-5">
-                <Link href="/team/registration" className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:text-blue-800">
+                <Link href={`${teamBase}/registration`} className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:text-blue-800">
                   View all registrations <ChevronRight className="h-3.5 w-3.5" />
                 </Link>
               </div>

@@ -59,7 +59,7 @@ export function assertValidFestivalId(festivalId: string): string {
 }
 
 export function resolveFestivalScope(
-  festival?: Pick<FestivalRecord, 'id' | 'slug' | 'isLegacyRoot'> | null
+  festival?: (Pick<FestivalRecord, 'id' | 'isLegacyRoot'> & { slug?: string }) | null
 ): FestivalScopeTarget {
   if (!festival || festival.isLegacyRoot || festival.id === LEGACY_ROOT_FESTIVAL_ID) {
     return {
@@ -142,9 +142,13 @@ export function buildFestivalPortalUrls(scope: FestivalScopeTarget): {
   login: string;
   adminDashboard: string;
   teamPortal: string;
+  teamActivate: string;
   greenRoomPortal: string;
   judgeLogin: string;
+  judgeMarking: string;
+  judgeConfirmation: string;
   participantLogin: string;
+  participantPortal: string;
 } {
   if (scope.isLegacyRoot || !scope.slug) {
     return {
@@ -157,9 +161,13 @@ export function buildFestivalPortalUrls(scope: FestivalScopeTarget): {
       login: '/login',
       adminDashboard: '/admin',
       teamPortal: '/team',
+      teamActivate: '/team/activate',
       greenRoomPortal: '/admin/green-room',
       judgeLogin: '/judge/login',
+      judgeMarking: '/judge/marking',
+      judgeConfirmation: '/judge/confirmation',
       participantLogin: '/participant/login',
+      participantPortal: '/participant',
     };
   }
 
@@ -174,8 +182,12 @@ export function buildFestivalPortalUrls(scope: FestivalScopeTarget): {
     login: `${prefix}/login`,
     adminDashboard: `${prefix}/admin`,
     teamPortal: `${prefix}/team`,
+    teamActivate: `${prefix}/team/activate`,
     greenRoomPortal: `${prefix}/admin/green-room`,
     judgeLogin: `${prefix}/judge/login`,
+    judgeMarking: `${prefix}/judge/marking`,
+    judgeConfirmation: `${prefix}/judge/confirmation`,
     participantLogin: `${prefix}/participant/login`,
+    participantPortal: `${prefix}/participant`,
   };
 }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminDb, syncWorkloadIdentityToken } from '@/lib/firebase/admin';
+import { getAdminFestivalCollection, getAdminFestivalDoc, resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import { verifyJudgeAssignment, JudgeAssignmentRecord } from '@/domain/judgeAuth';
 import {
   buildGreenRoomRosterSnapshot,
@@ -31,10 +32,11 @@ export async function POST(req: NextRequest) {
       return error('The secure judge session is incomplete. Sign in again using the official invitation.', 400);
     }
 
+    const scope = resolveApiFestivalScope(req);
     const db = getAdminDb();
     if (!db) return error('The judging service is temporarily unavailable. Please try again.', 503);
 
-    const assignmentDoc = await db.collection('judgeAssignments').doc(assignmentId).get();
+    const assignmentDoc = await getAdminFestivalDoc(db, scope, 'judgeAssignments', assignmentId).get();
     if (!assignmentDoc.exists) return error('This judge assignment could not be found. Sign in again.', 404);
 
     const assignment = { ...assignmentDoc.data(), id: assignmentDoc.id } as JudgeAssignmentRecord;
@@ -54,10 +56,10 @@ export async function POST(req: NextRequest) {
     if (!verification.valid) return error('The secure judge session could not be verified. Please sign in again.', 401);
 
     const [competitionDoc, greenRoomSnapshot, markEntryDoc, registrationsSnapshot] = await Promise.all([
-      db.collection('competitions').doc(competitionId).get(),
-      db.collection('greenRoomAssignments').where('competitionId', '==', competitionId).get(),
-      db.collection('markEntries').doc(`me-${assignmentId}`).get(),
-      db.collection('registrations').where('competitionId', '==', competitionId).get()
+      getAdminFestivalDoc(db, scope, 'competitions', competitionId).get(),
+      getAdminFestivalCollection(db, scope, 'greenRoomAssignments').where('competitionId', '==', competitionId).get(),
+      getAdminFestivalDoc(db, scope, 'markEntries', `me-${assignmentId}`).get(),
+      getAdminFestivalCollection(db, scope, 'registrations').where('competitionId', '==', competitionId).get()
     ]);
 
     if (!competitionDoc.exists) return error('The assigned competition is no longer available.', 404);

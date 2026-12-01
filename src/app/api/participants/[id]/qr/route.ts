@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { AuthService } from '@/services/authService';
 import { QrSignerService } from '@/services/qrSignerService';
 import { getAdminDb, syncWorkloadIdentityToken } from '@/lib/firebase/admin';
+import { getAdminFestivalCollection, getAdminFestivalDoc, resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import { handleApiError } from '@/lib/apiErrorHelper';
 import { countParticipantRegisteredCompetitions } from '@/domain/registrationCounts';
 
@@ -37,6 +38,9 @@ export async function GET(
       );
     }
 
+    const caller = await AuthService.verifySession(idToken);
+    const scope = resolveApiFestivalScope(req, caller);
+
     const db = getAdminDb();
     if (!db) {
       return NextResponse.json(
@@ -46,7 +50,7 @@ export async function GET(
     }
 
     // 1. Fetch participant document to determine team ownership
-    const partDoc = await db.collection('participants').doc(participantId).get();
+    const partDoc = await getAdminFestivalDoc(db, scope, 'participants', participantId).get();
     if (!partDoc.exists) {
       return NextResponse.json(
         { error: `Participant "${participantId}" not found.` },
@@ -66,13 +70,14 @@ export async function GET(
     }
 
     // 2. Strict Authorization Guard: Admin or matching Team Manager only
-    await AuthService.assertTeamManager(idToken, teamId);
+    await AuthService.assertTeamManager(idToken, teamId, scope);
 
     // 3. Count unique active competition registrations from the authoritative registration records.
+    const regsCol = getAdminFestivalCollection(db, scope, 'registrations');
     const [soloRegistrations, leaderRegistrations, legacyGroupRegistrations] = await Promise.all([
-      db.collection('registrations').where('participantId', '==', participantId).get(),
-      db.collection('registrations').where('groupLeaderId', '==', participantId).get(),
-      db.collection('registrations').where('groupMembers', 'array-contains', participantId).get()
+      regsCol.where('participantId', '==', participantId).get(),
+      regsCol.where('groupLeaderId', '==', participantId).get(),
+      regsCol.where('groupMembers', 'array-contains', participantId).get()
     ]);
     const registrationDocs = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
     [...soloRegistrations.docs, ...leaderRegistrations.docs, ...legacyGroupRegistrations.docs]

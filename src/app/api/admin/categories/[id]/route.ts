@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminDb, syncWorkloadIdentityToken } from '@/lib/firebase/admin';
+import { getAdminFestivalCollection, getAdminFestivalDoc, resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import { AuthService } from '@/services/authService';
 import { handleApiError } from '@/lib/apiErrorHelper';
 import { resolveCategoryEligibilityPolicy, isParticipantEligibleForCategory } from '@/domain/eligibility';
@@ -42,7 +43,8 @@ export async function GET(
       );
     }
 
-    await AuthService.assertAdmin(adminIdToken);
+    const adminUser = await AuthService.assertAdmin(adminIdToken);
+    const scope = resolveApiFestivalScope(req, adminUser);
 
     const { id } = await params;
     if (!id || typeof id !== 'string') {
@@ -60,7 +62,7 @@ export async function GET(
       );
     }
 
-    const catRef = db.collection('categories').doc(id);
+    const catRef = getAdminFestivalDoc(db, scope, 'categories', id);
     const catDoc = await catRef.get();
     if (!catDoc.exists) {
       return NextResponse.json(
@@ -102,7 +104,8 @@ export async function PATCH(
       );
     }
 
-    await AuthService.assertAdmin(adminIdToken);
+    const adminUser = await AuthService.assertAdmin(adminIdToken);
+    const scope = resolveApiFestivalScope(req, adminUser);
 
     const { id } = await params;
     if (!id || typeof id !== 'string') {
@@ -120,7 +123,7 @@ export async function PATCH(
       );
     }
 
-    const catRef = db.collection('categories').doc(id);
+    const catRef = getAdminFestivalDoc(db, scope, 'categories', id);
 
     const updatedCategory = await db.runTransaction(async (transaction) => {
       const catDoc = await transaction.get(catRef);
@@ -146,7 +149,7 @@ export async function PATCH(
         const newCode = body.code.trim().toUpperCase();
         const existingData = catDoc.data();
         if (newCode !== existingData?.code) {
-          const conflictSnap = await transaction.get(db.collection('categories').where('code', '==', newCode));
+          const conflictSnap = await transaction.get(getAdminFestivalCollection(db, scope, 'categories').where('code', '==', newCode));
           const conflictingDocs = conflictSnap.docs.filter(d => d.id !== id);
           if (conflictingDocs.length > 0) {
             throw new Error(`Validation Error: Category code "${newCode}" is already taken.`);
@@ -178,7 +181,7 @@ export async function PATCH(
 
         // If switching from OPEN_TO_ALL to CATEGORY_ONLY, inspect all active registrations
         if (currentPolicy === 'OPEN_TO_ALL' && newPolicy === 'CATEGORY_ONLY') {
-          const compsSnap = await transaction.get(db.collection('competitions').where('categoryId', '==', id));
+          const compsSnap = await transaction.get(getAdminFestivalCollection(db, scope, 'competitions').where('categoryId', '==', id));
           if (!compsSnap.empty) {
             const comps = compsSnap.docs.map(d => ({ id: d.id, ...d.data() } as Competition));
             const compMap = new Map(comps.map(c => [c.id, c]));
@@ -186,7 +189,7 @@ export async function PATCH(
 
             // Fetch all registrations for these competitions inside the transaction
             const regSnaps = await Promise.all(
-              compIds.map(cId => transaction.get(db.collection('registrations').where('competitionId', '==', cId)))
+              compIds.map(cId => transaction.get(getAdminFestivalCollection(db, scope, 'registrations').where('competitionId', '==', cId)))
             );
             const activeRegDocs = regSnaps
               .flatMap(s => s.docs)
@@ -207,7 +210,7 @@ export async function PATCH(
               })));
 
               const partSnaps = await Promise.all(
-                partIds.map(pId => transaction.get(db.collection('participants').doc(pId)))
+                partIds.map(pId => transaction.get(getAdminFestivalDoc(db, scope, 'participants', pId)))
               );
               const partMap = new Map(partSnaps.map(s => [s.id, { id: s.id, ...s.data() } as Participant]));
 
@@ -294,7 +297,8 @@ export async function DELETE(
       );
     }
 
-    await AuthService.assertAdmin(adminIdToken);
+    const adminUser = await AuthService.assertAdmin(adminIdToken);
+    const scope = resolveApiFestivalScope(req, adminUser);
 
     const { id } = await params;
     if (!id || typeof id !== 'string') {
@@ -312,7 +316,7 @@ export async function DELETE(
       );
     }
 
-    const catRef = db.collection('categories').doc(id);
+    const catRef = getAdminFestivalDoc(db, scope, 'categories', id);
     const catDoc = await catRef.get();
     if (!catDoc.exists) {
       return NextResponse.json(
@@ -322,7 +326,7 @@ export async function DELETE(
     }
 
     // Dependency check 1: Check if any competitions are assigned to this category
-    const linkedCompsSnap = await db.collection('competitions').where('categoryId', '==', id).get();
+    const linkedCompsSnap = await getAdminFestivalCollection(db, scope, 'competitions').where('categoryId', '==', id).get();
     if (!linkedCompsSnap.empty) {
       return NextResponse.json(
         {
@@ -339,7 +343,7 @@ export async function DELETE(
     }
 
     // Dependency check 2: Check if any participants are enrolled in this category
-    const linkedPartsSnap = await db.collection('participants').where('categoryId', '==', id).get();
+    const linkedPartsSnap = await getAdminFestivalCollection(db, scope, 'participants').where('categoryId', '==', id).get();
     if (!linkedPartsSnap.empty) {
       return NextResponse.json(
         {

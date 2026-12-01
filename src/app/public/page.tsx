@@ -12,7 +12,7 @@ import type { CompetitionResult, ResultRank } from '@/types/fest';
 import { getPodiumResultRanks } from '@/domain/publicResults';
 
 export default function InspirathPublicHomePage() {
-  const { theme, teams, results, categories, competitions, teamsSyncState, resultsSyncState } = useFest();
+  const { theme, teams, results, categories, competitions, teamsSyncState, resultsSyncState, portalUrls } = useFest();
 
   // Active Division Tab for Latest Results Gazette
   const [activeDivisionTab, setActiveDivisionTab] = useState<string>('ALL');
@@ -316,7 +316,7 @@ export default function InspirathPublicHomePage() {
                     <span>House Championship Standings</span>
                   </h3>
                   <Link
-                    href="/public/championship"
+                    href={portalUrls.publicChampionship}
                     className="text-sm text-[#FDBF0F] font-bold uppercase tracking-wider hover:underline"
                   >
                     View All Guilds &rarr;
@@ -743,7 +743,7 @@ export default function InspirathPublicHomePage() {
                         <div className="flex items-center gap-4">
                           <PosterDownloadDialog result={res} theme={theme} />
                           <Link
-                            href={`/public/competition/${res.competitionId}`}
+                            href={`${portalUrls.publicCompetition}/${res.competitionId}`}
                             className="text-xs font-bold text-[#FDBF0F] hover:text-[#FFF8EE] flex items-center gap-1 group transition-colors"
                           >
                             <span>Full Result</span>
@@ -760,7 +760,7 @@ export default function InspirathPublicHomePage() {
             <div className="text-center mt-10">
               <Link
                 className="inline-flex items-center justify-center gap-2 px-6 sm:px-8 py-3.5 rounded bg-[#4A0A1C] hover:bg-[#2D1217] text-[#FDBF0F] border-2 border-[#FDBF0F] font-body text-xs sm:text-sm font-bold uppercase tracking-wider shadow-lg transition-colors cursor-pointer max-w-full"
-                href="/public/directory"
+                href={portalUrls.publicDirectory}
               >
                 <PublicIcon name="menu_book" className="text-[20px] shrink-0" />
                 <span className="whitespace-nowrap">View All Published Results ({publishedResults.length} Events)</span>
@@ -801,7 +801,7 @@ export default function InspirathPublicHomePage() {
               <Link
                 className="btn-verify px-8 py-4 whitespace-nowrap rounded bg-[#2D1217] border-2 border-[#FDBF0F] text-[#FDBF0F] hover:bg-[#FDBF0F] hover:text-[#1A080B] font-body text-sm uppercase tracking-wider font-bold shadow-lg flex items-center gap-2 group cursor-pointer"
                 data-path="results-directory"
-                href="/public/directory"
+                href={portalUrls.publicDirectory}
               >
                 <PublicIcon name="verified" className="text-[20px] text-[#FDBF0F] group-hover:text-[#1A080B] group-hover:scale-110 transition-transform" />
                 <span>Open Results Directory</span>

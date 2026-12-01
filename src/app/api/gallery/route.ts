@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { syncWorkloadIdentityToken } from '@/lib/firebase/admin';
+import { resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import { GalleryService } from '@/services/galleryService';
 import { AuthService } from '@/services/authService';
 import { isGalleryAlbumId } from '@/domain/gallery';
@@ -72,11 +73,13 @@ export async function GET(request: NextRequest) {
     if (manage) {
       const token = adminToken(request);
       // Verify administrator privileges before reading draft or archived records.
-      await AuthService.assertAdmin(token);
+      const admin = await AuthService.assertAdmin(token);
+      const scope = resolveApiFestivalScope(request, admin);
       const result = await GalleryService.list({
         includeUnpublished: true,
         ...(albumId ? { albumId } : {}),
         limit: 1000,
+        scope,
       });
       return NextResponse.json(result, { headers: noStore });
     }
@@ -85,11 +88,13 @@ export async function GET(request: NextRequest) {
     const limitValue = Number(params.get('limit') || 12);
     const offset = Number.isSafeInteger(offsetValue) && offsetValue >= 0 ? offsetValue : 0;
     const limit = Number.isSafeInteger(limitValue) && limitValue > 0 ? Math.min(48, limitValue) : 12;
+    const publicScope = resolveApiFestivalScope(request);
     const result = await GalleryService.list({
       includeUnpublished: false,
       ...(albumId ? { albumId } : {}),
       offset,
       limit,
+      scope: publicScope,
     });
     const images = result.images.map(({ id, albumId, title, caption, altText, imageUrl, createdAt }) => ({
       id, albumId, title, caption, altText, imageUrl, createdAt,
@@ -105,6 +110,8 @@ export async function POST(request: NextRequest) {
     verifyOrigin(request);
     await syncWorkloadIdentityToken();
     const token = adminToken(request);
+    const admin = await AuthService.assertAdmin(token);
+    const scope = resolveApiFestivalScope(request, admin);
     const form = await request.formData();
     const upload = form.get('image');
     if (!(upload instanceof File)) {
@@ -132,6 +139,7 @@ export async function POST(request: NextRequest) {
       title: form.get('title'),
       caption: form.get('caption') || '',
       altText: form.get('altText') || form.get('title'),
+      scope,
     });
     return NextResponse.json({ image }, { status: 201, headers: noStore });
   } catch (error) {
@@ -144,12 +152,14 @@ export async function PATCH(request: NextRequest) {
     verifyOrigin(request);
     await syncWorkloadIdentityToken();
     const token = adminToken(request);
+    const admin = await AuthService.assertAdmin(token);
+    const scope = resolveApiFestivalScope(request, admin);
     const body = await request.json() as Record<string, unknown>;
     if (body.action === 'PUBLISH_ALL_DRAFTS') {
-      const publishedCount = await GalleryService.publishAllDrafts(token);
+      const publishedCount = await GalleryService.publishAllDrafts(token, scope);
       return NextResponse.json({ success: true, publishedCount }, { headers: noStore });
     }
-    const image = await GalleryService.update(token, body.id, body);
+    const image = await GalleryService.update(token, body.id, { ...body, scope });
     return NextResponse.json({ image }, { headers: noStore });
   } catch (error) {
     return errorResponse(error);
@@ -161,7 +171,9 @@ export async function DELETE(request: NextRequest) {
     verifyOrigin(request);
     await syncWorkloadIdentityToken();
     const token = adminToken(request);
-    await GalleryService.delete(token, request.nextUrl.searchParams.get('id'));
+    const admin = await AuthService.assertAdmin(token);
+    const scope = resolveApiFestivalScope(request, admin);
+    await GalleryService.delete(token, request.nextUrl.searchParams.get('id'), scope);
     return NextResponse.json({ success: true }, { headers: noStore });
   } catch (error) {
     return errorResponse(error);

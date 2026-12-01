@@ -26,7 +26,8 @@ import {
 import { FestivalSettingsModal } from '@/components/domain/FestivalSettingsModal';
 
 export default function AdminDashboardPage() {
-  const { theme, participants, competitions, results, teams, schedules } = useFest();
+  const { theme, participants, competitions, results, teams, schedules, portalUrls } = useFest();
+  const adminBase = portalUrls.adminDashboard;
   const [themeModalOpen, setThemeModalOpen] = React.useState(false);
 
   const publishedResults = results.filter(result => result.resultStatus === 'PUBLISHED');
@@ -114,7 +115,7 @@ export default function AdminDashboardPage() {
               Festival settings
             </Button>
             <Link
-              href="/"
+              href={portalUrls.publicHome}
               target="_blank"
               rel="noreferrer"
               className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
@@ -161,7 +162,7 @@ export default function AdminDashboardPage() {
                   <p className="mt-1 text-sm text-slate-500">The next activities on your timetable</p>
                 </div>
               </div>
-              <Link href="/admin/schedule" className="inline-flex items-center gap-1 self-start text-sm font-semibold text-blue-700 transition-colors hover:text-blue-800">
+              <Link href={`${adminBase}/schedule`} className="inline-flex items-center gap-1 self-start text-sm font-semibold text-blue-700 transition-colors hover:text-blue-800">
                 Full schedule <ChevronRight className="h-4 w-4" />
               </Link>
             </div>
@@ -205,7 +206,7 @@ export default function AdminDashboardPage() {
             </div>
 
             <div className="mt-4 border-t border-slate-100 pt-4">
-              <Link href="/admin/stages" className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 transition-colors hover:text-blue-700">
+              <Link href={`${adminBase}/stages`} className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 transition-colors hover:text-blue-700">
                 Manage stages &amp; venues <ArrowUpRight className="h-4 w-4" />
               </Link>
             </div>
@@ -222,7 +223,7 @@ export default function AdminDashboardPage() {
                   <p className="mt-1 text-sm text-slate-500">Latest official results released to the public</p>
                 </div>
               </div>
-              <Link href="/admin/results" className="inline-flex items-center gap-1 self-start text-sm font-semibold text-blue-700 transition-colors hover:text-blue-800">
+              <Link href={`${adminBase}/results`} className="inline-flex items-center gap-1 self-start text-sm font-semibold text-blue-700 transition-colors hover:text-blue-800">
                 Results manager <ChevronRight className="h-4 w-4" />
               </Link>
             </div>
@@ -270,7 +271,7 @@ export default function AdminDashboardPage() {
             </div>
 
             <div className="mt-4 border-t border-slate-100 pt-4">
-              <Link href="/admin/media" className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 transition-colors hover:text-blue-700">
+              <Link href={`${adminBase}/media`} className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 transition-colors hover:text-blue-700">
                 Create winners’ posters <ArrowUpRight className="h-4 w-4" />
               </Link>
             </div>
@@ -290,7 +291,7 @@ export default function AdminDashboardPage() {
                   <p className="mt-1 text-sm text-slate-500">Top-performing teams by total points</p>
                 </div>
               </div>
-              <Link href="/admin/teams" className="inline-flex items-center gap-1 self-start text-sm font-semibold text-blue-700 transition-colors hover:text-blue-800">
+              <Link href={`${adminBase}/teams`} className="inline-flex items-center gap-1 self-start text-sm font-semibold text-blue-700 transition-colors hover:text-blue-800">
                 All teams ({teams.length}) <ChevronRight className="h-4 w-4" />
               </Link>
             </div>
@@ -355,7 +356,7 @@ export default function AdminDashboardPage() {
 
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Link
-                href="/admin/competitions"
+                href={`${adminBase}/competitions`}
                 className="group flex min-h-28 flex-col rounded-xl border border-slate-200 p-4 transition-all hover:border-blue-300 hover:bg-blue-50/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
               >
                 <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-blue-700 transition-colors group-hover:bg-blue-100">
@@ -366,7 +367,7 @@ export default function AdminDashboardPage() {
               </Link>
 
               <Link
-                href="/admin/registration"
+                href={`${adminBase}/registration`}
                 className="group flex min-h-28 flex-col rounded-xl border border-slate-200 p-4 transition-all hover:border-blue-300 hover:bg-blue-50/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
               >
                 <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-blue-700 transition-colors group-hover:bg-blue-100">
@@ -377,7 +378,7 @@ export default function AdminDashboardPage() {
               </Link>
 
               <Link
-                href="/admin/mark-entry"
+                href={`${adminBase}/mark-entry`}
                 className="group flex min-h-28 flex-col rounded-xl border border-slate-200 p-4 transition-all hover:border-blue-300 hover:bg-blue-50/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
               >
                 <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-blue-700 transition-colors group-hover:bg-blue-100">
@@ -388,7 +389,7 @@ export default function AdminDashboardPage() {
               </Link>
 
               <Link
-                href="/admin/export"
+                href={`${adminBase}/export`}
                 className="group flex min-h-28 flex-col rounded-xl border border-slate-200 p-4 transition-all hover:border-blue-300 hover:bg-blue-50/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
               >
                 <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-blue-700 transition-colors group-hover:bg-blue-100">

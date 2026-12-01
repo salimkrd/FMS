@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { useSafeFest } from '@/context/FestContext';
 import { uploadParticipantPhoto } from '@/lib/participantPhotoUpload';
 import { AlertCircle, CheckCircle2, LoaderCircle, Pencil, Save, X } from 'lucide-react';
 
@@ -21,6 +22,7 @@ type Props = {
 };
 
 export function ParticipantProfileEditor({ participantId, profile, onSaved }: Props) {
+  const fest = useSafeFest();
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -68,7 +70,10 @@ export function ParticipantProfileEditor({ participantId, profile, onSaved }: Pr
         method: 'PATCH',
         credentials: 'same-origin',
         cache: 'no-store',
-        headers: {
+        headers: fest?.scopedHeaders({
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
+        }) ?? {
           'Content-Type': 'application/json',
           Accept: 'application/json'
         },
@@ -78,7 +83,8 @@ export function ParticipantProfileEditor({ participantId, profile, onSaved }: Pr
       if (!response.ok) throw new Error(result.error || 'Could not save your profile.');
 
       if (photoFile) {
-        await uploadParticipantPhoto(participantId, photoFile, 'participant');
+        const scopedFestId = fest && !fest.festivalScope.isLegacyRoot ? fest.festivalId : undefined;
+        await uploadParticipantPhoto(participantId, photoFile, 'participant', scopedFestId);
       }
       await onSaved();
       setOpen(false);

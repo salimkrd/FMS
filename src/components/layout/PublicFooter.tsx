@@ -6,7 +6,7 @@ import { useFest } from '@/context/FestContext';
 import { formatPublicFestivalDates } from '@/components/layout/PublicIcon';
 
 export const PublicFooter: React.FC = () => {
-  const { theme } = useFest();
+  const { theme, portalUrls } = useFest();
   const festivalName = theme.festivalName?.trim() || 'Festival';
   const festivalDates = formatPublicFestivalDates(theme.festivalStartDate, theme.festivalEndDate);
   const copyrightYear = theme.year?.trim() || theme.festivalStartDate?.slice(0, 4) || String(new Date().getFullYear());
@@ -17,7 +17,7 @@ export const PublicFooter: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-7">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <Link href="/" className="inline-flex items-center gap-2">
+            <Link href={portalUrls.publicHome} className="inline-flex items-center gap-2">
               <span className="font-brand festival-name text-base font-bold tracking-wider text-[#F2F3E6] uppercase">
                 {festivalName}
               </span>
@@ -34,13 +34,13 @@ export const PublicFooter: React.FC = () => {
               aria-label="Public footer navigation"
               className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium"
             >
-              <Link href="/" className="text-[#F2F3E6]/75 hover:text-[#FDBF0F] transition-colors">
+              <Link href={portalUrls.publicHome} className="text-[#F2F3E6]/75 hover:text-[#FDBF0F] transition-colors">
                 Home
               </Link>
-              <Link href="/public/directory" className="text-[#F2F3E6]/75 hover:text-[#FDBF0F] transition-colors">
+              <Link href={portalUrls.publicDirectory} className="text-[#F2F3E6]/75 hover:text-[#FDBF0F] transition-colors">
                 Results Directory
               </Link>
-              <Link href="/public/championship" className="text-[#F2F3E6]/75 hover:text-[#FDBF0F] transition-colors">
+              <Link href={portalUrls.publicChampionship} className="text-[#F2F3E6]/75 hover:text-[#FDBF0F] transition-colors">
                 Team Championship
               </Link>
             </nav>

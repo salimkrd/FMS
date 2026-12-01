@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { TeamService } from '@/services/teamService';
+import { AuthService } from '@/services/authService';
+import { resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import { handleApiError } from '@/lib/apiErrorHelper';
 
 function extractToken(req: NextRequest, body?: unknown): string {
@@ -34,7 +36,9 @@ export async function POST(
       );
     }
 
-    const result = await TeamService.resendInvitation(adminIdToken, id, getTrustedAppUrl(req));
+    const adminUser = await AuthService.assertAdmin(adminIdToken);
+    const scope = resolveApiFestivalScope(req, adminUser);
+    const result = await TeamService.resendInvitation(adminIdToken, id, getTrustedAppUrl(req), scope);
     return NextResponse.json({
       success: true,
       invitationCode: result.invitationCode,

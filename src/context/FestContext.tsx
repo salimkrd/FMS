@@ -3,17 +3,25 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { auth, db } from '@/lib/firebase/client';
 import { onAuthStateChanged } from 'firebase/auth';
-import { collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, query, where, getDocs, runTransaction } from 'firebase/firestore';
-import type { DocumentData } from 'firebase/firestore';
+import { collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, query, where, getDocs, runTransaction, type CollectionReference, type DocumentReference, type Firestore, type DocumentData } from 'firebase/firestore';
 import { sanitizeForFirestore } from '@/lib/firebase/sanitize';
 import { festivalNameFontFamily, festivalFontStylesheet } from '@/domain/festivalFonts';
 import { createUnloadedFestivalTheme, mergePublishedFestivalTheme } from '@/domain/festivalSettings';
 import { isParticipantEligibleForCategory } from '@/domain/eligibility';
 import type { PosterMediaRecord, ReleasedPoster } from '@/services/posterService';
 import {
+  buildFestivalPortalUrls,
+  getFestivalCollectionPath,
+  getFestivalDocPath,
+  resolveFestivalScope,
+  type FestivalCollectionName,
+  type FestivalScopeTarget,
+} from '@/lib/firebase/festivalScope';
+import {
   Category,
   Team,
   Competition,
+  FestivalRecord,
   Participant,
   Registration,
   Stage,
@@ -132,6 +140,15 @@ interface FestContextType {
 
   currentTeamUser: Team | null;
   setCurrentTeamUser: (team: Team | null) => void;
+
+  festival: FestivalRecord | null;
+  festivalId: string;
+  festivalSlug?: string;
+  festivalScope: FestivalScopeTarget;
+  portalUrls: ReturnType<typeof buildFestivalPortalUrls>;
+  festCol: (firestore: Firestore, name: FestivalCollectionName) => CollectionReference<DocumentData>;
+  festDoc: (firestore: Firestore, name: FestivalCollectionName, id: string) => DocumentReference<DocumentData>;
+  scopedHeaders: (extra?: Record<string, string>) => Record<string, string>;
 }
 
 const defaultTheme: PublicThemeSettings = {
@@ -691,7 +708,39 @@ function readStoredResult(id: string, data: DocumentData): CompetitionResult {
   };
 }
 
-export function FestProvider({ children }: { children: React.ReactNode }) {
+export function FestProvider({
+  children,
+  initialFestival = null,
+}: {
+  children: React.ReactNode;
+  initialFestival?: FestivalRecord | null;
+}) {
+  const festivalScope = useMemo(
+    () => resolveFestivalScope(initialFestival),
+    [initialFestival]
+  );
+  const portalUrls = useMemo(
+    () => buildFestivalPortalUrls(festivalScope),
+    [festivalScope]
+  );
+  const festCol = useCallback(
+    (firestore: Firestore, name: FestivalCollectionName) =>
+      collection(firestore, getFestivalCollectionPath(festivalScope, name)),
+    [festivalScope]
+  );
+  const festDoc = useCallback(
+    (firestore: Firestore, name: FestivalCollectionName, id: string) =>
+      doc(firestore, getFestivalDocPath(festivalScope, name, id)),
+    [festivalScope]
+  );
+  const scopedHeaders = useCallback(
+    (extra?: Record<string, string>): Record<string, string> => ({
+      ...(extra || {}),
+      ...(!festivalScope.isLegacyRoot ? { 'x-festival-id': festivalScope.festivalId } : {}),
+    }),
+    [festivalScope]
+  );
+
   const isProduction = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
   const isEmulator = !isProduction && process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === 'true';
   const isDemoMode = !isProduction && process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
@@ -726,7 +775,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
     // Ignore cache-only snapshots; only a server-confirmed settings document may
     // replace the neutral loading identity shown across portals.
     return onSnapshot(
-      doc(db, 'settings', 'publicTheme'),
+      festDoc(db, 'settings', 'publicTheme'),
       { includeMetadataChanges: true },
       snapshot => {
         if (snapshot.metadata.fromCache) return;
@@ -741,7 +790,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
         console.warn('[FestContext] Festival settings synchronization failed:', error);
       }
     );
-  }, [isIsolatedDemoOrTest]);
+  }, [isIsolatedDemoOrTest, festDoc]);
 
   // Only branded festival name text changes fonts; no portal body/control typography is modified.
   useEffect(() => {
@@ -1079,7 +1128,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
         const token = isAdmin && auth?.currentUser ? await auth.currentUser.getIdToken() : null;
         const response = await fetch(isAdmin ? '/api/posters?view=admin' : '/api/posters', {
           cache: 'no-store',
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: scopedHeaders(token ? { Authorization: `Bearer ${token}` } : {}),
         });
         if (!response.ok) throw new Error('Could not refresh saved posters.');
         const data = await response.json() as { posters: Array<PosterMediaRecord | ReleasedPoster> };
@@ -1107,13 +1156,16 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
       unsubscribeResults?.();
       setPosterMedia({});
       let admin = false;
-      try { admin = (await auth?.currentUser?.getIdTokenResult(true))?.claims.role === 'ADMIN'; }
+      try {
+        const claimRole = (await auth?.currentUser?.getIdTokenResult(true))?.claims.role;
+        admin = claimRole === 'ADMIN' || claimRole === 'SUPER_ADMIN';
+      }
       catch (error) { console.warn('[FestContext] Could not verify result access:', error); }
       if (stopped || currentGeneration !== generation) return;
       isAdmin = admin;
       const source = admin
-        ? collection(firestore, 'results')
-        : query(collection(firestore, 'results'), where('resultStatus', '==', 'PUBLISHED'));
+        ? festCol(firestore, 'results')
+        : query(festCol(firestore, 'results'), where('resultStatus', '==', 'PUBLISHED'));
       unsubscribeResults = onSnapshot(source, snapshot => {
         if (stopped || currentGeneration !== generation) return;
         const records = snapshot.docs.map(item => readStoredResult(item.id, item.data()));
@@ -1155,7 +1207,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
 
     setTeamsSyncState('loading');
     try {
-      const teamsRef = collection(db, 'teams');
+      const teamsRef = festCol(db, 'teams');
       const unsubscribe = onSnapshot(
         teamsRef,
         snapshot => {
@@ -1216,7 +1268,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
     const firestore = db;
     setCategoriesSyncState('loading');
     try {
-      const catRef = collection(firestore, 'categories');
+      const catRef = festCol(firestore, 'categories');
       const unsubscribe = onSnapshot(
         catRef,
         snapshot => {
@@ -1260,7 +1312,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
     if (!isIsolatedDemoOrTest && db) {
       const firestore = db;
       try {
-        const compRef = collection(firestore, 'competitions');
+        const compRef = festCol(firestore, 'competitions');
         const unsubscribe = onSnapshot(
           compRef,
           (snapshot) => {
@@ -1324,7 +1376,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
     const firestore = db;
     setStagesSyncState('loading');
     try {
-      const stagesRef = collection(firestore, 'stages');
+      const stagesRef = festCol(firestore, 'stages');
       const unsubscribe = onSnapshot(
         stagesRef,
         (snapshot) => {
@@ -1374,7 +1426,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
     let active = true;
     setSchedulesSyncState('loading');
     try {
-      const schedulesRef = collection(firestore, 'schedules');
+      const schedulesRef = festCol(firestore, 'schedules');
       const unsubscribe = onSnapshot(
         schedulesRef,
         snapshot => {
@@ -1437,7 +1489,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
         const idToken = await user.getIdToken();
         const response = await fetch('/api/admin/schedule/sync', {
           method: 'POST',
-          headers: { Authorization: `Bearer ${idToken}` },
+          headers: scopedHeaders({ Authorization: `Bearer ${idToken}` }),
           cache: 'no-store'
         });
         if (!response.ok && response.status >= 500) {
@@ -1489,13 +1541,14 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
         let isAdmin = false;
         try {
           const tokenResult = await auth?.currentUser?.getIdTokenResult();
-          isAdmin = tokenResult?.claims?.role === 'ADMIN';
+          const claimRole = tokenResult?.claims?.role;
+          isAdmin = claimRole === 'ADMIN' || claimRole === 'SUPER_ADMIN';
         } catch {}
         if (stopped) return;
 
         const ledgerRef = isAdmin
-          ? collection(firestore, 'pointsLedger')
-          : query(collection(firestore, 'pointsLedger'), where('status', '==', 'COMMITTED'));
+          ? festCol(firestore, 'pointsLedger')
+          : query(festCol(firestore, 'pointsLedger'), where('status', '==', 'COMMITTED'));
 
         unsubscribeLedger?.();
         unsubscribeLedger = onSnapshot(
@@ -1591,15 +1644,15 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
         if (role === 'GREEN_ROOM_STAFF') {
           setParticipantsSyncState('idle');
           setMarkEntriesSyncState('idle');
-        } else if (role !== 'ADMIN' && role !== 'TEAM_MANAGER') {
+        } else if (role !== 'ADMIN' && role !== 'SUPER_ADMIN' && role !== 'TEAM_MANAGER') {
           setParticipantsSyncState('idle');
           setRegistrationsSyncState('idle');
           setMarkEntriesSyncState('idle');
         }
 
-        if (role === 'ADMIN') {
+        if (role === 'ADMIN' || role === 'SUPER_ADMIN') {
           // 1. Admin reads all participants in realtime
-          const partsRef = collection(firestore, 'participants');
+          const partsRef = festCol(firestore, 'participants');
           unsubParts = onSnapshot(
             partsRef,
             (snapshot) => {
@@ -1636,7 +1689,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
           );
 
           // 2. Admin reads all registrations in realtime
-          const regsRef = collection(firestore, 'registrations');
+          const regsRef = festCol(firestore, 'registrations');
           unsubRegs = onSnapshot(
             regsRef,
             (snapshot) => {
@@ -1681,7 +1734,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
 
           // 3. Admin reads all judge assignments in realtime across browsers
           setMarkEntriesSyncState('loading');
-          const judgesRef = collection(firestore, 'judgeAssignments');
+          const judgesRef = festCol(firestore, 'judgeAssignments');
           unsubJudges = onSnapshot(
             judgesRef,
             (snapshot) => {
@@ -1729,7 +1782,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
           // assigning anonymous Code Letters. They must not receive Admin-only judge
           // assignments or participant management data.
           const approvedRegs = query(
-            collection(firestore, 'registrations'),
+            festCol(firestore, 'registrations'),
             where('status', '==', 'APPROVED')
           );
           unsubRegs = onSnapshot(
@@ -1769,7 +1822,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
           );
         } else if (role === 'TEAM_MANAGER' && teamId) {
           // 1. Team Manager reads ONLY their own team's participants
-          const partsQ = query(collection(firestore, 'participants'), where('teamId', '==', teamId));
+          const partsQ = query(festCol(firestore, 'participants'), where('teamId', '==', teamId));
           unsubParts = onSnapshot(
             partsQ,
             (snapshot) => {
@@ -1806,7 +1859,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
           );
 
           // 2. Team Manager reads ONLY their own team's registrations
-          const regsQ = query(collection(firestore, 'registrations'), where('teamId', '==', teamId));
+          const regsQ = query(festCol(firestore, 'registrations'), where('teamId', '==', teamId));
           unsubRegs = onSnapshot(
             regsQ,
             (snapshot) => {
@@ -1916,7 +1969,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
     }
     // Firestore rules enforce ADMIN. Await the actual write and propagate failure.
     // The public Firestore listener publishes the authoritative values to all portals.
-    await setDoc(doc(db, 'settings', 'publicTheme'), sanitizeForFirestore(newTheme), { merge: true });
+    await setDoc(festDoc(db, 'settings', 'publicTheme'), sanitizeForFirestore(newTheme), { merge: true });
     // Update the current session immediately after the authoritative write succeeds;
     // the publicTheme onSnapshot listener then confirms the same values for all portals.
     setTheme(prev => ({ ...prev, ...newTheme }));
@@ -1934,10 +1987,10 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
       const token = await user.getIdToken();
       const res = await fetch('/api/admin/categories', {
         method: 'POST',
-        headers: {
+        headers: scopedHeaders({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
-        },
+        }),
         body: JSON.stringify(catData)
       });
       if (!res.ok) {
@@ -1955,7 +2008,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
         competitionsCount: 0
       };
       if (db) {
-        await setDoc(doc(db, 'categories', newId), sanitizeForFirestore(newCat));
+        await setDoc(festDoc(db, 'categories', newId), sanitizeForFirestore(newCat));
       }
     }
 
@@ -1985,10 +2038,10 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
       const token = await user.getIdToken();
       const res = await fetch(`/api/admin/categories/${encodeURIComponent(id)}`, {
         method: 'PATCH',
-        headers: {
+        headers: scopedHeaders({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
-        },
+        }),
         body: JSON.stringify(updated)
       });
       if (!res.ok) {
@@ -1999,7 +2052,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
       updatedCat = data.category;
     } else {
       if (db) {
-        await updateDoc(doc(db, 'categories', id), sanitizeForFirestore(updated));
+        await updateDoc(festDoc(db, 'categories', id), sanitizeForFirestore(updated));
       }
     }
 
@@ -2046,9 +2099,9 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
       const token = await user.getIdToken();
       const res = await fetch(`/api/admin/categories/${encodeURIComponent(id)}`, {
         method: 'DELETE',
-        headers: {
+        headers: scopedHeaders({
           Authorization: `Bearer ${token}`
-        }
+        })
       });
       if (!res.ok) {
         const errPayload = await res.json().catch(() => ({}));
@@ -2103,7 +2156,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
       rank: optionalFields.rank || (teams.length + 1)
     };
     if (!isIsolatedDemoOrTest && db) {
-      await setDoc(doc(db, 'teams', newId), sanitizeForFirestore(newTeam), { merge: true });
+      await setDoc(festDoc(db, 'teams', newId), sanitizeForFirestore(newTeam), { merge: true });
     }
     setTeams(prev => {
       const idx = prev.findIndex(t => t.id === newTeam.id);
@@ -2118,14 +2171,14 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
 
   const updateTeam = async (id: string, updated: Partial<Team>) => {
     if (!isIsolatedDemoOrTest && db) {
-      await updateDoc(doc(db, 'teams', id), sanitizeForFirestore(updated));
+      await updateDoc(festDoc(db, 'teams', id), sanitizeForFirestore(updated));
     }
     setTeams(prev => prev.map(t => t.id === id ? { ...t, ...updated } : t));
   };
 
   const deleteTeam = async (id: string) => {
     if (!isIsolatedDemoOrTest && db) {
-      await deleteDoc(doc(db, 'teams', id));
+      await deleteDoc(festDoc(db, 'teams', id));
     }
     setTeams(prev => prev.filter(t => t.id !== id));
   };
@@ -2149,7 +2202,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
       entriesCount: 0
     };
     if (!isIsolatedDemoOrTest && db) {
-      const existingCompetitions = await getDocs(collection(db, 'competitions'));
+      const existingCompetitions = await getDocs(festCol(db, 'competitions'));
       const duplicate = existingCompetitions.docs.find(document =>
         String(document.data().code || '').trim().toLocaleUpperCase() === normalizedCode
       );
@@ -2157,14 +2210,14 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
         const duplicateName = String(duplicate.data().name || 'an existing competition');
         throw new Error(`Duplicate Competition Code: "${normalizedCode}" is already assigned to "${duplicateName}". No new competition was created.`);
       }
-      await setDoc(doc(db, 'competitions', newId), sanitizeForFirestore(newComp));
+      await setDoc(festDoc(db, 'competitions', newId), sanitizeForFirestore(newComp));
     }
     setCompetitions(prev => [...prev.filter(c => c.id !== newId), newComp]);
   };
 
   const updateCompetition = async (id: string, updated: Partial<Competition>) => {
     if (!isIsolatedDemoOrTest && db) {
-      await updateDoc(doc(db, 'competitions', id), sanitizeForFirestore(updated));
+      await updateDoc(festDoc(db, 'competitions', id), sanitizeForFirestore(updated));
     }
     setCompetitions(prev => prev.map(c => c.id === id ? { ...c, ...updated } : c));
   };
@@ -2179,9 +2232,9 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
       const token = await user.getIdToken();
       const res = await fetch(`/api/admin/competitions/${encodeURIComponent(id)}`, {
         method: 'DELETE',
-        headers: {
+        headers: scopedHeaders({
           Authorization: `Bearer ${token}`
-        }
+        })
       });
       if (!res.ok) {
         const errPayload = await res.json().catch(() => ({}));
@@ -2236,10 +2289,10 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
 
       const response = await fetch(`/api/team/${encodeURIComponent(partData.teamId)}/participants`, {
         method: 'POST',
-        headers: {
+        headers: scopedHeaders({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${await user.getIdToken()}`
-        },
+        }),
         body: JSON.stringify(partData)
       });
       const payload = await response.json().catch(() => ({}));
@@ -2288,11 +2341,11 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
       const firestore = db;
       try {
         const [catsSnap, compsSnap, regsSnap, grpRegsSnap, memberRegsSnap] = await Promise.all([
-          getDocs(collection(firestore, 'categories')),
-          getDocs(collection(firestore, 'competitions')),
-          getDocs(query(collection(firestore, 'registrations'), where('participantId', '==', participantId))),
-          getDocs(query(collection(firestore, 'registrations'), where('groupLeaderId', '==', participantId))),
-          getDocs(query(collection(firestore, 'registrations'), where('groupMemberIds', 'array-contains', participantId)))
+          getDocs(festCol(firestore, 'categories')),
+          getDocs(festCol(firestore, 'competitions')),
+          getDocs(query(festCol(firestore, 'registrations'), where('participantId', '==', participantId))),
+          getDocs(query(festCol(firestore, 'registrations'), where('groupLeaderId', '==', participantId))),
+          getDocs(query(festCol(firestore, 'registrations'), where('groupMemberIds', 'array-contains', participantId)))
         ]);
 
         allCats = catsSnap.docs.map(d => ({ id: d.id, ...d.data() } as Category));
@@ -2377,10 +2430,10 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
       const token = await user.getIdToken();
       const response = await fetch(`/api/participants/${encodeURIComponent(id)}`, {
         method: 'PATCH',
-        headers: {
+        headers: scopedHeaders({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
-        },
+        }),
         body: JSON.stringify(updated)
       });
       const payload = await response.json().catch(() => ({}));
@@ -2407,9 +2460,9 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
   const deleteParticipant = async (id: string) => {
     const partToDelete = participants.find(p => p.id === id);
     if (!isIsolatedDemoOrTest && db) {
-      await deleteDoc(doc(db, 'participants', id));
+      await deleteDoc(festDoc(db, 'participants', id));
       if (partToDelete?.teamId) {
-        await updateDoc(doc(db, 'teams', partToDelete.teamId), {
+        await updateDoc(festDoc(db, 'teams', partToDelete.teamId), {
           contestantsCount: Math.max(0, (teams.find(t => t.id === partToDelete.teamId)?.contestantsCount || 1) - 1)
         }).catch(() => {});
       }
@@ -2436,10 +2489,10 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
 
       const response = await fetch(`/api/team/${encodeURIComponent(regData.teamId)}/registrations`, {
         method: 'POST',
-        headers: {
+        headers: scopedHeaders({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${await user.getIdToken()}`
-        },
+        }),
         body: JSON.stringify({
           competitionId: regData.competitionId,
           participantId: regData.participantId,
@@ -2538,7 +2591,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
       if (estCompId) {
         try {
           const qSnap = await getDocs(query(
-            collection(firestore, 'registrations'),
+            festCol(firestore, 'registrations'),
             where('competitionId', '==', estCompId)
           ));
           otherActiveCompRegs = qSnap.docs
@@ -2556,7 +2609,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
       }
 
       await runTransaction(firestore, async (transaction) => {
-        const regRef = doc(firestore, 'registrations', id);
+        const regRef = festDoc(firestore, 'registrations', id);
         const regSnap = await transaction.get(regRef);
         if (!regSnap.exists()) return;
 
@@ -2574,11 +2627,11 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
 
         let compSnap = null;
         if (targetCompId && (wasApproved !== isApproved)) {
-          compSnap = await transaction.get(doc(firestore, 'competitions', targetCompId));
+          compSnap = await transaction.get(festDoc(firestore, 'competitions', targetCompId));
         }
 
         const partSnaps = await Promise.all(
-          allAffectedPartIds.map(pId => transaction.get(doc(firestore, 'participants', pId)))
+          allAffectedPartIds.map(pId => transaction.get(festDoc(firestore, 'participants', pId)))
         );
 
         // 1. Update status
@@ -2587,10 +2640,10 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
         // 2. Manage entriesCount
         if (wasApproved && !isApproved && compSnap && compSnap.exists()) {
           const currentEntries = Number(compSnap.data().entriesCount ?? 0);
-          transaction.update(doc(firestore, 'competitions', targetCompId!), { entriesCount: Math.max(0, currentEntries - 1) });
+          transaction.update(festDoc(firestore, 'competitions', targetCompId!), { entriesCount: Math.max(0, currentEntries - 1) });
         } else if (!wasApproved && isApproved && compSnap && compSnap.exists()) {
           const currentEntries = Number(compSnap.data().entriesCount ?? 0);
-          transaction.update(doc(firestore, 'competitions', targetCompId!), { entriesCount: currentEntries + 1 });
+          transaction.update(festDoc(firestore, 'competitions', targetCompId!), { entriesCount: currentEntries + 1 });
         }
 
         // 3. Manage registeredEventIds transitions
@@ -2608,7 +2661,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
                 const existingEvents: string[] = Array.isArray(pSnap.data().registeredEventIds)
                   ? pSnap.data().registeredEventIds
                   : [];
-                transaction.update(doc(firestore, 'participants', pId), {
+                transaction.update(festDoc(firestore, 'participants', pId), {
                   registeredEventIds: existingEvents.filter(eId => eId !== targetCompId)
                 });
               }
@@ -2621,7 +2674,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
               const existingEvents: string[] = Array.isArray(pSnap.data().registeredEventIds)
                 ? pSnap.data().registeredEventIds
                 : [];
-              transaction.update(doc(firestore, 'participants', pId), {
+              transaction.update(festDoc(firestore, 'participants', pId), {
                 registeredEventIds: Array.from(new Set([...existingEvents, targetCompId]))
               });
             }
@@ -2691,7 +2744,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
       if (targetCompId) {
         try {
           const qSnap = await getDocs(query(
-            collection(firestore, 'registrations'),
+            festCol(firestore, 'registrations'),
             where('competitionId', '==', targetCompId)
           ));
           otherActiveCompRegs = qSnap.docs
@@ -2709,7 +2762,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
       }
 
       await runTransaction(firestore, async (transaction) => {
-        const regRef = doc(firestore, 'registrations', id);
+        const regRef = festDoc(firestore, 'registrations', id);
         const regSnap = await transaction.get(regRef);
         if (!regSnap.exists()) {
           // Document already deleted or missing (safe idempotency against duplicate deletes)
@@ -2726,11 +2779,11 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
 
         let compSnap = null;
         if (targetCompId && wasApproved) {
-          compSnap = await transaction.get(doc(firestore, 'competitions', targetCompId));
+          compSnap = await transaction.get(festDoc(firestore, 'competitions', targetCompId));
         }
 
         const partSnaps = await Promise.all(
-          allAffectedPartIds.map(pId => transaction.get(doc(firestore, 'participants', pId)))
+          allAffectedPartIds.map(pId => transaction.get(festDoc(firestore, 'participants', pId)))
         );
 
         // 1. Delete registration
@@ -2740,7 +2793,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
         if (wasApproved && compSnap && compSnap.exists()) {
           const currentEntries = Number(compSnap.data().entriesCount ?? 0);
           const newEntries = Math.max(0, currentEntries - 1);
-          transaction.update(doc(firestore, 'competitions', targetCompId!), { entriesCount: newEntries });
+          transaction.update(festDoc(firestore, 'competitions', targetCompId!), { entriesCount: newEntries });
         }
 
         // 3. Remove competitionId from participant registeredEventIds ONLY IF no other active registration exists
@@ -2758,7 +2811,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
                 ? pSnap.data().registeredEventIds
                 : [];
               const updatedEvents = existingEvents.filter(eId => eId !== targetCompId);
-              transaction.update(doc(firestore, 'participants', pId), { registeredEventIds: updatedEvents });
+              transaction.update(festDoc(firestore, 'participants', pId), { registeredEventIds: updatedEvents });
             }
           }
         });
@@ -2804,21 +2857,21 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
       id: newId
     };
     if (!isIsolatedDemoOrTest && db) {
-      await setDoc(doc(db, 'stages', newId), sanitizeForFirestore(newStage));
+      await setDoc(festDoc(db, 'stages', newId), sanitizeForFirestore(newStage));
     }
     setStages(prev => [...prev.filter(s => s.id !== newId), newStage]);
   };
 
   const updateStage = async (id: string, updated: Partial<Stage>) => {
     if (!isIsolatedDemoOrTest && db) {
-      await updateDoc(doc(db, 'stages', id), sanitizeForFirestore(updated));
+      await updateDoc(festDoc(db, 'stages', id), sanitizeForFirestore(updated));
     }
     setStages(prev => prev.map(s => s.id === id ? { ...s, ...updated } : s));
   };
 
   const deleteStage = async (id: string) => {
     if (!isIsolatedDemoOrTest && db) {
-      await deleteDoc(doc(db, 'stages', id));
+      await deleteDoc(festDoc(db, 'stages', id));
     }
     setStages(prev => prev.filter(s => s.id !== id));
   };
@@ -2833,7 +2886,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
       if (!db || !auth?.currentUser) {
         throw new Error('Administrator sign-in and a live Firestore connection are required to save schedule changes.');
       }
-      await setDoc(doc(db, 'schedules', newId), sanitizeForFirestore(newSlot));
+      await setDoc(festDoc(db, 'schedules', newId), sanitizeForFirestore(newSlot));
     }
     setSchedules(prev => [...prev.filter(s => s.id !== newId), newSlot]);
   };
@@ -2843,7 +2896,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
       if (!db || !auth?.currentUser) {
         throw new Error('Administrator sign-in and a live Firestore connection are required to save schedule changes.');
       }
-      await updateDoc(doc(db, 'schedules', id), sanitizeForFirestore(updated));
+      await updateDoc(festDoc(db, 'schedules', id), sanitizeForFirestore(updated));
     }
     setSchedules(prev => prev.map(s => s.id === id ? { ...s, ...updated } : s));
   };
@@ -2853,7 +2906,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
       if (!db || !auth?.currentUser) {
         throw new Error('Administrator sign-in and a live Firestore connection are required to save schedule changes.');
       }
-      await deleteDoc(doc(db, 'schedules', id));
+      await deleteDoc(festDoc(db, 'schedules', id));
     }
     setSchedules(prev => prev.filter(s => s.id !== id));
   };
@@ -2908,10 +2961,10 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
 
       const response = await fetch('/api/admin/judge-assignments', {
         method: 'POST',
-        headers: {
+        headers: scopedHeaders({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${await user.getIdToken()}`
-        },
+        }),
         body: JSON.stringify({
           competitionId: params.competitionId,
           judgeName: params.judgeName,
@@ -2997,10 +3050,10 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
 
     const response = await fetch('/api/admin/judge-assignments/revoke', {
       method: 'POST',
-      headers: {
+      headers: scopedHeaders({
         'Content-Type': 'application/json',
         Authorization: `Bearer ${await auth.currentUser.getIdToken()}`
-      },
+      }),
       body: JSON.stringify({ assignmentId: markEntryId })
     });
     const payload = await response.json().catch(() => ({}));
@@ -3048,7 +3101,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
 
     if (!isIsolatedDemoOrTest && db) {
       try {
-        updateDoc(doc(db, 'judgeAssignments', markEntryId), {
+        updateDoc(festDoc(db, 'judgeAssignments', markEntryId), {
           status: 'SUBMITTED',
           submittedAt: new Date().toISOString(),
           verificationHash: verificationHash || ''
@@ -3116,10 +3169,10 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
 
     const response = await fetch(`/api/admin/results/${encodeURIComponent(resultId)}`, {
       method: 'POST',
-      headers: {
+      headers: scopedHeaders({
         'Content-Type': 'application/json',
         Authorization: `Bearer ${await user.getIdToken()}`
-      },
+      }),
       body: JSON.stringify({ action, ...payload })
     });
     const result = await response.json().catch(() => ({}));
@@ -3266,7 +3319,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
     const token = await user.getIdToken();
     const response = await fetch(`/api/posters/results/${encodeURIComponent(resultId)}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      headers: scopedHeaders({ 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }),
       body: JSON.stringify({ config, ...(release !== undefined ? { release } : {}) }),
     });
     const data = await response.json() as { poster?: PosterMediaRecord; error?: string };
@@ -3298,10 +3351,10 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
 
       const res = await fetch('/api/admin/judge-assignments/cleanup-orphaned', {
         method: 'POST',
-        headers: {
+        headers: scopedHeaders({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
-        },
+        }),
         body: JSON.stringify({
           dryRun: isDryRun,
           confirm: isConfirmed
@@ -3325,7 +3378,7 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
       console.warn('[FestContext] Cleanup orphaned judge assignments failed:', err);
       throw err;
     }
-  }, [isIsolatedDemoOrTest, competitions]);
+  }, [isIsolatedDemoOrTest, competitions, scopedHeaders]);
 
   return (
     <FestContext.Provider
@@ -3385,7 +3438,15 @@ export function FestProvider({ children }: { children: React.ReactNode }) {
         confirmResultPositionsAndGrades,
         updatePosterConfig,
         currentTeamUser,
-        setCurrentTeamUser: handleSetCurrentTeamUser
+        setCurrentTeamUser: handleSetCurrentTeamUser,
+        festival: initialFestival,
+        festivalId: festivalScope.festivalId,
+        festivalSlug: festivalScope.slug,
+        festivalScope,
+        portalUrls,
+        festCol,
+        festDoc,
+        scopedHeaders
       }}
     >
       {children}

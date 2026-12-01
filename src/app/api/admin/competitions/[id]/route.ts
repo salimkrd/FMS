@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminDb, syncWorkloadIdentityToken } from '@/lib/firebase/admin';
+import { getAdminFestivalCollection, getAdminFestivalDoc, resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import { AuthService } from '@/services/authService';
 import { handleApiError } from '@/lib/apiErrorHelper';
 import { PointsLedgerService } from '@/services/pointsLedgerService';
@@ -22,7 +23,8 @@ export async function DELETE(
       );
     }
 
-    await AuthService.assertAdmin(adminIdToken);
+    const adminUser = await AuthService.assertAdmin(adminIdToken);
+    const scope = resolveApiFestivalScope(req, adminUser);
 
     const { id } = await params;
     if (!id || typeof id !== 'string') {
@@ -41,7 +43,7 @@ export async function DELETE(
     }
 
     // 1. Verify parent competition document exists before doing any deletion
-    const compRef = db.collection('competitions').doc(id);
+    const compRef = getAdminFestivalDoc(db, scope, 'competitions', id);
     const compDoc = await compRef.get();
     if (!compDoc.exists) {
       return NextResponse.json(
@@ -63,16 +65,16 @@ export async function DELETE(
       greenRoomCounterDoc,
       markingLockDoc
     ] = await Promise.all([
-      db.collection('judgeAssignments').where('competitionId', '==', id).get(),
-      db.collection('markEntries').where('competitionId', '==', id).get(),
-      db.collection('registrations').where('competitionId', '==', id).get(),
-      db.collection('schedules').where('competitionId', '==', id).get(),
-      db.collection('results').where('competitionId', '==', id).get(),
-      db.collection('results').doc(`res-${id}`).get(),
-      db.collection('pointsLedger').where('competitionId', '==', id).get(),
-      db.collection('greenRoomAssignments').where('competitionId', '==', id).get(),
-      db.collection('greenRoomCounters').doc(id).get(),
-      db.collection('competitionMarkingLocks').doc(id).get()
+      getAdminFestivalCollection(db, scope, 'judgeAssignments').where('competitionId', '==', id).get(),
+      getAdminFestivalCollection(db, scope, 'markEntries').where('competitionId', '==', id).get(),
+      getAdminFestivalCollection(db, scope, 'registrations').where('competitionId', '==', id).get(),
+      getAdminFestivalCollection(db, scope, 'schedules').where('competitionId', '==', id).get(),
+      getAdminFestivalCollection(db, scope, 'results').where('competitionId', '==', id).get(),
+      getAdminFestivalDoc(db, scope, 'results', `res-${id}`).get(),
+      getAdminFestivalCollection(db, scope, 'pointsLedger').where('competitionId', '==', id).get(),
+      getAdminFestivalCollection(db, scope, 'greenRoomAssignments').where('competitionId', '==', id).get(),
+      getAdminFestivalDoc(db, scope, 'greenRoomCounters', id).get(),
+      getAdminFestivalDoc(db, scope, 'competitionMarkingLocks', id).get()
     ]);
 
     // 3. Assemble and deduplicate all child document references
@@ -111,7 +113,7 @@ export async function DELETE(
     // This makes recovery completely idempotent: if child records or points were deleted
     // on a prior attempt that failed during recalculation or parent deletion,
     // retrying will always reconcile the festival ledger and restore exact championship totals.
-    await PointsLedgerService.syncLeaderboardFromLedger();
+    await PointsLedgerService.syncLeaderboardFromLedger(scope);
 
     // 6. ONLY AFTER all child records and points are safely handled and leaderboard reconciled, delete the parent competition document
     await compRef.delete();

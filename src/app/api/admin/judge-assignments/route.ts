@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { FieldValue } from 'firebase-admin/firestore';
 import { JudgeService } from '@/services/judgeService';
 import { getAdminDb, syncWorkloadIdentityToken } from '@/lib/firebase/admin';
+import { getAdminFestivalDoc, resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
+import { AuthService } from '@/services/authService';
+import { FestivalService } from '@/services/festivalService';
 import { getTrustedAppUrl } from '@/lib/trustedUrl';
 import { handleApiError } from '@/lib/apiErrorHelper';
 
@@ -36,6 +39,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const adminUser = await AuthService.assertAdmin(adminIdToken);
+    const scope = resolveApiFestivalScope(req, adminUser);
+
     const db = getAdminDb();
     if (!db) {
       return NextResponse.json(
@@ -44,12 +50,20 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const competitionSnapshot = await db.collection('competitions').doc(competitionId).get();
+    const competitionSnapshot = await getAdminFestivalDoc(db, scope, 'competitions', competitionId).get();
     if (!competitionSnapshot.exists) {
       return NextResponse.json(
         { error: 'Validation Error: The selected competition does not exist.' },
         { status: 400 }
       );
+    }
+
+    let baseUrl = getTrustedAppUrl(req);
+    if (!scope.isLegacyRoot) {
+      const slug = scope.slug || (await FestivalService.getFestivalById(scope.festivalId))?.slug;
+      if (slug) {
+        baseUrl = `${baseUrl}/${encodeURIComponent(slug)}`;
+      }
     }
 
     const competition = competitionSnapshot.data()!;
@@ -62,8 +76,9 @@ export async function POST(req: NextRequest) {
       categoryName: competition.categoryName || 'General',
       type: competition.type || 'SOLO',
       stageName: competition.stageName || 'Main Stage',
-      baseUrl: getTrustedAppUrl(req),
-      adminIdToken
+      baseUrl,
+      adminIdToken,
+      scope
     });
     await competitionSnapshot.ref.update({
       assignedJudges: FieldValue.arrayUnion(judgeName.trim())

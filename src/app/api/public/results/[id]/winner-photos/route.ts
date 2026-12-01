@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminDb, syncWorkloadIdentityToken } from '@/lib/firebase/admin';
+import { getAdminFestivalCollection, getAdminFestivalDoc, resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -20,11 +21,12 @@ function safePublicPhotoUrl(value: unknown): string | null {
  * Public visitors never receive participant records, names, contact details, or DOB.
  */
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ id: string }> },
 ) {
   try {
     await syncWorkloadIdentityToken();
+    const scope = resolveApiFestivalScope(request);
     const { id } = await context.params;
     if (!id || id.length > 180) {
       return NextResponse.json({ error: 'Invalid result ID.' }, { status: 400 });
@@ -35,7 +37,7 @@ export async function GET(
       return NextResponse.json({ error: 'Database service unavailable.' }, { status: 503 });
     }
 
-    const resultSnapshot = await db.collection('results').doc(id).get();
+    const resultSnapshot = await getAdminFestivalDoc(db, scope, 'results', id).get();
     if (!resultSnapshot.exists || resultSnapshot.data()?.resultStatus !== 'PUBLISHED') {
       return NextResponse.json({ error: 'Published result not found.' }, { status: 404 });
     }
@@ -51,7 +53,7 @@ export async function GET(
 
     const photoEntries = await Promise.all(eligibleRanks.map(async rank => {
       const registrationId = rank.registrationId as string;
-      const registrationSnapshot = await db.collection('registrations').doc(registrationId).get();
+      const registrationSnapshot = await getAdminFestivalDoc(db, scope, 'registrations', registrationId).get();
       if (!registrationSnapshot.exists) return null;
       const registration = registrationSnapshot.data()!;
       let participantSnapshot = null;
@@ -62,7 +64,7 @@ export async function GET(
           ? registration.groupLeaderId
           : '';
       if (linkedParticipantId) {
-        participantSnapshot = await db.collection('participants').doc(linkedParticipantId).get();
+        participantSnapshot = await getAdminFestivalDoc(db, scope, 'participants', linkedParticipantId).get();
       }
 
       // Older imports may not have participantId on the registration. In that case
@@ -73,7 +75,7 @@ export async function GET(
         const bibCandidates = [...new Set([rawBib, bareBib, bareBib ? `#${bareBib}` : ''].filter(Boolean))];
         const candidateMap = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
         for (const bib of bibCandidates) {
-          const matching = await db.collection('participants').where('bib', '==', bib).get();
+          const matching = await getAdminFestivalCollection(db, scope, 'participants').where('bib', '==', bib).get();
           for (const doc of matching.docs) {
             if (
               (!rank.teamId || doc.data().teamId === rank.teamId) &&

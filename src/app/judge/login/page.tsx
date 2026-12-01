@@ -12,7 +12,7 @@ import Link from 'next/link';
 function JudgeLoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { competitions, theme } = useFest();
+  const { competitions, theme, portalUrls, scopedHeaders } = useFest();
 
   const urlCode = searchParams.get('code') || '';
   const urlSecret = searchParams.get('token') || '';
@@ -40,7 +40,7 @@ function JudgeLoginForm() {
       // 1. Authenticate via Server API against Firestore
       const res = await fetch('/api/judge/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: scopedHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           accessCode: cleanCode,
           secret: sessionSecret
@@ -58,7 +58,7 @@ function JudgeLoginForm() {
           }));
         }
         setLoading(false);
-        router.push(`/judge/marking?assignmentId=${data.assignment.id}&competitionId=${data.assignment.competitionId}`);
+        router.push(`${portalUrls.judgeMarking}?assignmentId=${data.assignment.id}&competitionId=${data.assignment.competitionId}`);
         return;
       }
 

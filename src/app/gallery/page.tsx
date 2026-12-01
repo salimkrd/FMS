@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { useFest } from '@/context/FestContext';
 import { PublicLayout } from '@/components/layout/PublicLayout';
 import { GALLERY_ALBUMS, type PublicGalleryImage } from '@/domain/gallery';
 import { ArrowDown, Camera, ChevronLeft, ChevronRight, Image as ImageIcon, Loader2, X } from 'lucide-react';
@@ -13,6 +14,7 @@ interface GalleryResponse {
 }
 
 export default function PublicGalleryPage() {
+  const { scopedHeaders } = useFest();
   const [selectedAlbum, setSelectedAlbum] = useState('ALL');
   const [images, setImages] = useState<PublicGalleryImage[]>([]);
   const [loading, setLoading] = useState(true);
@@ -25,13 +27,16 @@ export default function PublicGalleryPage() {
   const fetchGallery = useCallback(async (offset: number, append: boolean) => {
     const params = new URLSearchParams({ offset: String(offset), limit: '12' });
     if (selectedAlbum !== 'ALL') params.set('albumId', selectedAlbum);
-    const response = await fetch(`/api/gallery?${params.toString()}`, { cache: 'no-store' });
+    const response = await fetch(`/api/gallery?${params.toString()}`, {
+      cache: 'no-store',
+      headers: scopedHeaders()
+    });
     const payload = await response.json() as GalleryResponse & { error?: string };
     if (!response.ok) throw new Error(payload.error || 'Gallery photos could not be loaded.');
     setImages(current => append ? [...current, ...payload.images] : payload.images);
     setHasMore(payload.hasMore);
     setNextOffset(payload.nextOffset);
-  }, [selectedAlbum]);
+  }, [selectedAlbum, scopedHeaders]);
 
   useEffect(() => {
     let active = true;
@@ -40,7 +45,10 @@ export default function PublicGalleryPage() {
     setActiveIndex(null);
     const params = new URLSearchParams({ offset: '0', limit: '12' });
     if (selectedAlbum !== 'ALL') params.set('albumId', selectedAlbum);
-    fetch(`/api/gallery?${params.toString()}`, { cache: 'no-store' })
+    fetch(`/api/gallery?${params.toString()}`, {
+      cache: 'no-store',
+      headers: scopedHeaders()
+    })
       .then(async response => {
         const payload = await response.json() as GalleryResponse & { error?: string };
         if (!response.ok) throw new Error(payload.error || 'Gallery photos could not be loaded.');
@@ -54,7 +62,7 @@ export default function PublicGalleryPage() {
       })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [selectedAlbum]);
+  }, [selectedAlbum, scopedHeaders]);
 
   useEffect(() => {
     if (activeIndex === null) return;

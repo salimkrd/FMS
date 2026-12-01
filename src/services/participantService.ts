@@ -1,6 +1,8 @@
 import { randomUUID } from 'crypto';
 import { AuthService } from '@/services/authService';
 import { getAdminDb } from '@/lib/firebase/admin';
+import { getAdminFestivalCollection, getAdminFestivalDoc } from '@/lib/firebase/festivalApiScope';
+import { resolveFestivalScope, type FestivalScopeTarget } from '@/lib/firebase/festivalScope';
 import { FirestoreParticipant } from '@/types/firestore';
 import { Category, Competition, Participant } from '@/types/fest';
 import { isParticipantEligibleForCategory } from '@/domain/eligibility';
@@ -16,9 +18,13 @@ export class ParticipantService {
   static async createForTeam(
     idToken: string,
     teamId: string,
-    input: NewParticipant
+    input: NewParticipant,
+    scopeOverride?: FestivalScopeTarget
   ): Promise<FirestoreParticipant> {
-    await AuthService.assertTeamManager(idToken, teamId);
+    const caller = await AuthService.assertTeamManager(idToken, teamId, scopeOverride);
+    const scope = scopeOverride ?? resolveFestivalScope(
+      caller.festivalId ? { id: caller.festivalId, slug: caller.festivalSlug, isLegacyRoot: false } : null
+    );
 
     const db = getAdminDb();
     if (!db) {
@@ -28,11 +34,11 @@ export class ParticipantService {
       throw new Error('Validation Error: Team, participant name, and category are required.');
     }
 
-    const teamRef = db.collection('teams').doc(teamId);
-    const categoryRef = db.collection('categories').doc(input.categoryId);
-    const counterRef = db.collection('systemCounters').doc('participantBib');
+    const teamRef = getAdminFestivalDoc(db, scope, 'teams', teamId);
+    const categoryRef = getAdminFestivalDoc(db, scope, 'categories', input.categoryId);
+    const counterRef = getAdminFestivalDoc(db, scope, 'systemCounters', 'participantBib');
     const participantId = `part-${randomUUID()}`;
-    const participantRef = db.collection('participants').doc(participantId);
+    const participantRef = getAdminFestivalDoc(db, scope, 'participants', participantId);
 
     return db.runTransaction(async transaction => {
       const [teamSnapshot, categorySnapshot, counterSnapshot] = await Promise.all([
@@ -49,7 +55,7 @@ export class ParticipantService {
 
       let lastBibNumber = Number(counterSnapshot.data()?.value);
       if (!Number.isInteger(lastBibNumber) || lastBibNumber < 1000) {
-        const existingParticipants = await transaction.get(db.collection('participants'));
+        const existingParticipants = await transaction.get(getAdminFestivalCollection(db, scope, 'participants'));
         lastBibNumber = existingParticipants.docs.reduce((maximum, participant) => {
           const match = /^#?(\d+)$/.exec(String(participant.data().bib || '').trim());
           return match ? Math.max(maximum, Number(match[1])) : maximum;
@@ -95,12 +101,16 @@ export class ParticipantService {
   static async updateParticipant(
     idToken: string,
     participantId: string,
-    updates: Partial<Participant>
+    updates: Partial<Participant>,
+    scopeOverride?: FestivalScopeTarget
   ): Promise<FirestoreParticipant> {
     const user = await AuthService.verifySession(idToken);
-    if (user.role !== 'ADMIN' && user.role !== 'TEAM_MANAGER') {
+    if (user.role !== 'ADMIN' && user.role !== 'SUPER_ADMIN' && user.role !== 'TEAM_MANAGER') {
       throw new Error('Unauthorized: Insufficient permissions to update participant.');
     }
+    const scope = scopeOverride ?? resolveFestivalScope(
+      user.festivalId ? { id: user.festivalId, slug: user.festivalSlug, isLegacyRoot: false } : null
+    );
 
     const db = getAdminDb();
     if (!db) {
@@ -108,7 +118,7 @@ export class ParticipantService {
     }
 
     return db.runTransaction(async (transaction) => {
-      const partRef = db.collection('participants').doc(participantId);
+      const partRef = getAdminFestivalDoc(db, scope, 'participants', participantId);
       const partSnap = await transaction.get(partRef);
       if (!partSnap.exists) {
         throw new Error(`Validation Error: Participant with ID "${participantId}" was not found.`);
@@ -134,8 +144,8 @@ export class ParticipantService {
       let oldTeamSnap: FirebaseFirestore.DocumentSnapshot | null = null;
       let newTeamSnap: FirebaseFirestore.DocumentSnapshot | null = null;
       if (isTeamChanged) {
-        const oldTeamRef = db.collection('teams').doc(oldTeamId);
-        const newTeamRef = db.collection('teams').doc(newTeamId!);
+        const oldTeamRef = getAdminFestivalDoc(db, scope, 'teams', oldTeamId);
+        const newTeamRef = getAdminFestivalDoc(db, scope, 'teams', newTeamId!);
         [oldTeamSnap, newTeamSnap] = await Promise.all([
           transaction.get(oldTeamRef),
           transaction.get(newTeamRef)
@@ -152,13 +162,14 @@ export class ParticipantService {
 
       let targetCatName = currentPart.categoryName;
       if (isCatChanged) {
-        const targetCatRef = db.collection('categories').doc(newCatId!);
+        const targetCatRef = getAdminFestivalDoc(db, scope, 'categories', newCatId!);
+        const regsCol = getAdminFestivalCollection(db, scope, 'registrations');
         const [targetCatSnap, regsSnap, grpRegsSnap, legacyMemberRegsSnap, memberRegsSnap] = await Promise.all([
           transaction.get(targetCatRef),
-          transaction.get(db.collection('registrations').where('participantId', '==', participantId)),
-          transaction.get(db.collection('registrations').where('groupLeaderId', '==', participantId)),
-          transaction.get(db.collection('registrations').where('groupMembers', 'array-contains', participantId)),
-          transaction.get(db.collection('registrations').where('groupMemberIds', 'array-contains', participantId))
+          transaction.get(regsCol.where('participantId', '==', participantId)),
+          transaction.get(regsCol.where('groupLeaderId', '==', participantId)),
+          transaction.get(regsCol.where('groupMembers', 'array-contains', participantId)),
+          transaction.get(regsCol.where('groupMemberIds', 'array-contains', participantId))
         ]);
 
         if (!targetCatSnap.exists || targetCatSnap.data()?.status === 'INACTIVE') {
@@ -183,7 +194,7 @@ export class ParticipantService {
         if (uniqueActiveRegDocs.length > 0) {
           const compIds = Array.from(new Set(uniqueActiveRegDocs.map(d => String(d.data().competitionId || ''))));
           const compSnaps = await Promise.all(
-            compIds.map(cId => transaction.get(db.collection('competitions').doc(cId)))
+            compIds.map(cId => transaction.get(getAdminFestivalDoc(db, scope, 'competitions', cId)))
           );
           const comps = compSnaps.map(s => ({ id: s.id, ...s.data() } as Competition));
 
@@ -192,7 +203,7 @@ export class ParticipantService {
             catIds.push(newCatId!);
           }
           const catSnaps = await Promise.all(
-            catIds.map(catId => transaction.get(db.collection('categories').doc(catId)))
+            catIds.map(catId => transaction.get(getAdminFestivalDoc(db, scope, 'categories', catId)))
           );
           const allCats = catSnaps.map(s => ({ id: s.id, ...s.data() } as Category));
 
@@ -242,14 +253,14 @@ export class ParticipantService {
       if (isTeamChanged && oldTeamId && newTeamId && oldTeamSnap && newTeamSnap) {
         if (oldTeamSnap.exists) {
           const currentOld = Number(oldTeamSnap.data()?.contestantsCount) || 0;
-          transaction.update(db.collection('teams').doc(oldTeamId), {
+          transaction.update(getAdminFestivalDoc(db, scope, 'teams', oldTeamId), {
             contestantsCount: Math.max(0, currentOld - 1),
             updatedAt: now
           });
         }
         if (newTeamSnap.exists) {
           const currentNew = Number(newTeamSnap.data()?.contestantsCount) || 0;
-          transaction.update(db.collection('teams').doc(newTeamId), {
+          transaction.update(getAdminFestivalDoc(db, scope, 'teams', newTeamId), {
             contestantsCount: currentNew + 1,
             updatedAt: now
           });

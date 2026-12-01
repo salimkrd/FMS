@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { TeamService } from '@/services/teamService';
+import { AuthService } from '@/services/authService';
+import { resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import { handleApiError } from '@/lib/apiErrorHelper';
 
 function extractToken(req: NextRequest, body?: unknown): string {
@@ -41,11 +43,15 @@ export async function POST(
       );
     }
 
+    const adminUser = await AuthService.assertAdmin(adminIdToken);
+    const scope = resolveApiFestivalScope(req, adminUser);
+
     const result = await TeamService.replaceTeamManager(adminIdToken, id, {
       newManagerEmail: body.newManagerEmail,
       newManagerName: body.newManagerName,
       newManagerPhone: body.newManagerPhone,
-      appUrl: getTrustedAppUrl(req)
+      appUrl: getTrustedAppUrl(req),
+      scope
     });
 
     return NextResponse.json({

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { onAuthStateChanged } from 'firebase/auth';
 import { AdminLayout } from '@/components/layout/AdminLayout';
+import { useFest } from '@/context/FestContext';
 import { auth } from '@/lib/firebase/client';
 import { GALLERY_ALBUMS, type GalleryImage, type GalleryStatus } from '@/domain/gallery';
 import { ArrowLeft, CheckCircle2, ImagePlus, Loader2, RefreshCw, Save, Trash2, UploadCloud } from 'lucide-react';
@@ -21,6 +22,7 @@ const MAX_IMAGE_SIZE = 4 * 1024 * 1024;
 const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
 
 export default function GalleryManagerPage() {
+  const { scopedHeaders, portalUrls } = useFest();
   const [images, setImages] = useState<GalleryImage[]>([]);
   const [pending, setPending] = useState<PendingImage[]>([]);
   const pendingRef = useRef<PendingImage[]>([]);
@@ -48,13 +50,13 @@ export default function GalleryManagerPage() {
   const loadImages = useCallback(async () => {
     const token = await getToken();
     const response = await fetch('/api/gallery?manage=1', {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: scopedHeaders({ Authorization: `Bearer ${token}` }),
       cache: 'no-store',
     });
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error || 'Could not load gallery photos.');
     setImages(payload.images || []);
-  }, []);
+  }, [scopedHeaders]);
 
   useEffect(() => {
     if (!auth) {
@@ -141,7 +143,7 @@ export default function GalleryManagerPage() {
         try {
           const response = await fetch('/api/gallery', {
             method: 'POST',
-            headers: { Authorization: `Bearer ${token}` },
+            headers: scopedHeaders({ Authorization: `Bearer ${token}` }),
             body: form,
           });
           const payload = await response.json();
@@ -172,7 +174,7 @@ export default function GalleryManagerPage() {
       const token = await getToken();
       const response = await fetch('/api/gallery', {
         method: 'PATCH',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        headers: scopedHeaders({ Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           id: image.id,
           albumId: image.albumId,
@@ -205,7 +207,7 @@ export default function GalleryManagerPage() {
       const token = await getToken();
       const response = await fetch('/api/gallery', {
         method: 'PATCH',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        headers: scopedHeaders({ Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }),
         body: JSON.stringify({ action: 'PUBLISH_ALL_DRAFTS' }),
       });
       const payload = await response.json();
@@ -229,7 +231,7 @@ export default function GalleryManagerPage() {
       const token = await getToken();
       const response = await fetch(`/api/gallery?id=${encodeURIComponent(image.id)}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: scopedHeaders({ Authorization: `Bearer ${token}` }),
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || 'Could not delete the photo.');
@@ -254,7 +256,7 @@ export default function GalleryManagerPage() {
       <div className="mx-auto w-full max-w-[1600px] space-y-6 pb-10">
         <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <Link href="/admin/media" className="mb-3 inline-flex items-center gap-2 text-xs font-semibold text-slate-500 transition hover:text-blue-700">
+            <Link href={`${portalUrls.adminDashboard}/media`} className="mb-3 inline-flex items-center gap-2 text-xs font-semibold text-slate-500 transition hover:text-blue-700">
               <ArrowLeft className="h-4 w-4" /> Back to Media Studio
             </Link>
             <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-blue-700">

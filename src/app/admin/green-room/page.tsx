@@ -5,7 +5,7 @@ import { AdminLayout } from '@/components/layout/AdminLayout';
 import { useFest } from '@/context/FestContext';
 import { db, auth } from '@/lib/firebase/client';
 import { onAuthStateChanged } from 'firebase/auth';
-import { collection, query, where, onSnapshot } from 'firebase/firestore';
+import { query, where, onSnapshot } from 'firebase/firestore';
 import { GreenRoomScanner } from '@/components/domain/GreenRoomScanner';
 import { GreenRoomCodeSlip } from '@/components/domain/GreenRoomCodeSlip';
 import { GreenRoomCodeReveal } from '@/components/domain/GreenRoomCodeReveal';
@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 
 export default function GreenRoomPage() {
-  const { competitions, registrations, schedules } = useFest();
+  const { competitions, registrations, schedules, festCol, scopedHeaders } = useFest();
 
   const [selectedCompId, setSelectedCompId] = useState<string>('');
   const [competitionSearch, setCompetitionSearch] = useState<string>('');
@@ -76,7 +76,7 @@ export default function GreenRoomPage() {
       }
       try {
         const token = await user.getIdTokenResult();
-        if (active) setCanProvisionStaff(token.claims.role === 'ADMIN');
+        if (active) setCanProvisionStaff(token.claims.role === 'ADMIN' || token.claims.role === 'SUPER_ADMIN');
       } catch {
         if (active) setCanProvisionStaff(false);
       }
@@ -116,7 +116,7 @@ export default function GreenRoomPage() {
     if (!effectiveCompId || !db) return;
 
     const q = query(
-      collection(db, 'greenRoomAssignments'),
+      festCol(db, 'greenRoomAssignments'),
       where('competitionId', '==', effectiveCompId)
     );
 
@@ -137,7 +137,7 @@ export default function GreenRoomPage() {
     );
 
     return () => unsubscribe();
-  }, [effectiveCompId, db]);
+  }, [effectiveCompId, festCol]);
 
   // Candidate matches for manual search
   const searchResults = useMemo(() => {
@@ -184,10 +184,10 @@ export default function GreenRoomPage() {
       const token = await getIdToken();
       const res = await fetch('/api/admin/green-room/check-in', {
         method: 'POST',
-        headers: {
+        headers: scopedHeaders({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
-        },
+        }),
         body: JSON.stringify({
           competitionId: selectedCompetition.id,
           participantIdentifier: identifier,
@@ -229,10 +229,10 @@ export default function GreenRoomPage() {
       const token = await getIdToken();
       const res = await fetch('/api/admin/green-room/status', {
         method: 'POST',
-        headers: {
+        headers: scopedHeaders({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
-        },
+        }),
         body: JSON.stringify({
           competitionId: selectedCompetition.id,
           registrationId,
@@ -255,10 +255,10 @@ export default function GreenRoomPage() {
       const token = await getIdToken();
       const res = await fetch('/api/admin/green-room/complete-competition', {
         method: 'POST',
-        headers: {
+        headers: scopedHeaders({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
-        },
+        }),
         body: JSON.stringify({ competitionId: selectedCompetition.id })
       });
 
@@ -291,10 +291,10 @@ export default function GreenRoomPage() {
       const token = await getIdToken();
       const res = await fetch('/api/admin/green-room/reopen-competition', {
         method: 'POST',
-        headers: {
+        headers: scopedHeaders({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
-        },
+        }),
         body: JSON.stringify({ competitionId: selectedCompetition.id })
       });
 
@@ -324,10 +324,10 @@ export default function GreenRoomPage() {
       const token = await getIdToken();
       const res = await fetch('/api/admin/green-room/reassign', {
         method: 'POST',
-        headers: {
+        headers: scopedHeaders({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
-        },
+        }),
         body: JSON.stringify({
           competitionId: selectedCompetition.id,
           registrationId: reassignTarget.registrationId,
@@ -363,10 +363,10 @@ export default function GreenRoomPage() {
       const token = await getIdToken();
       const res = await fetch('/api/admin/green-room/provision-staff', {
         method: 'POST',
-        headers: {
+        headers: scopedHeaders({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
-        },
+        }),
         body: JSON.stringify({
           email: staffEmail.trim(),
           password: staffPassword,

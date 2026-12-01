@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminDb, syncWorkloadIdentityToken } from '@/lib/firebase/admin';
+import { getAdminFestivalCollection, getAdminFestivalDoc, resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import { AuthService } from '@/services/authService';
 import { handleApiError } from '@/lib/apiErrorHelper';
 
@@ -28,7 +29,8 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    await AuthService.assertAdmin(adminIdToken);
+    const adminUser = await AuthService.assertAdmin(adminIdToken);
+    const scope = resolveApiFestivalScope(req, adminUser);
 
     const db = getAdminDb();
     if (!db) {
@@ -38,7 +40,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const snap = await db.collection('categories').get();
+    const snap = await getAdminFestivalCollection(db, scope, 'categories').get();
     const categories = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
     return NextResponse.json({ success: true, categories }, { status: 200 });
   } catch (error) {
@@ -67,7 +69,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    await AuthService.assertAdmin(adminIdToken);
+    const adminUser = await AuthService.assertAdmin(adminIdToken);
+    const scope = resolveApiFestivalScope(req, adminUser);
 
     const name = typeof body.name === 'string' ? body.name.trim() : '';
     const code = typeof body.code === 'string' ? body.code.trim().toUpperCase() : '';
@@ -95,7 +98,8 @@ export async function POST(req: NextRequest) {
     }
 
     // Check code uniqueness across existing categories
-    const existingCodeSnap = await db.collection('categories').where('code', '==', code).get();
+    const categoriesCol = getAdminFestivalCollection(db, scope, 'categories');
+    const existingCodeSnap = await categoriesCol.where('code', '==', code).get();
     if (!existingCodeSnap.empty) {
       return NextResponse.json(
         { error: `Validation Error: A category with code "${code}" already exists.` },
@@ -123,7 +127,7 @@ export async function POST(req: NextRequest) {
       updatedAt: now
     };
 
-    await db.collection('categories').doc(id).set(categoryDoc);
+    await getAdminFestivalDoc(db, scope, 'categories', id).set(categoryDoc);
 
     return NextResponse.json({
       success: true,

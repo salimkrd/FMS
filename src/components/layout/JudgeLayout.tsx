@@ -17,7 +17,7 @@ export const JudgeLayout: React.FC<JudgeLayoutProps> = ({
   competitionTitle = 'Evaluation Workspace',
   isLocked = false
 }) => {
-  const { theme, themeSyncState } = useFest();
+  const { theme, themeSyncState, portalUrls } = useFest();
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
@@ -59,7 +59,7 @@ export const JudgeLayout: React.FC<JudgeLayoutProps> = ({
             )}
 
             <Link
-              href="/judge/login"
+              href={portalUrls.judgeLogin}
               aria-label="Exit Jury Session"
               className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#526070] transition-colors hover:bg-neutral-100 hover:text-[#DC2626] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               title="Exit Jury Session"

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminDb, syncWorkloadIdentityToken } from '@/lib/firebase/admin';
+import { getAdminFestivalCollection, getAdminFestivalDoc, resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import { verifyJudgeAssignment, JudgeAssignmentRecord } from '@/domain/judgeAuth';
 import {
   buildGreenRoomRosterSnapshot,
@@ -27,6 +28,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const scope = resolveApiFestivalScope(req);
     const db = getAdminDb();
     if (!db) {
       return NextResponse.json(
@@ -39,7 +41,8 @@ export async function POST(req: NextRequest) {
     let assignment: JudgeAssignmentRecord | null = null;
     let assignmentDocId = '';
 
-    const snap = await db.collection('judgeAssignments')
+    const assignmentsCol = getAdminFestivalCollection(db, scope, 'judgeAssignments');
+    const snap = await assignmentsCol
       .where('accessCode', '==', cleanCode)
       .limit(1)
       .get();
@@ -49,18 +52,18 @@ export async function POST(req: NextRequest) {
       assignment = snap.docs[0].data() as JudgeAssignmentRecord;
     } else {
       // Direct doc ID lookup or fallback scan
-      const directDoc = await db.collection('judgeAssignments').doc(cleanCode.toLowerCase()).get();
+      const directDoc = await assignmentsCol.doc(cleanCode.toLowerCase()).get();
       if (directDoc.exists) {
         assignmentDocId = directDoc.id;
         assignment = directDoc.data() as JudgeAssignmentRecord;
       } else {
-        const directDocRaw = await db.collection('judgeAssignments').doc(cleanCode).get();
+        const directDocRaw = await assignmentsCol.doc(cleanCode).get();
         if (directDocRaw.exists) {
           assignmentDocId = directDocRaw.id;
           assignment = directDocRaw.data() as JudgeAssignmentRecord;
         } else {
           // Scan in case of case variance or leading/trailing whitespace
-          const allSnap = await db.collection('judgeAssignments').get();
+          const allSnap = await assignmentsCol.get();
           const matchDoc = allSnap.docs.find(d => {
             const data = d.data();
             const storedCode = (data.accessCode || '').toString().trim().toUpperCase();
@@ -146,7 +149,7 @@ export async function POST(req: NextRequest) {
     const effectiveCompId = assignment.competitionId || competitionId;
     if (effectiveCompId) {
       try {
-        const compDoc = await db.collection('competitions').doc(effectiveCompId).get();
+        const compDoc = await getAdminFestivalDoc(db, scope, 'competitions', effectiveCompId).get();
         if (compDoc.exists) {
           competitionData = { id: compDoc.id, ...compDoc.data() };
         }
@@ -156,10 +159,10 @@ export async function POST(req: NextRequest) {
 
       try {
         const [grSnap, registrationsSnapshot] = await Promise.all([
-          db.collection('greenRoomAssignments')
+          getAdminFestivalCollection(db, scope, 'greenRoomAssignments')
             .where('competitionId', '==', effectiveCompId)
             .get(),
-          db.collection('registrations')
+          getAdminFestivalCollection(db, scope, 'registrations')
             .where('competitionId', '==', effectiveCompId)
             .get()
         ]);

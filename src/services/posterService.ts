@@ -1,4 +1,6 @@
 import { getAdminDb } from '@/lib/firebase/admin';
+import { getAdminFestivalCollection, getAdminFestivalDoc } from '@/lib/firebase/festivalApiScope';
+import { resolveFestivalScope, type FestivalScopeTarget } from '@/lib/firebase/festivalScope';
 import { validatePosterConfig } from '@/domain/poster';
 import type { PosterConfig, PosterTemplate } from '@/types/fest';
 import { AuthService } from './authService';
@@ -51,11 +53,13 @@ function storedConfig(value: unknown): PosterConfig | undefined {
 
 /** Poster artwork is deliberately stored apart from official results and scoring. */
 export class PosterService {
-  static async listReleased(): Promise<ReleasedPoster[]> {
+  static async listReleased(
+    scope: FestivalScopeTarget = resolveFestivalScope(null)
+  ): Promise<ReleasedPoster[]> {
     const db = database();
     const [media, publishedResults] = await Promise.all([
-      db.collection('resultPosters').get(),
-      db.collection('results').where('resultStatus', '==', 'PUBLISHED').get(),
+      getAdminFestivalCollection(db, scope, 'resultPosters').get(),
+      getAdminFestivalCollection(db, scope, 'results').where('resultStatus', '==', 'PUBLISHED').get(),
     ]);
     const mediaById = new Map(media.docs.map(item => [item.id, item.data()]));
     return publishedResults.docs.flatMap(result => {
@@ -70,13 +74,19 @@ export class PosterService {
     });
   }
 
-  static async listAdmin(adminIdToken: string): Promise<PosterMediaRecord[]> {
-    await AuthService.assertAdmin(adminIdToken);
+  static async listAdmin(
+    adminIdToken: string,
+    scopeOverride?: FestivalScopeTarget
+  ): Promise<PosterMediaRecord[]> {
+    const admin = await AuthService.assertAdmin(adminIdToken);
+    const scope = scopeOverride ?? resolveFestivalScope(
+      admin.festivalId ? { id: admin.festivalId, slug: admin.festivalSlug, isLegacyRoot: false } : null
+    );
     const db = database();
     const [drafts, releases, results] = await Promise.all([
-      db.collection('resultPosterDrafts').get(),
-      db.collection('resultPosters').get(),
-      db.collection('results').get(),
+      getAdminFestivalCollection(db, scope, 'resultPosterDrafts').get(),
+      getAdminFestivalCollection(db, scope, 'resultPosters').get(),
+      getAdminFestivalCollection(db, scope, 'results').get(),
     ]);
     const draftById = new Map(drafts.docs.map(item => [item.id, item.data()]));
     const releaseById = new Map(releases.docs.map(item => [item.id, item.data()]));
@@ -102,17 +112,21 @@ export class PosterService {
     adminIdToken: string,
     resultId: string,
     input: { config: unknown; release?: unknown },
+    scopeOverride?: FestivalScopeTarget
   ): Promise<PosterMediaRecord> {
     const admin = await AuthService.assertAdmin(adminIdToken);
+    const scope = scopeOverride ?? resolveFestivalScope(
+      admin.festivalId ? { id: admin.festivalId, slug: admin.festivalSlug, isLegacyRoot: false } : null
+    );
     const id = validateId(resultId);
     const config = validatePosterConfig(input.config);
     if (input.release !== undefined && typeof input.release !== 'boolean') {
       throw new Error('Validation error: Poster release must be true or false.');
     }
     const db = database();
-    const resultRef = db.collection('results').doc(id);
-    const draftRef = db.collection('resultPosterDrafts').doc(id);
-    const releaseRef = db.collection('resultPosters').doc(id);
+    const resultRef = getAdminFestivalDoc(db, scope, 'results', id);
+    const draftRef = getAdminFestivalDoc(db, scope, 'resultPosterDrafts', id);
+    const releaseRef = getAdminFestivalDoc(db, scope, 'resultPosters', id);
 
     return db.runTransaction(async transaction => {
       const [resultSnapshot, releaseSnapshot] = await Promise.all([
@@ -161,13 +175,21 @@ export class PosterService {
     });
   }
 
-  static async listTemplates(adminIdToken: string): Promise<PosterTemplate[]> {
-    await AuthService.assertAdmin(adminIdToken);
-    return this.readTemplates();
+  static async listTemplates(
+    adminIdToken: string,
+    scopeOverride?: FestivalScopeTarget
+  ): Promise<PosterTemplate[]> {
+    const admin = await AuthService.assertAdmin(adminIdToken);
+    const scope = scopeOverride ?? resolveFestivalScope(
+      admin.festivalId ? { id: admin.festivalId, slug: admin.festivalSlug, isLegacyRoot: false } : null
+    );
+    return this.readTemplates(scope);
   }
 
-  private static async readTemplates(): Promise<PosterTemplate[]> {
-    const snapshot = await database().collection('settings').doc('posterTemplates').collection('items').get();
+  private static async readTemplates(
+    scope: FestivalScopeTarget = resolveFestivalScope(null)
+  ): Promise<PosterTemplate[]> {
+    const snapshot = await getAdminFestivalDoc(database(), scope, 'settings', 'posterTemplates').collection('items').get();
     return snapshot.docs.flatMap(item => {
       const data = item.data();
       const config = storedConfig(data.config);
@@ -186,8 +208,10 @@ export class PosterService {
   }
 
   /** Only explicitly released reusable templates are exposed to the public poster gallery. */
-  static async listReleasedTemplates(): Promise<ReleasedPosterTemplate[]> {
-    const snapshot = await database().collection('settings').doc('posterTemplates')
+  static async listReleasedTemplates(
+    scope: FestivalScopeTarget = resolveFestivalScope(null)
+  ): Promise<ReleasedPosterTemplate[]> {
+    const snapshot = await getAdminFestivalDoc(database(), scope, 'settings', 'posterTemplates')
       .collection('items').where('released', '==', true).get();
     return snapshot.docs.flatMap(item => {
       const data = item.data();
@@ -205,8 +229,15 @@ export class PosterService {
     }).sort((a, b) => (b.releasedAt || b.updatedAt || '').localeCompare(a.releasedAt || a.updatedAt || ''));
   }
 
-  static async saveTemplate(adminIdToken: string, value: unknown): Promise<PosterTemplate[]> {
+  static async saveTemplate(
+    adminIdToken: string,
+    value: unknown,
+    scopeOverride?: FestivalScopeTarget
+  ): Promise<PosterTemplate[]> {
     const admin = await AuthService.assertAdmin(adminIdToken);
+    const scope = scopeOverride ?? resolveFestivalScope(
+      admin.festivalId ? { id: admin.festivalId, slug: admin.festivalSlug, isLegacyRoot: false } : null
+    );
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
       throw new Error('Validation error: A poster template is required.');
     }
@@ -219,7 +250,7 @@ export class PosterService {
     if (input.released !== undefined && typeof input.released !== 'boolean') {
       throw new Error('Validation error: Template release must be true or false.');
     }
-    const ref = database().collection('settings').doc('posterTemplates').collection('items').doc(id);
+    const ref = getAdminFestivalDoc(database(), scope, 'settings', 'posterTemplates').collection('items').doc(id);
     const existing = await ref.get();
     const previous = existing.exists ? existing.data()! : undefined;
     const released = input.released === undefined ? previous?.released === true : input.released;
@@ -244,13 +275,20 @@ export class PosterService {
       updatedAt: now,
       updatedBy: admin.uid,
     });
-    return this.readTemplates();
+    return this.readTemplates(scope);
   }
 
-  static async deleteTemplate(adminIdToken: string, templateId: string): Promise<PosterTemplate[]> {
-    await AuthService.assertAdmin(adminIdToken);
+  static async deleteTemplate(
+    adminIdToken: string,
+    templateId: string,
+    scopeOverride?: FestivalScopeTarget
+  ): Promise<PosterTemplate[]> {
+    const admin = await AuthService.assertAdmin(adminIdToken);
+    const scope = scopeOverride ?? resolveFestivalScope(
+      admin.festivalId ? { id: admin.festivalId, slug: admin.festivalSlug, isLegacyRoot: false } : null
+    );
     const id = validateId(templateId);
-    await database().collection('settings').doc('posterTemplates').collection('items').doc(id).delete();
-    return this.readTemplates();
+    await getAdminFestivalDoc(database(), scope, 'settings', 'posterTemplates').collection('items').doc(id).delete();
+    return this.readTemplates(scope);
   }
 }

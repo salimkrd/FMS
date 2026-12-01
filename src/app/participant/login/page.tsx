@@ -18,7 +18,7 @@ import './participant-login.css';
 
 export default function ParticipantLoginPage() {
   const router = useRouter();
-  const { theme, themeSyncState } = useFest();
+  const { theme, themeSyncState, portalUrls, scopedHeaders } = useFest();
   const [bib, setBib] = useState('');
   const [dob, setDob] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -36,14 +36,14 @@ export default function ParticipantLoginPage() {
     try {
       const response = await fetch('/api/participant/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: scopedHeaders({ 'Content-Type': 'application/json' }),
         credentials: 'same-origin',
         cache: 'no-store',
         body: JSON.stringify({ bib: bib.trim(), dob })
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Sign in failed.');
-      router.replace('/participant');
+      router.replace(portalUrls.participantPortal);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign in.');
@@ -59,7 +59,7 @@ export default function ParticipantLoginPage() {
 
       <div className="participant-login__shell">
         <nav className="participant-login__topbar" aria-label="Participant login navigation">
-          <Link href="/" className="participant-login__back-link">
+          <Link href={portalUrls.publicHome} className="participant-login__back-link">
             <ArrowLeft aria-hidden="true" size={17} />
             <span>Back to Festival Home</span>
           </Link>

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -36,47 +36,50 @@ interface AdminLayoutProps {
   children: React.ReactNode;
 }
 
-const navGroups = [
-  {
-    label: 'Workspace',
-    items: [
-      { name: 'Dashboard', href: '/admin', icon: LayoutDashboard },
-    ],
-  },
-  {
-    label: 'Festival setup',
-    items: [
-      { name: 'Categories', href: '/admin/categories', icon: Layers },
-      { name: 'Teams', href: '/admin/teams', icon: Users2 },
-      { name: 'Competitions', href: '/admin/competitions', icon: Trophy },
-      { name: 'Participants', href: '/admin/participants', icon: UserCheck },
-      { name: 'Registration', href: '/admin/registration', icon: ClipboardList },
-    ],
-  },
-  {
-    label: 'Live operations',
-    items: [
-      { name: 'Green Room', href: '/admin/green-room', icon: DoorOpen },
-      { name: 'Mark Entry', href: '/admin/mark-entry', icon: Edit3 },
-      { name: 'Results', href: '/admin/results', icon: Award },
-      { name: 'Stages', href: '/admin/stages', icon: MapPin },
-      { name: 'Schedule', href: '/admin/schedule', icon: CalendarDays },
-    ],
-  },
-  {
-    label: 'Insights & tools',
-    items: [
-      { name: 'Media', href: '/admin/media', icon: ImageIcon },
-      { name: 'Export', href: '/admin/export', icon: FileDown },
-      { name: 'Top Scorers', href: '/admin/top-scorers', icon: Trophy },
-    ],
-  },
-];
-
 export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
   const pathname = usePathname();
   const router = useRouter();
-  const { theme, themeSyncState } = useFest();
+  const { theme, themeSyncState, festivalScope, portalUrls } = useFest();
+  const loginRedirectRoute = festivalScope.isLegacyRoot ? UNIFIED_STAFF_LOGIN_ROUTE : portalUrls.login;
+  const adminBase = portalUrls.adminDashboard;
+
+  const navGroups = useMemo(() => [
+    {
+      label: 'Workspace',
+      items: [
+        { name: 'Dashboard', href: adminBase, icon: LayoutDashboard },
+      ],
+    },
+    {
+      label: 'Festival setup',
+      items: [
+        { name: 'Categories', href: `${adminBase}/categories`, icon: Layers },
+        { name: 'Teams', href: `${adminBase}/teams`, icon: Users2 },
+        { name: 'Competitions', href: `${adminBase}/competitions`, icon: Trophy },
+        { name: 'Participants', href: `${adminBase}/participants`, icon: UserCheck },
+        { name: 'Registration', href: `${adminBase}/registration`, icon: ClipboardList },
+      ],
+    },
+    {
+      label: 'Live operations',
+      items: [
+        { name: 'Green Room', href: portalUrls.greenRoomPortal, icon: DoorOpen },
+        { name: 'Mark Entry', href: `${adminBase}/mark-entry`, icon: Edit3 },
+        { name: 'Results', href: `${adminBase}/results`, icon: Award },
+        { name: 'Stages', href: `${adminBase}/stages`, icon: MapPin },
+        { name: 'Schedule', href: `${adminBase}/schedule`, icon: CalendarDays },
+      ],
+    },
+    {
+      label: 'Insights & tools',
+      items: [
+        { name: 'Media', href: `${adminBase}/media`, icon: ImageIcon },
+        { name: 'Export', href: `${adminBase}/export`, icon: FileDown },
+        { name: 'Top Scorers', href: `${adminBase}/top-scorers`, icon: Trophy },
+      ],
+    },
+  ], [adminBase, portalUrls.greenRoomPortal]);
+
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authorizedUser, setAuthorizedUser] = useState<User | null>(null);
   const [userRole, setUserRole] = useState<'SUPER_ADMIN' | 'ADMIN' | 'GREEN_ROOM_STAFF' | null>(null);
@@ -87,7 +90,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
   useEffect(() => {
     if (!auth) {
       setAuthChecking(false);
-      router.replace(UNIFIED_STAFF_LOGIN_ROUTE);
+      router.replace(loginRedirectRoute);
       return;
     }
 
@@ -96,7 +99,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
         setAuthorizedUser(null);
         setUserRole(null);
         setAuthChecking(false);
-        router.replace(UNIFIED_STAFF_LOGIN_ROUTE);
+        router.replace(loginRedirectRoute);
         return;
       }
 
@@ -125,7 +128,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
           setAuthorizedUser(null);
           setUserRole(null);
           setAuthChecking(false);
-          router.replace(UNIFIED_STAFF_LOGIN_ROUTE);
+          router.replace(loginRedirectRoute);
           return;
         }
 
@@ -140,7 +143,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
             setAuthorizedUser(null);
             setUserRole(null);
             setAuthChecking(false);
-            router.replace(UNIFIED_STAFF_LOGIN_ROUTE);
+            router.replace(loginRedirectRoute);
             return;
           }
 
@@ -156,7 +159,20 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
             setAuthorizedUser(null);
             setUserRole(null);
             setAuthChecking(false);
-            router.replace(UNIFIED_STAFF_LOGIN_ROUTE);
+            router.replace(loginRedirectRoute);
+            return;
+          }
+          if (
+            !festivalScope.isLegacyRoot &&
+            docRole !== 'SUPER_ADMIN' &&
+            userData?.festivalId !== festivalScope.festivalId
+          ) {
+            console.warn('[AdminLayout] Staff account is not assigned to this festival.');
+            if (auth) await signOut(auth);
+            setAuthorizedUser(null);
+            setUserRole(null);
+            setAuthChecking(false);
+            router.replace(loginRedirectRoute);
             return;
           }
           superAdminFlag = docRole === 'SUPER_ADMIN';
@@ -169,8 +185,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
         setAuthChecking(false);
 
         // GREEN_ROOM_STAFF is restricted to the Green Room workspace.
-        if (effectiveRole === 'GREEN_ROOM_STAFF' && pathname && !pathname.startsWith('/admin/green-room')) {
-          router.replace('/admin/green-room');
+        if (effectiveRole === 'GREEN_ROOM_STAFF' && pathname && !pathname.startsWith(portalUrls.greenRoomPortal)) {
+          router.replace(portalUrls.greenRoomPortal);
         }
       } catch (authErr) {
         console.warn('[AdminLayout] Auth verification error:', authErr);
@@ -178,12 +194,12 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
         setAuthorizedUser(null);
         setUserRole(null);
         setAuthChecking(false);
-        router.replace(UNIFIED_STAFF_LOGIN_ROUTE);
+        router.replace(loginRedirectRoute);
       }
     });
 
     return () => unsubscribe();
-  }, [router, pathname]);
+  }, [router, pathname, festivalScope.festivalId, festivalScope.isLegacyRoot, loginRedirectRoute, portalUrls.greenRoomPortal]);
 
   // Close the mobile drawer after navigation so it never remains over the new page.
   useEffect(() => {
@@ -216,7 +232,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
       if (auth) await signOut(auth);
       setAuthorizedUser(null);
       setMobileMenuOpen(false);
-      router.replace(UNIFIED_STAFF_LOGIN_ROUTE);
+      router.replace(loginRedirectRoute);
       router.refresh();
     } catch (err) {
       console.warn('[AdminLayout] Sign out error:', err);
@@ -228,7 +244,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
     ? navGroups
       .map(group => ({
         ...group,
-        items: group.items.filter(item => item.href === '/admin/green-room'),
+        items: group.items.filter(item => item.href === portalUrls.greenRoomPortal),
       }))
       .filter(group => group.items.length > 0)
     : navGroups;
@@ -248,7 +264,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
     : baseGroups;
 
   const isItemActive = (href: string) =>
-    pathname === href || (href !== '/admin' && Boolean(pathname?.startsWith(href + '/')));
+    pathname === href || (href !== adminBase && href !== '/super-admin' && Boolean(pathname?.startsWith(href + '/')));
 
   const currentPage = filteredGroups.flatMap(group => group.items).find(item => isItemActive(item.href));
   const userInitials = authorizedUser?.email
@@ -345,7 +361,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
       {/* Desktop navigation */}
       <aside className="sticky top-0 hidden h-screen w-[272px] shrink-0 flex-col border-r border-slate-200 bg-white text-slate-900 shadow-sm lg:flex xl:w-[288px]">
         <div className="flex h-[76px] shrink-0 items-center border-b border-slate-200 px-5">
-          <Link href="/admin" className="flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
+          <Link href={adminBase} className="flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
             <FestivalLogo size={40} className="rounded-xl" />
             <span className="min-w-0">
               <span className="festival-name block truncate text-sm font-extrabold tracking-tight text-slate-900">
@@ -388,7 +404,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <FestivalStatusBadge className="hidden md:inline-flex" />
             <Link
-              href="/"
+              href={portalUrls.publicHome}
               target="_blank"
               rel="noreferrer"
               className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 sm:px-3.5"
@@ -435,7 +451,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
             className="flex h-[100dvh] w-[min(88vw,360px)] max-w-full flex-col border-r border-slate-200 bg-white text-slate-900 shadow-2xl shadow-slate-950/15"
           >
             <div className="flex min-h-[76px] shrink-0 items-center justify-between border-b border-slate-200 px-4">
-              <Link href="/admin" onClick={() => setMobileMenuOpen(false)} className="flex min-w-0 items-center gap-3">
+              <Link href={adminBase} onClick={() => setMobileMenuOpen(false)} className="flex min-w-0 items-center gap-3">
                 <FestivalLogo size={40} className="rounded-xl" />
                 <span className="min-w-0">
                   <span className="festival-name block truncate text-sm font-extrabold tracking-tight text-slate-900">

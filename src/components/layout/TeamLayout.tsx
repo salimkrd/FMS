@@ -25,8 +25,12 @@ interface TeamLayoutProps {
 export const TeamLayout: React.FC<TeamLayoutProps> = ({ children }) => {
   const pathname = usePathname();
   const router = useRouter();
-  const { currentTeamUser, teams, setCurrentTeamUser, theme, themeSyncState } = useFest();
-  const [checking, setChecking] = React.useState(!currentTeamUser);
+  const { currentTeamUser, teams, setCurrentTeamUser, theme, themeSyncState, festivalScope, portalUrls } = useFest();
+  const [checking] = React.useState(!currentTeamUser);
+  const loginRedirectRoute = festivalScope.isLegacyRoot ? UNIFIED_STAFF_LOGIN_ROUTE : portalUrls.login;
+  const disabledLoginRoute = festivalScope.isLegacyRoot
+    ? buildStaffLoginUrl({ error: 'disabled' })
+    : `${portalUrls.login}?error=disabled`;
 
   const team = currentTeamUser
     ? teams.find(candidate => candidate.id === currentTeamUser.id) || currentTeamUser
@@ -34,13 +38,13 @@ export const TeamLayout: React.FC<TeamLayoutProps> = ({ children }) => {
 
   React.useEffect(() => {
     if (!currentTeamUser) {
-      router.push(UNIFIED_STAFF_LOGIN_ROUTE);
+      router.push(loginRedirectRoute);
       return;
     }
     if (currentTeamUser.portalAccess === false || (currentTeamUser as { status?: string }).status === 'DISABLED') {
-      router.push(buildStaffLoginUrl({ error: 'disabled' }));
+      router.push(disabledLoginRoute);
     }
-  }, [currentTeamUser, router]);
+  }, [currentTeamUser, router, loginRedirectRoute, disabledLoginRoute]);
 
   React.useEffect(() => {
     if (!auth) return;
@@ -48,24 +52,35 @@ export const TeamLayout: React.FC<TeamLayoutProps> = ({ children }) => {
     const unsubscribe = clientAuth.onAuthStateChanged(async (user) => {
       if (!user) {
         setCurrentTeamUser(null);
-        router.push(UNIFIED_STAFF_LOGIN_ROUTE);
+        router.push(loginRedirectRoute);
         return;
       }
       try {
         const tokenResult = await user.getIdTokenResult();
         const role = tokenResult.claims.role;
         const teamId = tokenResult.claims.teamId as string;
-        if (role !== 'TEAM_MANAGER' && role !== 'ADMIN') {
+        const claimFestivalId = tokenResult.claims.festivalId as string | undefined;
+        if (role !== 'TEAM_MANAGER' && role !== 'ADMIN' && role !== 'SUPER_ADMIN') {
           await signOut(clientAuth);
           setCurrentTeamUser(null);
-          router.push(UNIFIED_STAFF_LOGIN_ROUTE);
+          router.push(loginRedirectRoute);
           return;
         }
-        if (currentTeamUser && currentTeamUser.id !== teamId && role !== 'ADMIN') {
+        if (
+          !festivalScope.isLegacyRoot &&
+          role !== 'SUPER_ADMIN' &&
+          claimFestivalId !== festivalScope.festivalId
+        ) {
+          await signOut(clientAuth);
+          setCurrentTeamUser(null);
+          router.push(loginRedirectRoute);
+          return;
+        }
+        if (currentTeamUser && currentTeamUser.id !== teamId && role !== 'ADMIN' && role !== 'SUPER_ADMIN') {
           // Cross-team access denied
           await signOut(clientAuth);
           setCurrentTeamUser(null);
-          router.push(UNIFIED_STAFF_LOGIN_ROUTE);
+          router.push(loginRedirectRoute);
           return;
         }
       } catch (err) {
@@ -73,14 +88,15 @@ export const TeamLayout: React.FC<TeamLayoutProps> = ({ children }) => {
       }
     });
     return () => unsubscribe();
-  }, [currentTeamUser, router, setCurrentTeamUser]);
+  }, [currentTeamUser, router, setCurrentTeamUser, festivalScope.festivalId, festivalScope.isLegacyRoot, loginRedirectRoute]);
 
+  const teamBase = portalUrls.teamPortal;
   const teamNavItems = [
-    { name: 'Team Dashboard', href: '/team', icon: LayoutDashboard },
-    { name: 'My Participants', href: '/team/participants', icon: Users },
-    { name: 'Competition Registration', href: '/team/registration', icon: ClipboardCheck },
-    { name: 'Team Results & Standings', href: '/team/results', icon: Award },
-    { name: 'Export Page', href: '/team/export', icon: FileDown },
+    { name: 'Team Dashboard', href: teamBase, icon: LayoutDashboard },
+    { name: 'My Participants', href: `${teamBase}/participants`, icon: Users },
+    { name: 'Competition Registration', href: `${teamBase}/registration`, icon: ClipboardCheck },
+    { name: 'Team Results & Standings', href: `${teamBase}/results`, icon: Award },
+    { name: 'Export Page', href: `${teamBase}/export`, icon: FileDown },
   ];
 
   if (checking || !team) {
@@ -159,7 +175,7 @@ export const TeamLayout: React.FC<TeamLayoutProps> = ({ children }) => {
                     }
                   }
                   setCurrentTeamUser(null);
-                  router.push(UNIFIED_STAFF_LOGIN_ROUTE);
+                  router.push(loginRedirectRoute);
                 }}
                 aria-label="Sign out of Team Workspace"
                 title="Sign out of Team Workspace"
