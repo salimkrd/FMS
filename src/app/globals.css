@@ -1,0 +1,278 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --primary-blue: #2563EB;
+    --primary-hover: #1D4ED8;
+    --secondary-black: #111111;
+    --destructive-red: #DC2626;
+    --text-primary: #111111;
+    --text-secondary: #526070;
+    --border-neutral: #E1E7EF;
+    --surface-base: #FFFFFF;
+    --surface-pale: #F8FAFC;
+    --font-montserrat: 'Montserrat';
+
+    /* Dynamic Theme Variables for Public Results */
+    --fest-primary: #2563EB;
+    --fest-accent: #D97706;
+    --fest-font: 'Montserrat', sans-serif;
+  }
+
+  body {
+    background-color: #FFFFFF;
+    color: #111111;
+    font-family: var(--font-montserrat), sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+/* Custom Utilities for Corporate/Modern Stitch UI */
+.bg-surface-base {
+  background-color: #FFFFFF;
+}
+
+.bg-surface-pale {
+  background-color: #F8FAFC;
+}
+
+.text-text-primary {
+  color: #111111;
+}
+
+.text-text-secondary {
+  color: #526070;
+}
+
+.border-border-neutral {
+  border-color: #E1E7EF;
+}
+
+.bg-primary-blue {
+  background-color: #2563EB;
+}
+
+.bg-primary-hover:hover {
+  background-color: #1D4ED8;
+}
+
+.bg-destructive-red {
+  background-color: #DC2626;
+}
+
+/* Print styling for ID cards and tabulation sheets */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  body {
+    background: white !important;
+    color: black !important;
+  }
+}
+
+/* Festival name only: UI labels and body text retain the institutional font. */
+.festival-name {
+  font-family: var(--festival-name-font, var(--font-montserrat), sans-serif) !important;
+}
+
+/* Official Participant ID Card: 74mm x 105mm portrait physical print format */
+@page id-card-print {
+  size: 74mm 105mm;
+  margin: 0;
+}
+
+@media print {
+  body.id-card-print-active {
+    width: 74mm !important;
+    height: 105mm !important;
+    min-width: 0 !important;
+    max-width: 74mm !important;
+    min-height: 0 !important;
+    max-height: 105mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
+  }
+
+  body.id-card-print-active * {
+    visibility: hidden !important;
+  }
+
+  body.id-card-print-active .id-card-printable-container,
+  body.id-card-print-active .id-card-printable-container * {
+    visibility: visible !important;
+  }
+
+  body.id-card-print-active .id-card-printable-container {
+    page: id-card-print;
+    position: fixed !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 74mm !important;
+    height: 105mm !important;
+    max-width: 74mm !important;
+    max-height: 105mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    overflow: hidden !important;
+    z-index: 999999 !important;
+  }
+
+  body.id-card-print-active .id-card-printable-container .id-card-element {
+    width: 74mm !important;
+    height: 105mm !important;
+    max-width: 74mm !important;
+    max-height: 105mm !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+}
+
+
+/* Judge receipt PDF: named A4 page keeps all other print workflows unchanged. */
+@page judge-receipt {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+.judge-receipt-print {
+  page: judge-receipt;
+}
+
+@media print {
+  body.judge-receipt-page {
+    width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
+  }
+
+  body.judge-receipt-page * {
+    visibility: hidden !important;
+  }
+
+  body.judge-receipt-page .judge-receipt-print,
+  body.judge-receipt-page .judge-receipt-print * {
+    visibility: visible !important;
+  }
+
+  body.judge-receipt-page .judge-receipt-print {
+    position: absolute !important;
+    inset: 0 auto auto 0 !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    color: #0f172a !important;
+    background: #ffffff !important;
+    font-size: 10pt !important;
+  }
+
+  body.judge-receipt-page .judge-receipt-print .judge-receipt-mobile {
+    display: none !important;
+  }
+
+  body.judge-receipt-page .judge-receipt-print .judge-receipt-table {
+    display: block !important;
+    overflow: visible !important;
+    border-radius: 0 !important;
+  }
+
+  body.judge-receipt-page .judge-receipt-print table {
+    display: table !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    border-collapse: collapse !important;
+    table-layout: fixed !important;
+  }
+
+  body.judge-receipt-page .judge-receipt-print thead {
+    display: table-header-group !important;
+  }
+
+  body.judge-receipt-page .judge-receipt-print tr,
+  body.judge-receipt-page .judge-receipt-print td,
+  body.judge-receipt-page .judge-receipt-print th,
+  body.judge-receipt-page .judge-receipt-print section,
+  body.judge-receipt-page .judge-receipt-print footer {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  body.judge-receipt-page .judge-receipt-print .overflow-hidden,
+  body.judge-receipt-page .judge-receipt-print .overflow-x-auto {
+    overflow: visible !important;
+  }
+
+  body.judge-receipt-page .judge-receipt-print .shadow-sm,
+  body.judge-receipt-page .judge-receipt-print .shadow-xs {
+    box-shadow: none !important;
+  }
+
+  body.judge-receipt-page .judge-receipt-print img {
+    max-height: 14mm !important;
+    max-width: 42mm !important;
+  }
+
+  body.judge-receipt-page .judge-receipt-print h1 {
+    font-size: 21pt !important;
+    line-height: 1.15 !important;
+  }
+
+  body.judge-receipt-page .judge-receipt-print h2 {
+    font-size: 12pt !important;
+  }
+
+  body.judge-receipt-page .judge-receipt-print p,
+  body.judge-receipt-page .judge-receipt-print span,
+  body.judge-receipt-page .judge-receipt-print th,
+  body.judge-receipt-page .judge-receipt-print td {
+    overflow-wrap: anywhere !important;
+  }
+
+  body.judge-receipt-page .judge-receipt-print .rounded-2xl,
+  body.judge-receipt-page .judge-receipt-print .rounded-xl {
+    border-radius: 5pt !important;
+  }
+
+  body.judge-receipt-page .judge-receipt-print .border {
+    border-color: #cbd5e1 !important;
+  }
+
+  body.judge-receipt-page .judge-receipt-print .space-y-5 > :not([hidden]) ~ :not([hidden]),
+  body.judge-receipt-page .judge-receipt-print .space-y-6 > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 10pt !important;
+  }
+
+  body.judge-receipt-page .judge-receipt-print .px-5 {
+    padding-left: 8pt !important;
+    padding-right: 8pt !important;
+  }
+
+  body.judge-receipt-page .judge-receipt-print .py-3 {
+    padding-top: 6pt !important;
+    padding-bottom: 6pt !important;
+  }
+
+  body.judge-receipt-page a {
+    color: inherit !important;
+    text-decoration: none !important;
+  }
+}

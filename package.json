@@ -1,0 +1,61 @@
+{
+  "name": "fest-app",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "dev": "next dev --webpack --hostname 127.0.0.1",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "simulate:fest": "tsx scripts/simulateFullFest.ts",
+    "simulate:resume:fest": "tsx scripts/resumeFestPublication.ts",
+    "env:emulator": "node -e \"require('fs').copyFileSync('.env.local.emulator', '.env.local'); console.log('Switched to Local Firebase Emulator profile');\"",
+    "env:live": "node -e \"require('fs').copyFileSync('.env.local.live', '.env.local'); console.log('Switched to Live Firebase profile');\"",
+    "seed": "npx tsx scripts/seedDemoData.ts",
+    "emulators": "firebase emulators:start --project demo-sahithyolsav-2025",
+    "reset:production": "tsx scripts/resetProductionForNewFest.ts",
+    "test:reset-safety": "vitest run scripts/resetProductionBackupVerification.test.ts"
+  },
+  "dependencies": {
+    "@vercel/oidc": "^4.0.3",
+    "exceljs": "^4.4.0",
+    "firebase": "^13.3.0",
+    "firebase-admin": "^14.5.1",
+    "google-auth-library": "^11.3.1",
+    "html5-qrcode": "^2.3.8",
+    "jspdf": "^4.2.1",
+    "lucide-react": "^1.58.0",
+    "next": "16.4.2",
+    "qrcode": "^1.5.4",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@tailwindcss/turbopack": "^4",
+    "@types/node": "^22.20.5",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.4.2",
+    "firebase-tools": "^15.35.0",
+    "tailwindcss": "^4",
+    "tsx": "^4.23.15",
+    "typescript": "^5",
+    "vite": "^8.3.4",
+    "vitest": "^5.0.5"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "^1.14.7",
+    "uuid": "^11.1.0",
+    "jwks-rsa": {
+      "jose": "4.15.9"
+    }
+  }
+}
