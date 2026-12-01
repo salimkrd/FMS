@@ -374,6 +374,13 @@ export interface PublicThemeSettings {
   fontFamily: string; // fallback alias
   backgroundStyle: 'clean-white' | 'subtle-pattern' | 'festive-aurora' | 'gradient-mesh';
   cardStyle: 'elevated' | 'glassmorphism' | 'bordered' | 'minimal';
+  containerMode?: 'full-bleed' | 'boxed' | 'floating';
+  heroLayout?: 'split' | 'centered' | 'compact';
+  containerRadius?: 'sharp' | 'rounded' | 'pill';
+  containerBorderStyle?: 'subtle' | 'accent' | 'none';
+  surfaceColor?: string;
+  showHeroBadge?: boolean;
+  showHeroStats?: boolean;
   logoUrl?: string;
   heroBannerText: string;
   /** Supported public locales and localized text overrides (English, Malayalam, Arabic). */

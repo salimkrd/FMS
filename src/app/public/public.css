@@ -917,7 +917,13 @@
 
 
 /* Consistent public typography and responsive spacing. */
-.public-experience, .public-experience * { font-family: 'Sora', sans-serif !important; }
+.public-experience, .public-experience * { font-family: var(--public-body-font, 'Sora'), sans-serif !important; }
+.public-experience[lang="ml"], .public-experience[lang="ml"] *:not(.font-brand):not(.font-bruno):not(.festival-name) {
+  font-family: 'Noto Sans Malayalam', 'Sora', sans-serif !important;
+}
+.public-experience[lang="ar"], .public-experience[lang="ar"] *:not(.font-brand):not(.font-bruno):not(.festival-name) {
+  font-family: 'Noto Sans Arabic', 'Sora', sans-serif !important;
+}
 .public-experience .font-brand, .public-experience .font-bruno, .public-experience .festival-name {
   font-family: var(--festival-name-font, 'Sora'), sans-serif !important;
 }
@@ -1016,4 +1022,57 @@
     animation: none !important;
   }
 }
+
+/* =========================================================================
+   Dynamic Multi-Festival CSS Variables & Style Modes (Phase 4)
+   ========================================================================= */
+.public-experience .console-dark-bg {
+  background: radial-gradient(circle at 15% 20%, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.14) 0%, transparent 45%),
+              radial-gradient(circle at 85% 80%, rgba(var(--fest-secondary-rgb, 186, 25, 18), 0.30) 0%, transparent 50%),
+              linear-gradient(135deg, #160A0D 0%, var(--fest-primary, #4A0A1C) 72%, #1E090D 100%);
+}
+
+.public-experience .banner-ruby-bg {
+  background: radial-gradient(circle at 50% 50%, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.18) 0%, transparent 65%),
+              linear-gradient(135deg, var(--fest-primary, #4A0A1C) 0%, var(--fest-secondary, #86152C) 100%);
+}
+
+.public-experience .client-hero-bg {
+  background-color: var(--fest-primary, #86152C);
+  background-image:
+    radial-gradient(circle at 80% 25%, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.24) 0%, transparent 48%),
+    radial-gradient(circle at 18% 82%, rgba(var(--fest-secondary-rgb, 186, 25, 18), 0.45) 0%, transparent 55%),
+    linear-gradient(135deg, #13080B 0%, var(--fest-primary, #86152C) 52%, var(--fest-secondary, #BA1912) 100%);
+}
+
+.public-experience.public-bg--festive-aurora .client-hero-bg {
+  background-image:
+    radial-gradient(circle at 20% 20%, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.32) 0%, transparent 50%),
+    radial-gradient(circle at 85% 75%, rgba(var(--fest-secondary-rgb, 186, 25, 18), 0.52) 0%, transparent 52%),
+    linear-gradient(155deg, #090D16 0%, var(--fest-primary, #86152C) 60%, #111827 100%);
+}
+
+.public-experience.public-bg--gradient-mesh .client-hero-bg {
+  background-image:
+    radial-gradient(at 12% 18%, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.28) 0px, transparent 50%),
+    radial-gradient(at 88% 12%, rgba(var(--fest-secondary-rgb, 186, 25, 18), 0.55) 0px, transparent 48%),
+    linear-gradient(125deg, var(--fest-primary, #86152C) 0%, #0F172A 95%);
+}
+
+.public-experience.public-card--glassmorphism .public-dynamic-card {
+  backdrop-filter: blur(12px);
+  background: rgba(15, 23, 42, 0.58) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+.public-experience.public-card--bordered .public-dynamic-card {
+  border-width: 2px !important;
+  box-shadow: none !important;
+}
+
+.public-experience.public-card--minimal .public-dynamic-card {
+  box-shadow: none !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
 

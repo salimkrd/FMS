@@ -265,6 +265,38 @@ export function validatePublicThemePatch(patch: Partial<PublicThemeSettings>): P
     if (!allowed.includes(patch.cardStyle)) throw new Error('Invalid card style.');
     validated.cardStyle = patch.cardStyle;
   }
+  if (patch.containerMode !== undefined) {
+    const allowed = ['full-bleed', 'boxed', 'floating'];
+    if (!allowed.includes(patch.containerMode)) throw new Error('Invalid theme container mode.');
+    validated.containerMode = patch.containerMode;
+  }
+  if (patch.heroLayout !== undefined) {
+    const allowed = ['split', 'centered', 'compact'];
+    if (!allowed.includes(patch.heroLayout)) throw new Error('Invalid hero container layout.');
+    validated.heroLayout = patch.heroLayout;
+  }
+  if (patch.containerRadius !== undefined) {
+    const allowed = ['sharp', 'rounded', 'pill'];
+    if (!allowed.includes(patch.containerRadius)) throw new Error('Invalid container radius.');
+    validated.containerRadius = patch.containerRadius;
+  }
+  if (patch.containerBorderStyle !== undefined) {
+    const allowed = ['subtle', 'accent', 'none'];
+    if (!allowed.includes(patch.containerBorderStyle)) throw new Error('Invalid container border style.');
+    validated.containerBorderStyle = patch.containerBorderStyle;
+  }
+  if (patch.surfaceColor !== undefined) {
+    if (patch.surfaceColor && !isValidHexColor(patch.surfaceColor)) {
+      throw new Error('Container surface color must be a valid hex color.');
+    }
+    validated.surfaceColor = patch.surfaceColor ? patch.surfaceColor.trim() : '';
+  }
+  if (patch.showHeroBadge !== undefined) {
+    validated.showHeroBadge = Boolean(patch.showHeroBadge);
+  }
+  if (patch.showHeroStats !== undefined) {
+    validated.showHeroStats = Boolean(patch.showHeroStats);
+  }
   if (patch.showHouseChampionshipLeaderboard !== undefined) {
     validated.showHouseChampionshipLeaderboard = Boolean(patch.showHouseChampionshipLeaderboard);
   }

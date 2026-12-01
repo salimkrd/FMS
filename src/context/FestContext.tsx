@@ -21,6 +21,7 @@ import {
   Category,
   Team,
   Competition,
+  FestivalLocale,
   FestivalRecord,
   Participant,
   Registration,
@@ -35,6 +36,11 @@ import {
   PointsLedgerEntry
 } from '@/types/fest';
 import {
+  getLocaleDirection,
+  resolveInitialFestivalLocale,
+  resolveLocalizedTheme,
+} from '@/domain/publicI18n';
+import {
   commitResultToLedger,
   reverseResultInLedger,
   recalculateTeamChampionship
@@ -45,6 +51,11 @@ import {
 
 interface FestContextType {
   theme: PublicThemeSettings;
+  localizedTheme: PublicThemeSettings;
+  activeLocale: FestivalLocale;
+  setActiveLocale: (locale: FestivalLocale) => void;
+  isRtl: boolean;
+  setThemePreviewOverride: (patch: Partial<PublicThemeSettings> | null) => void;
   themeSyncState: 'loading' | 'ready' | 'error' | 'idle';
   updateTheme: (newTheme: Partial<PublicThemeSettings>) => Promise<void>;
 
@@ -761,6 +772,62 @@ export function FestProvider({
     return isIsolatedDemoOrTest ? defaultTheme : createUnloadedFestivalTheme(defaultTheme);
   });
   const [themeSyncState, setThemeSyncState] = useState<'loading' | 'ready' | 'error' | 'idle'>(isIsolatedDemoOrTest ? 'ready' : 'loading');
+  const [themePreviewOverride, setThemePreviewOverride] = useState<Partial<PublicThemeSettings> | null>(null);
+  const [localeOverride, setLocaleOverride] = useState<FestivalLocale | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const savedLocale = localStorage.getItem(`fest_public_locale_${festivalScope.festivalId}`);
+      if (savedLocale === 'en' || savedLocale === 'ml' || savedLocale === 'ar') {
+        setLocaleOverride(savedLocale);
+      } else {
+        setLocaleOverride(null);
+      }
+    } catch {
+      setLocaleOverride(null);
+    }
+  }, [festivalScope.festivalId]);
+
+  const effectiveTheme = useMemo<PublicThemeSettings>(() => {
+    if (!themePreviewOverride) return theme;
+    return {
+      ...theme,
+      ...themePreviewOverride,
+      publicSections: themePreviewOverride.publicSections
+        ? { ...(theme.publicSections || {}), ...themePreviewOverride.publicSections }
+        : theme.publicSections,
+      localizedContent: themePreviewOverride.localizedContent
+        ? { ...(theme.localizedContent || {}), ...themePreviewOverride.localizedContent }
+        : theme.localizedContent,
+    };
+  }, [theme, themePreviewOverride]);
+
+  const activeLocale = useMemo(
+    () => resolveInitialFestivalLocale(effectiveTheme, localeOverride),
+    [effectiveTheme, localeOverride]
+  );
+
+  const setActiveLocale = useCallback(
+    (locale: FestivalLocale) => {
+      setLocaleOverride(locale);
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem(`fest_public_locale_${festivalScope.festivalId}`, locale);
+        } catch {
+          // ignore storage write failures
+        }
+      }
+    },
+    [festivalScope.festivalId]
+  );
+
+  const localizedTheme = useMemo(
+    () => resolveLocalizedTheme(effectiveTheme, activeLocale),
+    [effectiveTheme, activeLocale]
+  );
+
+  const isRtl = getLocaleDirection(activeLocale) === 'rtl';
 
   useEffect(() => {
     if (isIsolatedDemoOrTest) {
@@ -795,7 +862,7 @@ export function FestProvider({
   // Only branded festival name text changes fonts; no portal body/control typography is modified.
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    const font = theme.festivalNameFont || 'Montserrat';
+    const font = effectiveTheme.festivalNameFont || 'Montserrat';
     document.documentElement.style.setProperty('--festival-name-font', festivalNameFontFamily(font));
     const href = festivalFontStylesheet([font]);
     const old = document.getElementById('festival-name-selected-font') as HTMLLinkElement | null;
@@ -812,25 +879,25 @@ export function FestProvider({
     } else {
       old?.remove();
     }
-  }, [theme.festivalNameFont]);
+  }, [effectiveTheme.festivalNameFont]);
 
   // Browser title and favicon follow the published festival identity.
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    document.title = theme.festivalName.trim()
-      ? theme.festivalName + ' | Festival Management'
+    document.title = localizedTheme.festivalName.trim()
+      ? localizedTheme.festivalName + ' | Festival Management'
       : 'Festival Management';
     const existing = document.querySelector<HTMLLinkElement>('link[data-festival-icon="true"]');
-    if (theme.logoUrl?.trim()) {
+    if (effectiveTheme.logoUrl?.trim()) {
       const icon = existing || document.createElement('link');
       icon.rel = 'icon';
-      icon.href = theme.logoUrl.trim();
+      icon.href = effectiveTheme.logoUrl.trim();
       icon.dataset.festivalIcon = 'true';
       if (!existing) document.head.appendChild(icon);
     } else {
       existing?.remove();
     }
-  }, [theme.festivalName, theme.logoUrl]);
+  }, [localizedTheme.festivalName, effectiveTheme.logoUrl]);
 
   const [categoriesSyncState, setCategoriesSyncState] = useState<'loading' | 'ready' | 'error' | 'idle'>(isIsolatedDemoOrTest ? 'ready' : 'loading');
 
@@ -1962,17 +2029,27 @@ export function FestProvider({
   const updateTheme = async (newTheme: Partial<PublicThemeSettings>) => {
     if (isIsolatedDemoOrTest) {
       setTheme(prev => ({ ...prev, ...newTheme }));
+      setThemePreviewOverride(null);
       return;
     }
     if (!db || !auth?.currentUser) {
       throw new Error('Chief Administrator authentication is required to save settings.');
     }
-    // Firestore rules enforce ADMIN. Await the actual write and propagate failure.
-    // The public Firestore listener publishes the authoritative values to all portals.
-    await setDoc(festDoc(db, 'settings', 'publicTheme'), sanitizeForFirestore(newTheme), { merge: true });
-    // Update the current session immediately after the authoritative write succeeds;
-    // the publicTheme onSnapshot listener then confirms the same values for all portals.
+    const token = await auth.currentUser.getIdToken();
+    const res = await fetch('/api/admin/theme', {
+      method: 'POST',
+      headers: scopedHeaders({
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      }),
+      body: JSON.stringify(sanitizeForFirestore(newTheme)),
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(payload.error || 'Could not save festival theme settings.');
+    }
     setTheme(prev => ({ ...prev, ...newTheme }));
+    setThemePreviewOverride(null);
     setThemeSyncState('ready');
   };
 
@@ -3383,7 +3460,12 @@ export function FestProvider({
   return (
     <FestContext.Provider
       value={{
-        theme,
+        theme: effectiveTheme,
+        localizedTheme,
+        activeLocale,
+        setActiveLocale,
+        isRtl,
+        setThemePreviewOverride,
         themeSyncState,
         updateTheme,
         categories,

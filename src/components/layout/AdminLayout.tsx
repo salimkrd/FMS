@@ -20,6 +20,7 @@ import {
   ExternalLink,
   Menu,
   X,
+  Palette,
   Sparkles,
   LogOut,
   LoaderCircle,
@@ -73,6 +74,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
     {
       label: 'Insights & tools',
       items: [
+        { name: 'Theme Builder', href: `${adminBase}/theme-builder`, icon: Palette },
         { name: 'Media', href: `${adminBase}/media`, icon: ImageIcon },
         { name: 'Export', href: `${adminBase}/export`, icon: FileDown },
         { name: 'Top Scorers', href: `${adminBase}/top-scorers`, icon: Trophy },
@@ -83,7 +85,6 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authorizedUser, setAuthorizedUser] = useState<User | null>(null);
   const [userRole, setUserRole] = useState<'SUPER_ADMIN' | 'ADMIN' | 'GREEN_ROOM_STAFF' | null>(null);
-  const [isSuperAdminUser, setIsSuperAdminUser] = useState<boolean>(false);
   const [authChecking, setAuthChecking] = useState<boolean>(true);
   const [signingOut, setSigningOut] = useState(false);
 
@@ -132,8 +133,6 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
           return;
         }
 
-        let superAdminFlag = role === 'SUPER_ADMIN';
-
         // Validate authoritative Firestore user document.
         if (db) {
           const userDocSnap = await getDoc(doc(db, 'users', user.uid));
@@ -175,13 +174,11 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
             router.replace(loginRedirectRoute);
             return;
           }
-          superAdminFlag = docRole === 'SUPER_ADMIN';
         }
 
         const effectiveRole = role as 'SUPER_ADMIN' | 'ADMIN' | 'GREEN_ROOM_STAFF';
         setAuthorizedUser(user);
         setUserRole(effectiveRole);
-        setIsSuperAdminUser(superAdminFlag);
         setAuthChecking(false);
 
         // GREEN_ROOM_STAFF is restricted to the Green Room workspace.
@@ -249,22 +246,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
       .filter(group => group.items.length > 0)
     : navGroups;
 
-  const filteredGroups = isSuperAdminUser
-    ? baseGroups.map(group =>
-        group.label === 'Workspace'
-          ? {
-              ...group,
-              items: [
-                ...group.items,
-                { name: 'Super Admin', href: '/super-admin', icon: Sparkles },
-              ],
-            }
-          : group
-      )
-    : baseGroups;
+  const filteredGroups = baseGroups;
 
   const isItemActive = (href: string) =>
-    pathname === href || (href !== adminBase && href !== '/super-admin' && Boolean(pathname?.startsWith(href + '/')));
+    pathname === href || (href !== adminBase && Boolean(pathname?.startsWith(href + '/')));
 
   const currentPage = filteredGroups.flatMap(group => group.items).find(item => isItemActive(item.href));
   const userInitials = authorizedUser?.email
