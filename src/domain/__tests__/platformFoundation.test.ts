@@ -41,6 +41,8 @@ describe('Phase 1 — Multi-Festival Config, Scope & Scoring Foundation', () => 
       expect(isValidFestivalSlug('2018')).toBe(true);
       expect(isValidFestivalSlug('sahithyolsav-2019')).toBe(true);
       expect(isValidFestivalSlug('admin')).toBe(false);
+      expect(isValidFestivalSlug('super-admin')).toBe(false);
+      expect(isValidFestivalSlug('login')).toBe(false);
       expect(isValidFestivalSlug('api')).toBe(false);
       expect(isValidFestivalSlug('x')).toBe(false);
       expect(isValidFestivalSlug('../2019')).toBe(false);
@@ -129,10 +131,13 @@ describe('Phase 1 — Multi-Festival Config, Scope & Scoring Foundation', () => 
       expect(getFestivalStoragePath(fest2019Scope, 'branding/logo.png')).toBe('festivals/fest-2019/branding/logo.png');
 
       const urls2019 = buildFestivalPortalUrls(fest2019Scope);
-      expect(urls2019.publicHome).toBe('/f/2019');
-      expect(urls2019.publicChampionship).toBe('/f/2019/championship');
-      expect(urls2019.adminDashboard).toBe('/f/2019/admin');
-      expect(urls2019.teamPortal).toBe('/f/2019/team');
+      expect(urls2019.publicHome).toBe('/2019');
+      expect(urls2019.publicChampionship).toBe('/2019/championship');
+      expect(urls2019.login).toBe('/2019/login');
+      expect(urls2019.adminDashboard).toBe('/2019/admin');
+      expect(urls2019.teamPortal).toBe('/2019/team');
+      expect(urls2019.judgeLogin).toBe('/2019/judge/login');
+      expect(urls2019.participantLogin).toBe('/2019/participant/login');
 
       expect(() => getFestivalCollectionPath({ festivalId: '../evil', isLegacyRoot: false }, 'teams')).toThrow();
       expect(() => getFestivalStoragePath(fest2019Scope, '../secret.json')).toThrow();

@@ -7,7 +7,7 @@ import { Grade, CompetitionType } from '@/domain/scoring';
 import type { CompetitionPerformanceMode } from '@/types/fest';
 import { ResultStatus } from '@/domain/ledger';
 
-export type UserRole = 'ADMIN' | 'TEAM_MANAGER' | 'JUDGE' | 'GREEN_ROOM_STAFF' | 'PUBLIC';
+export type UserRole = 'SUPER_ADMIN' | 'ADMIN' | 'TEAM_MANAGER' | 'JUDGE' | 'GREEN_ROOM_STAFF' | 'PUBLIC';
 
 export interface FirestoreUser {
   id: string; // Auth UID

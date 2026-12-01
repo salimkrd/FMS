@@ -83,6 +83,28 @@ describe('Unified Staff Login System', () => {
   });
 
   describe('1. Successful Role-Based Authentication & Redirection', () => {
+    it('authenticates SUPER_ADMIN and routes to /super-admin', async () => {
+      const uid = 'super-admin-uid-1';
+      store.set(`users/${uid}`, {
+        uid,
+        email: 'super@platform.org',
+        role: 'SUPER_ADMIN',
+        status: 'ACTIVE',
+        disabled: false,
+      });
+      mockCustomClaims.set(uid, { role: 'SUPER_ADMIN' });
+
+      const token = JSON.stringify({ uid, email: 'super@platform.org', role: 'SUPER_ADMIN' });
+      const result = await UnifiedAuthService.verifyStaffLogin(token);
+
+      expect(result.status).toBe('SUCCESS');
+      if (result.status === 'SUCCESS') {
+        expect(result.role).toBe('SUPER_ADMIN');
+        expect(result.redirectUrl).toBe('/super-admin');
+        expect(result.email).toBe('super@platform.org');
+      }
+    });
+
     it('authenticates ADMIN and routes to /admin', async () => {
       const uid = 'admin-uid-1';
       store.set(`users/${uid}`, {

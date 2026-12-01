@@ -18,13 +18,15 @@ import { getAdminAuth, getAdminDb, syncWorkloadIdentityToken } from '@/lib/fireb
 import { FirestoreUser, FirestoreTeam, FirestoreTeamPrivate } from '@/types/firestore';
 import { Team } from '@/types/fest';
 
-export type StaffRole = 'ADMIN' | 'TEAM_MANAGER' | 'GREEN_ROOM_STAFF';
+export type StaffRole = 'SUPER_ADMIN' | 'ADMIN' | 'TEAM_MANAGER' | 'GREEN_ROOM_STAFF';
 
 export type UnifiedStaffAuthResult =
   | {
       status: 'SUCCESS';
       role: StaffRole;
-      redirectUrl: '/admin' | '/team' | '/admin/green-room';
+      redirectUrl: string;
+      festivalId?: string;
+      festivalSlug?: string;
       team?: Team;
       uid: string;
       email: string;
@@ -47,7 +49,10 @@ export class UnifiedAuthService {
    * checks authoritative user profile, public team status, and private manager record,
    * returning verified routing context.
    */
-  static async verifyStaffLogin(idToken: string): Promise<UnifiedStaffAuthResult> {
+  static async verifyStaffLogin(
+    idToken: string,
+    options?: { expectedFestivalSlug?: string }
+  ): Promise<UnifiedStaffAuthResult> {
     if (!idToken || typeof idToken !== 'string') {
       throw new UnifiedAuthError('Missing or invalid authentication token.', 401);
     }
@@ -106,18 +111,31 @@ export class UnifiedAuthService {
       throw new UnifiedAuthError('Access denied: Judges must sign in using their Juror Access Code at the Judge Portal.', 403);
     }
 
-    if (userData.role !== 'ADMIN' && userData.role !== 'TEAM_MANAGER' && userData.role !== 'GREEN_ROOM_STAFF') {
+    if (userData.role !== 'SUPER_ADMIN' && userData.role !== 'ADMIN' && userData.role !== 'TEAM_MANAGER' && userData.role !== 'GREEN_ROOM_STAFF') {
       throw new UnifiedAuthError('Access denied: Account does not possess staff or administrative privileges.', 403);
     }
 
     const authoritativeRole = userData.role as StaffRole;
+    const expectedSlug = options?.expectedFestivalSlug?.trim().toLowerCase();
+
+    if (expectedSlug && authoritativeRole !== 'SUPER_ADMIN') {
+      const userSlug = (userData.festivalSlug || '').trim().toLowerCase();
+      if (!userSlug || userSlug !== expectedSlug) {
+        throw new UnifiedAuthError(
+          `Access denied: This account is not authorized for festival "/${expectedSlug}".`,
+          403
+        );
+      }
+    }
 
     // 5. Check if token claims match the authoritative profile
     const tokenRole = decoded.role;
     const tokenTeamId = decoded.teamId as string | undefined;
+    const tokenFestivalId = decoded.festivalId as string | undefined;
 
     const claimsMatch =
       tokenRole === authoritativeRole &&
+      (!userData.festivalId || tokenFestivalId === userData.festivalId) &&
       (authoritativeRole !== 'TEAM_MANAGER' || tokenTeamId === userData.teamId);
 
     if (!claimsMatch) {
@@ -125,6 +143,12 @@ export class UnifiedAuthService {
       const newClaims: Record<string, unknown> = {
         role: authoritativeRole
       };
+      if (userData.festivalId) {
+        newClaims.festivalId = userData.festivalId;
+      }
+      if (userData.festivalSlug) {
+        newClaims.festivalSlug = userData.festivalSlug;
+      }
       if (authoritativeRole === 'TEAM_MANAGER' && userData.teamId) {
         newClaims.teamId = userData.teamId;
       }
@@ -143,21 +167,43 @@ export class UnifiedAuthService {
     }
 
     // 6. Role-specific validation & routing
+    if (authoritativeRole === 'SUPER_ADMIN') {
+      return {
+        status: 'SUCCESS',
+        role: 'SUPER_ADMIN',
+        redirectUrl: expectedSlug ? `/${encodeURIComponent(expectedSlug)}/admin` : '/super-admin',
+        uid,
+        email: decoded.email || userData.email || ''
+      };
+    }
+
     if (authoritativeRole === 'ADMIN') {
+      const adminRedirect = expectedSlug
+        ? `/${encodeURIComponent(expectedSlug)}/admin`
+        : userData.festivalSlug
+          ? `/${encodeURIComponent(userData.festivalSlug)}/admin`
+          : '/admin';
       return {
         status: 'SUCCESS',
         role: 'ADMIN',
-        redirectUrl: '/admin',
+        redirectUrl: adminRedirect,
+        ...(userData.festivalId ? { festivalId: userData.festivalId } : {}),
+        ...(userData.festivalSlug ? { festivalSlug: userData.festivalSlug } : {}),
         uid,
         email: decoded.email || userData.email || ''
       };
     }
 
     if (authoritativeRole === 'GREEN_ROOM_STAFF') {
+      const greenRoomRedirect = userData.festivalSlug
+        ? `/${encodeURIComponent(userData.festivalSlug)}/admin/green-room`
+        : '/admin/green-room';
       return {
         status: 'SUCCESS',
         role: 'GREEN_ROOM_STAFF',
-        redirectUrl: '/admin/green-room',
+        redirectUrl: greenRoomRedirect,
+        ...(userData.festivalId ? { festivalId: userData.festivalId } : {}),
+        ...(userData.festivalSlug ? { festivalSlug: userData.festivalSlug } : {}),
         uid,
         email: decoded.email || userData.email || ''
       };
@@ -173,10 +219,14 @@ export class UnifiedAuthService {
         throw new UnifiedAuthError('Security violation: Token team assignment does not match authoritative profile.', 403);
       }
 
-      // Step A: Authoritative Public Team Record verification (/teams/{teamId})
+      const teamsCollection = userData.festivalId
+        ? adminDb.collection('festivals').doc(userData.festivalId).collection('teams')
+        : adminDb.collection('teams');
+
+      // Step A: Authoritative Public Team Record verification
       let publicTeamDocSnap;
       try {
-        publicTeamDocSnap = await adminDb.collection('teams').doc(assignedTeamId).get();
+        publicTeamDocSnap = await teamsCollection.doc(assignedTeamId).get();
       } catch (teamFsErr) {
         console.error('[UnifiedAuthService] Firestore public team lookup failed:', teamFsErr);
         throw new UnifiedAuthError('Database lookup failed. Unable to verify team status.', 503);
@@ -196,11 +246,10 @@ export class UnifiedAuthService {
         throw new UnifiedAuthError('Access denied: Team contingent is not currently active.', 403);
       }
 
-      // Step B: Authoritative Private Team Manager verification (/teams/{teamId}/private/managerInfo)
+      // Step B: Authoritative Private Team Manager verification
       let privateDocSnap;
       try {
-        privateDocSnap = await adminDb
-          .collection('teams')
+        privateDocSnap = await teamsCollection
           .doc(assignedTeamId)
           .collection('private')
           .doc('managerInfo')
@@ -264,10 +313,16 @@ export class UnifiedAuthService {
         invitationExpiresAt: privateManagerData.invitationExpiresAt
       };
 
+      const teamRedirect = userData.festivalSlug
+        ? `/${encodeURIComponent(userData.festivalSlug)}/team`
+        : '/team';
+
       return {
         status: 'SUCCESS',
         role: 'TEAM_MANAGER',
-        redirectUrl: '/team',
+        redirectUrl: teamRedirect,
+        ...(userData.festivalId ? { festivalId: userData.festivalId } : {}),
+        ...(userData.festivalSlug ? { festivalSlug: userData.festivalSlug } : {}),
         team: verifiedTeam,
         uid,
         email: decoded.email || userData.email || ''

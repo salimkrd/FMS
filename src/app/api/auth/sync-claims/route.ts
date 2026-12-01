@@ -40,20 +40,28 @@ export async function POST(req: NextRequest) {
 
     const targetRole = userData.role;
     const targetTeamId = userData.teamId;
+    const targetFestivalId = userData.festivalId;
+    const targetFestivalSlug = userData.festivalSlug;
 
-    if (!targetRole || !['ADMIN', 'TEAM_MANAGER', 'GREEN_ROOM_STAFF', 'JUDGE', 'PUBLIC'].includes(targetRole)) {
+    if (!targetRole || !['SUPER_ADMIN', 'ADMIN', 'TEAM_MANAGER', 'GREEN_ROOM_STAFF', 'JUDGE', 'PUBLIC'].includes(targetRole)) {
       return NextResponse.json({ error: 'Invalid authoritative role specification.' }, { status: 400 });
     }
 
     // Check if claims already match exactly
     const currentRole = decoded.role;
     const currentTeamId = decoded.teamId;
+    const currentFestivalId = decoded.festivalId;
 
-    if (currentRole === targetRole && (targetRole !== 'TEAM_MANAGER' || currentTeamId === targetTeamId)) {
+    if (
+      currentRole === targetRole &&
+      (!targetFestivalId || currentFestivalId === targetFestivalId) &&
+      (targetRole !== 'TEAM_MANAGER' || currentTeamId === targetTeamId)
+    ) {
       return NextResponse.json({
         synchronized: false,
         message: 'Custom claims already match authoritative profile.',
         role: targetRole,
+        festivalId: targetFestivalId,
         teamId: targetTeamId
       }, { status: 200 });
     }
@@ -62,6 +70,12 @@ export async function POST(req: NextRequest) {
     const updatedClaims: Record<string, unknown> = {
       role: targetRole
     };
+    if (targetFestivalId) {
+      updatedClaims.festivalId = targetFestivalId;
+    }
+    if (targetFestivalSlug) {
+      updatedClaims.festivalSlug = targetFestivalSlug;
+    }
     if (targetRole === 'TEAM_MANAGER' && targetTeamId) {
       updatedClaims.teamId = targetTeamId;
     }
@@ -72,6 +86,7 @@ export async function POST(req: NextRequest) {
       synchronized: true,
       message: `Successfully synchronized claims with authoritative role "${targetRole}".`,
       role: targetRole,
+      festivalId: targetFestivalId,
       teamId: targetTeamId
     }, { status: 200 });
   } catch (err: unknown) {

@@ -13,7 +13,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const result = await UnifiedAuthService.verifyStaffLogin(idToken);
+    const body = await req.json().catch(() => null);
+    const expectedFestivalSlug =
+      body && typeof body.expectedFestivalSlug === 'string'
+        ? body.expectedFestivalSlug
+        : undefined;
+
+    const result = await UnifiedAuthService.verifyStaffLogin(
+      idToken,
+      expectedFestivalSlug ? { expectedFestivalSlug } : undefined
+    );
 
     if (result.status === 'NEEDS_REFRESH') {
       return NextResponse.json(
@@ -25,12 +34,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Success: return minimal role, redirectUrl, and team info if TEAM_MANAGER
+    // Success: return minimal role, redirectUrl, festival scope, and team info if TEAM_MANAGER
     return NextResponse.json(
       {
         success: true,
         role: result.role,
         redirectUrl: result.redirectUrl,
+        ...(result.festivalId ? { festivalId: result.festivalId } : {}),
+        ...(result.festivalSlug ? { festivalSlug: result.festivalSlug } : {}),
         team: result.team
       },
       { status: 200 }

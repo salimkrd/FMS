@@ -30,6 +30,73 @@ service cloud.firestore {
         (!('disabled' in getUserData()) || getUserData().disabled != true);
     }
 
+    function isSuperAdmin() {
+      return isSignedIn() &&
+        request.auth.token.role == 'SUPER_ADMIN' &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        getUserData().role == 'SUPER_ADMIN' &&
+        getUserData().status == 'ACTIVE' &&
+        (!('disabled' in getUserData()) || getUserData().disabled != true);
+    }
+
+    function isFestivalAdmin(festivalId) {
+      return isSuperAdmin() || (
+        isSignedIn() &&
+        request.auth.token.role == 'ADMIN' &&
+        request.auth.token.festivalId == festivalId &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        getUserData().role == 'ADMIN' &&
+        getUserData().festivalId == festivalId &&
+        getUserData().status == 'ACTIVE' &&
+        (!('disabled' in getUserData()) || getUserData().disabled != true)
+      );
+    }
+
+    function isFestivalGreenRoomStaff(festivalId) {
+      return isSignedIn() &&
+        request.auth.token.role == 'GREEN_ROOM_STAFF' &&
+        request.auth.token.festivalId == festivalId &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        getUserData().role == 'GREEN_ROOM_STAFF' &&
+        getUserData().festivalId == festivalId &&
+        getUserData().status == 'ACTIVE' &&
+        (!('disabled' in getUserData()) || getUserData().disabled != true);
+    }
+
+    function isFestivalAdminOrGreenRoom(festivalId) {
+      return isFestivalAdmin(festivalId) || isFestivalGreenRoomStaff(festivalId);
+    }
+
+    function isFestivalTeamManager(festivalId, teamId) {
+      return isSignedIn() &&
+        request.auth.token.role == 'TEAM_MANAGER' &&
+        request.auth.token.festivalId == festivalId &&
+        request.auth.token.teamId == teamId &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        getUserData().role == 'TEAM_MANAGER' &&
+        getUserData().festivalId == festivalId &&
+        getUserData().teamId == teamId &&
+        (!('disabled' in getUserData()) || getUserData().disabled != true) &&
+        getUserData().status == 'ACTIVE' &&
+        exists(/databases/$(database)/documents/festivals/$(festivalId)/teams/$(teamId)) &&
+        get(/databases/$(database)/documents/festivals/$(festivalId)/teams/$(teamId)).data.status == 'ACTIVE';
+    }
+
+    function isFestivalJudgeActive(festivalId, assignmentId, compId) {
+      return isSignedIn() &&
+        request.auth.token.role == 'JUDGE' &&
+        request.auth.token.festivalId == festivalId &&
+        request.auth.token.assignmentId == assignmentId &&
+        exists(/databases/$(database)/documents/festivals/$(festivalId)/judgeAssignments/$(assignmentId)) &&
+        get(/databases/$(database)/documents/festivals/$(festivalId)/judgeAssignments/$(assignmentId)).data.revoked != true &&
+        get(/databases/$(database)/documents/festivals/$(festivalId)/judgeAssignments/$(assignmentId)).data.status == 'ACTIVE' &&
+        get(/databases/$(database)/documents/festivals/$(festivalId)/judgeAssignments/$(assignmentId)).data.competitionId == compId &&
+        ('expiresAtMs' in get(/databases/$(database)/documents/festivals/$(festivalId)/judgeAssignments/$(assignmentId)).data) &&
+        get(/databases/$(database)/documents/festivals/$(festivalId)/judgeAssignments/$(assignmentId)).data.expiresAtMs != null &&
+        get(/databases/$(database)/documents/festivals/$(festivalId)/judgeAssignments/$(assignmentId)).data.expiresAtMs is int &&
+        request.time.toMillis() < get(/databases/$(database)/documents/festivals/$(festivalId)/judgeAssignments/$(assignmentId)).data.expiresAtMs;
+    }
+
     function isGreenRoomStaff() {
       return isSignedIn() &&
         request.auth.token.role == 'GREEN_ROOM_STAFF' &&
@@ -287,8 +354,149 @@ service cloud.firestore {
     // Append-only for backend, readable only by Admin.
     // ==========================================
     match /auditLogs/{logId} {
-      allow read: if isAdmin();
+      allow read: if isAdmin() || isSuperAdmin();
       allow write: if !isResetMaintenanceActive() && (false);
+    }
+
+    // ==========================================
+    // MULTI-FESTIVAL REGISTRY & ISOLATED SUBCOLLECTIONS
+    // Each client festival lives under /festivals/{festivalId}/...
+    // ==========================================
+    match /festivalSlugs/{slug} {
+      allow read: if true;
+      allow write: if false; // Managed atomically via Admin SDK
+    }
+
+    match /festivals/{festivalId} {
+      allow read: if resource.data.status == 'ACTIVE' || isFestivalAdmin(festivalId);
+      allow create, update, delete: if !isResetMaintenanceActive() && isSuperAdmin();
+
+      match /users/{userId} {
+        allow read: if isSignedIn() && (request.auth.uid == userId || isFestivalAdmin(festivalId));
+        allow write: if !isResetMaintenanceActive() && isFestivalAdmin(festivalId);
+      }
+
+      match /categories/{categoryId} {
+        allow read: if true;
+        allow write: if !isResetMaintenanceActive() && isFestivalAdmin(festivalId);
+      }
+
+      match /teams/{teamId} {
+        allow read: if true;
+        allow write: if !isResetMaintenanceActive() && isFestivalAdmin(festivalId);
+
+        match /private/{docId} {
+          allow read, write: if !isResetMaintenanceActive() && isFestivalAdmin(festivalId);
+        }
+      }
+
+      match /participants/{participantId} {
+        allow read: if isFestivalAdminOrGreenRoom(festivalId) || (
+          isSignedIn() && isFestivalTeamManager(festivalId, resource.data.teamId)
+        );
+        allow create: if !isResetMaintenanceActive() && (isFestivalAdmin(festivalId) || (
+          isSignedIn() && isFestivalTeamManager(festivalId, request.resource.data.teamId)
+        ));
+        allow update: if !isResetMaintenanceActive() && ((
+          (
+            (!('categoryId' in request.resource.data) && !('categoryId' in resource.data)) ||
+            (('categoryId' in request.resource.data) && ('categoryId' in resource.data) && request.resource.data.categoryId == resource.data.categoryId)
+          ) &&
+          (
+            isFestivalAdmin(festivalId) || (
+              isSignedIn() &&
+              isFestivalTeamManager(festivalId, resource.data.teamId) &&
+              request.resource.data.teamId == resource.data.teamId &&
+              validParticipantUpdate()
+            )
+          )
+        ));
+        allow delete: if !isResetMaintenanceActive() && (isFestivalAdmin(festivalId) || (
+          isSignedIn() && isFestivalTeamManager(festivalId, resource.data.teamId)
+        ));
+      }
+
+      match /competitions/{competitionId} {
+        allow read: if true;
+        allow write: if !isResetMaintenanceActive() && isFestivalAdmin(festivalId);
+      }
+
+      match /registrations/{registrationId} {
+        allow read: if isFestivalAdminOrGreenRoom(festivalId) || (
+          isSignedIn() && isFestivalTeamManager(festivalId, resource.data.teamId)
+        );
+        allow create: if !isResetMaintenanceActive() && (isFestivalAdmin(festivalId) || (
+          isSignedIn() && isFestivalTeamManager(festivalId, request.resource.data.teamId)
+        ));
+        allow update: if !isResetMaintenanceActive() && (isFestivalAdmin(festivalId) || (
+          isSignedIn() &&
+          isFestivalTeamManager(festivalId, resource.data.teamId) &&
+          request.resource.data.teamId == resource.data.teamId
+        ));
+        allow delete: if !isResetMaintenanceActive() && (isFestivalAdmin(festivalId) || (
+          isSignedIn() && isFestivalTeamManager(festivalId, resource.data.teamId)
+        ));
+      }
+
+      match /greenRoomAssignments/{assignmentId} {
+        allow read: if isFestivalAdminOrGreenRoom(festivalId);
+        allow write: if false;
+      }
+
+      match /stages/{stageId} {
+        allow read: if true;
+        allow write: if !isResetMaintenanceActive() && isFestivalAdmin(festivalId);
+      }
+
+      match /schedules/{scheduleId} {
+        allow read: if true;
+        allow write: if !isResetMaintenanceActive() && isFestivalAdmin(festivalId);
+      }
+
+      match /judges/{judgeId} {
+        allow read, write: if !isResetMaintenanceActive() && isFestivalAdmin(festivalId);
+      }
+
+      match /judgeAssignments/{assignmentId} {
+        allow read: if isFestivalAdmin(festivalId);
+        allow write: if !isResetMaintenanceActive() && isFestivalAdmin(festivalId);
+      }
+
+      match /markEntries/{entryId} {
+        allow read: if isFestivalAdmin(festivalId) || (
+          isFestivalJudgeActive(festivalId, resource.data.assignmentId, resource.data.competitionId)
+        );
+        allow write: if false;
+      }
+
+      match /results/{resultId} {
+        allow read: if isFestivalAdmin(festivalId) || resource.data.resultStatus == 'PUBLISHED';
+        allow write: if false;
+      }
+
+      match /pointsLedger/{entryId} {
+        allow read: if isFestivalAdmin(festivalId) || resource.data.status == 'COMMITTED';
+        allow write: if false;
+      }
+
+      match /leaderboard/{teamId} {
+        allow read: if true;
+        allow write: if false;
+      }
+
+      match /settings/{settingId} {
+        allow read: if settingId == 'publicTheme' || isFestivalAdmin(festivalId);
+        allow write: if !isResetMaintenanceActive() && (isFestivalAdmin(festivalId) && settingId != 'bootstrapLock');
+      }
+
+      match /scoringProfiles/{profileId} {
+        allow read, write: if !isResetMaintenanceActive() && isFestivalAdmin(festivalId);
+      }
+
+      match /auditLogs/{logId} {
+        allow read: if isFestivalAdmin(festivalId);
+        allow write: if false;
+      }
     }
   }
 }

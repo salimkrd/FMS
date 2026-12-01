@@ -118,6 +118,18 @@ function StaffLoginForm() {
       }
 
       // 5. Authoritative role routing
+      if (data.role === 'SUPER_ADMIN') {
+        setCurrentTeamUser(null);
+        try {
+          localStorage.removeItem('fest_current_team_user_v2');
+        } catch {
+          // ignore storage error
+        }
+        router.replace(typeof data.redirectUrl === 'string' && data.redirectUrl ? data.redirectUrl : '/super-admin');
+        router.refresh();
+        return;
+      }
+
       if (data.role === 'ADMIN') {
         setCurrentTeamUser(null);
         try {
@@ -125,7 +137,7 @@ function StaffLoginForm() {
         } catch {
           // ignore storage error
         }
-        router.replace('/admin');
+        router.replace(typeof data.redirectUrl === 'string' && data.redirectUrl ? data.redirectUrl : '/admin');
         router.refresh();
         return;
       }
@@ -137,7 +149,7 @@ function StaffLoginForm() {
         } catch {
           // ignore storage error
         }
-        router.replace('/admin/green-room');
+        router.replace(typeof data.redirectUrl === 'string' && data.redirectUrl ? data.redirectUrl : '/admin/green-room');
         router.refresh();
         return;
       }
@@ -151,7 +163,7 @@ function StaffLoginForm() {
             // ignore storage error
           }
         }
-        router.replace('/team');
+        router.replace(typeof data.redirectUrl === 'string' && data.redirectUrl ? data.redirectUrl : '/team');
         router.refresh();
         return;
       }

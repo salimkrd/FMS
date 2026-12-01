@@ -130,7 +130,7 @@ export function getFestivalStoragePath(
 /**
  * Builds public and portal URLs for a festival.
  * Legacy root keeps `/` and `/admin` / `/team` canonical URLs;
- * additional festivals use `/f/{slug}` scoped routes on the same domain.
+ * multi-client festivals live directly at `/{slug}` on the domain.
  */
 export function buildFestivalPortalUrls(scope: FestivalScopeTarget): {
   publicHome: string;
@@ -139,6 +139,7 @@ export function buildFestivalPortalUrls(scope: FestivalScopeTarget): {
   publicDirectory: string;
   publicPosters: string;
   publicGallery: string;
+  login: string;
   adminDashboard: string;
   teamPortal: string;
   greenRoomPortal: string;
@@ -153,6 +154,7 @@ export function buildFestivalPortalUrls(scope: FestivalScopeTarget): {
       publicDirectory: '/public/directory',
       publicPosters: '/public/posters',
       publicGallery: '/gallery',
+      login: '/login',
       adminDashboard: '/admin',
       teamPortal: '/team',
       greenRoomPortal: '/admin/green-room',
@@ -161,7 +163,7 @@ export function buildFestivalPortalUrls(scope: FestivalScopeTarget): {
     };
   }
 
-  const prefix = `/f/${encodeURIComponent(scope.slug)}`;
+  const prefix = `/${encodeURIComponent(scope.slug)}`;
   return {
     publicHome: prefix,
     publicCompetition: `${prefix}/competition`,
@@ -169,6 +171,7 @@ export function buildFestivalPortalUrls(scope: FestivalScopeTarget): {
     publicDirectory: `${prefix}/directory`,
     publicPosters: `${prefix}/posters`,
     publicGallery: `${prefix}/gallery`,
+    login: `${prefix}/login`,
     adminDashboard: `${prefix}/admin`,
     teamPortal: `${prefix}/team`,
     greenRoomPortal: `${prefix}/admin/green-room`,

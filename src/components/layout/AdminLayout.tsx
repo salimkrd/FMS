@@ -79,7 +79,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
   const { theme, themeSyncState } = useFest();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authorizedUser, setAuthorizedUser] = useState<User | null>(null);
-  const [userRole, setUserRole] = useState<'ADMIN' | 'GREEN_ROOM_STAFF' | null>(null);
+  const [userRole, setUserRole] = useState<'SUPER_ADMIN' | 'ADMIN' | 'GREEN_ROOM_STAFF' | null>(null);
+  const [isSuperAdminUser, setIsSuperAdminUser] = useState<boolean>(false);
   const [authChecking, setAuthChecking] = useState<boolean>(true);
   const [signingOut, setSigningOut] = useState(false);
 
@@ -103,7 +104,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
         let tokenResult = await user.getIdTokenResult();
         let role = tokenResult.claims.role as string | undefined;
 
-        if (role !== 'ADMIN' && role !== 'GREEN_ROOM_STAFF') {
+        if (role !== 'SUPER_ADMIN' && role !== 'ADMIN' && role !== 'GREEN_ROOM_STAFF') {
           try {
             const syncRes = await fetch('/api/auth/sync-claims', {
               method: 'POST',
@@ -118,8 +119,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
           }
         }
 
-        if (role !== 'ADMIN' && role !== 'GREEN_ROOM_STAFF') {
-          console.warn('[AdminLayout] User is missing ADMIN or GREEN_ROOM_STAFF claim.');
+        if (role !== 'SUPER_ADMIN' && role !== 'ADMIN' && role !== 'GREEN_ROOM_STAFF') {
+          console.warn('[AdminLayout] User is missing SUPER_ADMIN, ADMIN, or GREEN_ROOM_STAFF claim.');
           if (auth) await signOut(auth);
           setAuthorizedUser(null);
           setUserRole(null);
@@ -127,6 +128,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
           router.replace(UNIFIED_STAFF_LOGIN_ROUTE);
           return;
         }
+
+        let superAdminFlag = role === 'SUPER_ADMIN';
 
         // Validate authoritative Firestore user document.
         if (db) {
@@ -144,7 +147,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
           const userData = userDocSnap.data();
           const docRole = userData?.role;
           if (
-            (docRole !== 'ADMIN' && docRole !== 'GREEN_ROOM_STAFF') ||
+            (docRole !== 'SUPER_ADMIN' && docRole !== 'ADMIN' && docRole !== 'GREEN_ROOM_STAFF') ||
             userData?.status !== 'ACTIVE' ||
             userData?.disabled === true
           ) {
@@ -156,11 +159,13 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
             router.replace(UNIFIED_STAFF_LOGIN_ROUTE);
             return;
           }
+          superAdminFlag = docRole === 'SUPER_ADMIN';
         }
 
-        const effectiveRole = role as 'ADMIN' | 'GREEN_ROOM_STAFF';
+        const effectiveRole = role as 'SUPER_ADMIN' | 'ADMIN' | 'GREEN_ROOM_STAFF';
         setAuthorizedUser(user);
         setUserRole(effectiveRole);
+        setIsSuperAdminUser(superAdminFlag);
         setAuthChecking(false);
 
         // GREEN_ROOM_STAFF is restricted to the Green Room workspace.
@@ -219,7 +224,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
     }
   };
 
-  const filteredGroups = userRole === 'GREEN_ROOM_STAFF'
+  const baseGroups = userRole === 'GREEN_ROOM_STAFF'
     ? navGroups
       .map(group => ({
         ...group,
@@ -227,6 +232,20 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
       }))
       .filter(group => group.items.length > 0)
     : navGroups;
+
+  const filteredGroups = isSuperAdminUser
+    ? baseGroups.map(group =>
+        group.label === 'Workspace'
+          ? {
+              ...group,
+              items: [
+                ...group.items,
+                { name: 'Super Admin', href: '/super-admin', icon: Sparkles },
+              ],
+            }
+          : group
+      )
+    : baseGroups;
 
   const isItemActive = (href: string) =>
     pathname === href || (href !== '/admin' && Boolean(pathname?.startsWith(href + '/')));

@@ -20,6 +20,9 @@ export interface VerifiedUserContext {
   uid: string;
   email: string;
   role: UserRole;
+  isChiefAdmin?: boolean;
+  festivalId?: string;
+  festivalSlug?: string;
   teamId?: string;
   assignmentId?: string;
 }
@@ -59,6 +62,7 @@ export class AuthService {
     const tokenRole = (decoded.role as UserRole) || 'PUBLIC';
     const tokenTeamId = (decoded.teamId as string) || undefined;
     const tokenAssignmentId = (decoded.assignmentId as string) || undefined;
+    const tokenFestivalId = (decoded.festivalId as string) || undefined;
 
     // 2. Cross-verify with authoritative Firestore user document
     const userDoc = await db.collection('users').doc(decoded.uid).get();
@@ -83,7 +87,26 @@ export class AuthService {
       );
     }
 
-    // 5. Privileged operations: ADMIN
+    // Enforce festivalId claim agreement whenever the authoritative record is festival-scoped
+    if (userData.festivalId && tokenFestivalId !== userData.festivalId) {
+      throw new Error(
+        `Security Violation: Token festival scope "${tokenFestivalId || 'NONE'}" does not match authoritative record "${userData.festivalId}".`
+      );
+    }
+
+    // 5. Privileged operations: SUPER_ADMIN
+    if (tokenRole === 'SUPER_ADMIN' || userData.role === 'SUPER_ADMIN') {
+      if (tokenRole !== 'SUPER_ADMIN' || userData.role !== 'SUPER_ADMIN') {
+        throw new Error(
+          `Security Violation: Role mismatch for Super Admin authorization (token: "${tokenRole}", firestore: "${userData.role}").`
+        );
+      }
+      if (userData.status !== 'ACTIVE' || userData.disabled) {
+        throw new Error(`Unauthorized: Super Administrator account "${decoded.uid}" is not active or disabled.`);
+      }
+    }
+
+    // 5b. Privileged operations: ADMIN
     if (tokenRole === 'ADMIN' || userData.role === 'ADMIN') {
       if (tokenRole !== 'ADMIN' || userData.role !== 'ADMIN') {
         throw new Error(
@@ -133,17 +156,181 @@ export class AuthService {
       uid: decoded.uid,
       email: decoded.email || userData.email || '',
       role: userData.role,
+      isChiefAdmin: userData.isChiefAdmin === true || userData.role === 'SUPER_ADMIN',
+      festivalId: userData.festivalId,
+      festivalSlug: userData.festivalSlug,
       teamId: userData.teamId,
       assignmentId: userData.assignmentId || tokenAssignmentId
     };
   }
 
   /**
-   * Asserts caller possesses verified ADMIN role. Throws Unauthorized if not.
+   * Asserts caller is platform Super Admin.
+   * Festival Admins (role === 'ADMIN') are strictly rejected.
+   */
+  static async assertSuperAdmin(idToken: string): Promise<VerifiedUserContext> {
+    const user = await this.verifySession(idToken);
+    if (user.role !== 'SUPER_ADMIN') {
+      throw new Error(`Unauthorized: Operation requires SUPER_ADMIN privileges. Current role: ${user.role}`);
+    }
+    return user;
+  }
+
+  /**
+   * One-time guarded Super Admin bootstrap.
+   * Can ONLY succeed when zero SUPER_ADMIN users exist and settings/superAdminLock is not COMMITTED.
+   */
+  static async bootstrapSuperAdmin(params: {
+    email: string;
+    password: string;
+    displayName: string;
+    bootstrapSecret?: string;
+  }): Promise<{ uid: string; email: string }> {
+    const auth = getAdminAuth();
+    const db = getAdminDb();
+    if (!auth || !db) {
+      throw new Error('Service Unavailable: Firebase Admin SDK not initialized.');
+    }
+
+    const isProduction = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
+    const isEmulator = !isProduction && Boolean(
+      process.env.FIRESTORE_EMULATOR_HOST ||
+      process.env.FIREBASE_AUTH_EMULATOR_HOST ||
+      process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === 'true'
+    );
+
+    const configuredSecret = process.env.SUPER_ADMIN_BOOTSTRAP_SECRET?.trim();
+    if (isProduction || !isEmulator) {
+      if (!configuredSecret || configuredSecret.length < 24) {
+        throw new Error('Configuration Error: SUPER_ADMIN_BOOTSTRAP_SECRET (min 24 chars) is required outside local emulator mode.');
+      }
+      if (params.bootstrapSecret !== configuredSecret) {
+        throw new Error('Unauthorized: Invalid Super Admin bootstrap secret.');
+      }
+    } else if (configuredSecret && params.bootstrapSecret !== configuredSecret) {
+      throw new Error('Unauthorized: Invalid Super Admin bootstrap secret.');
+    }
+
+    const email = params.email.trim().toLowerCase();
+    const displayName = params.displayName.trim() || 'Platform Super Admin';
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new Error('Validation Error: Enter a valid Super Admin email address.');
+    }
+    if (!params.password || params.password.length < 8) {
+      throw new Error('Validation Error: Super Admin password must be at least 8 characters.');
+    }
+
+    const existingSuperAdmins = await db.collection('users').where('role', '==', 'SUPER_ADMIN').limit(1).get();
+    if (!existingSuperAdmins.empty) {
+      throw new Error('Security Lock: Super Administrator already provisioned. Setup is locked.');
+    }
+
+    const existingAuth = await auth.getUserByEmail(email).catch(() => null);
+    if (existingAuth) {
+      throw new Error(`Conflict Error: An account with email "${email}" already exists. Use a dedicated Super Admin email.`);
+    }
+
+    const lockRef = db.collection('settings').doc('superAdminLock');
+    const lockToken = randomUUID();
+    let lockAcquired = false;
+    let uid = '';
+
+    try {
+      await db.runTransaction(async (tx) => {
+        const lockDoc = await tx.get(lockRef);
+        if (lockDoc.exists && lockDoc.data()?.isLocked && lockDoc.data()?.status === 'COMMITTED') {
+          throw new Error('Security Lock: Super Administrator already provisioned. Setup is locked.');
+        }
+        if (lockDoc.exists && lockDoc.data()?.status === 'PENDING') {
+          const lockedAt = new Date(lockDoc.data()?.lockedAt || 0).getTime();
+          if (Date.now() - lockedAt < 60000) {
+            throw new Error('Security Lock: Another Super Admin setup is currently in progress.');
+          }
+        }
+        tx.set(lockRef, {
+          isLocked: true,
+          lockToken,
+          status: 'PENDING',
+          lockedAt: new Date().toISOString(),
+          initiatedBy: email,
+        });
+      });
+      lockAcquired = true;
+
+      const userRecord = await auth.createUser({
+        email,
+        password: params.password,
+        displayName,
+      });
+      uid = userRecord.uid;
+
+      await auth.setCustomUserClaims(uid, { role: 'SUPER_ADMIN' });
+
+      const now = new Date().toISOString();
+      const userDoc: FirestoreUser = {
+        id: uid,
+        email,
+        displayName,
+        role: 'SUPER_ADMIN',
+        isChiefAdmin: true,
+        status: 'ACTIVE',
+        disabled: false,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await db.collection('users').doc(uid).set(userDoc);
+
+      await db.runTransaction(async (tx) => {
+        const currentLock = await tx.get(lockRef);
+        if (currentLock.exists && currentLock.data()?.lockToken === lockToken) {
+          tx.update(lockRef, {
+            status: 'COMMITTED',
+            superAdminUid: uid,
+            committedAt: new Date().toISOString(),
+          });
+        }
+      });
+
+      return { uid, email };
+    } catch (err) {
+      if (lockAcquired) {
+        if (uid) {
+          await auth.deleteUser(uid).catch(() => {});
+        }
+        await db.runTransaction(async (tx) => {
+          const currentLock = await tx.get(lockRef);
+          if (currentLock.exists && currentLock.data()?.lockToken === lockToken && currentLock.data()?.status === 'PENDING') {
+            tx.delete(lockRef);
+          }
+        }).catch(() => {});
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Asserts caller is Super Admin or an ADMIN assigned to the target festivalId.
+   */
+  static async assertFestivalAdmin(idToken: string, targetFestivalId: string): Promise<VerifiedUserContext> {
+    const user = await this.verifySession(idToken);
+    if (user.role === 'SUPER_ADMIN') return user;
+    if (user.role === 'ADMIN') {
+      if (!user.festivalId || user.festivalId === targetFestivalId) {
+        return user;
+      }
+      throw new Error(
+        `Unauthorized: Cross-festival access denied. Assigned to "${user.festivalId}", requested "${targetFestivalId}".`
+      );
+    }
+    throw new Error(`Unauthorized: Operation requires Festival Admin privileges. Current role: ${user.role}`);
+  }
+
+  /**
+   * Asserts caller possesses verified ADMIN role (or SUPER_ADMIN). Throws Unauthorized if not.
    */
   static async assertAdmin(idToken: string): Promise<VerifiedUserContext> {
     const user = await this.verifySession(idToken);
-    if (user.role !== 'ADMIN') {
+    if (user.role !== 'ADMIN' && user.role !== 'SUPER_ADMIN') {
       throw new Error(`Unauthorized: Operation requires ADMIN role. Current role: ${user.role}`);
     }
     return user;

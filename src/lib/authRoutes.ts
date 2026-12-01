@@ -3,6 +3,8 @@
  * Unified staff authentication replaces legacy /admin/login, /team/login, and /management routes.
  */
 
+export const SUPER_ADMIN_ROUTE = '/super-admin';
+export const UNIFIED_LOGIN_ROUTE = '/login';
 export const UNIFIED_STAFF_LOGIN_ROUTE = '/x/k9m2v7q4p8b1a5d6';
 
 export const RETIRED_STAFF_LOGIN_ROUTES = [
@@ -10,6 +12,28 @@ export const RETIRED_STAFF_LOGIN_ROUTES = [
   '/team/login',
   '/management',
 ] as const;
+
+export function buildFestivalLoginUrl(
+  slug: string,
+  params?: {
+    email?: string | null;
+    onboarding?: string | null;
+    error?: string | null;
+    redirect?: string | null;
+    [key: string]: string | null | undefined;
+  }
+): string {
+  const base = `/${encodeURIComponent(slug)}/login`;
+  if (!params) return base;
+  const searchParams = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== '') {
+      searchParams.set(key, value);
+    }
+  }
+  const query = searchParams.toString();
+  return query ? `${base}?${query}` : base;
+}
 
 /**
  * Builds the unified staff login URL with optional query parameters preserved.

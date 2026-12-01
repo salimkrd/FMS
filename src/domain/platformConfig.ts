@@ -39,9 +39,11 @@ export const RESERVED_FESTIVAL_SLUGS = new Set([
   'f',
   'gallery',
   'judge',
+  'login',
   'management',
   'participant',
   'public',
+  'super-admin',
   'team',
   'x',
 ]);
