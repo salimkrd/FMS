@@ -8,11 +8,21 @@
 
 import type {
   CompetitionType,
+  DeviceResponsiveConfig,
   FestivalLocale,
   FestivalRecord,
+  HeroRibbonTrackSetting,
   LocalizedThemeContent,
   PublicSectionKey,
   PublicThemeSettings,
+  ThemeBuilderSection,
+  ThemeBuilderSectionPlacement,
+  ThemeBuilderWidget,
+  ThemeBuilderWidgetType,
+  ThemeExpositionBlock,
+  ThemeResponsiveSettings,
+  WidgetAnimationConfig,
+  WidgetAnimationPreset,
 } from '@/types/fest';
 import { isFestivalNameFont } from '@/domain/festivalFonts';
 import { validateFestivalDates } from '@/domain/festivalSettings';
@@ -47,6 +57,43 @@ export const RESERVED_FESTIVAL_SLUGS = new Set([
   'team',
   'x',
 ]);
+
+export const WIDGET_ANIMATION_PRESETS: readonly WidgetAnimationPreset[] = [
+  'none',
+  'fade-in',
+  'slide-up',
+  'slide-down',
+  'slide-left',
+  'slide-right',
+  'zoom-in',
+  'float-slow',
+  'swing-pendulum',
+  'pulse-glow',
+  'shimmer-text',
+  'spin-360',
+  'spin-reverse',
+  'spin-tilt',
+  'flip-3d',
+  'coin-spin-y',
+  'levitate-tilt',
+  'orbit-drift',
+  'ken-burns',
+  'breathe-zoom',
+  'bounce-float',
+  'wobble-playful',
+  'heartbeat-pulse',
+  'rubber-snap',
+  'flip-in-y',
+  'blur-focus-in',
+  'rotate-pop-in',
+] as const;
+
+export const BUILDER_SECTION_PLACEMENTS: readonly ThemeBuilderSectionPlacement[] = [
+  'above-hero',
+  'hero-right',
+  'after-hero',
+  'before-footer',
+] as const;
 
 export type InstallationSetupState =
   | 'UNINITIALIZED'
@@ -220,6 +267,9 @@ export function validatePublicThemePatch(patch: Partial<PublicThemeSettings>): P
     if (!inst || inst.length > 150) throw new Error('Institution name is required (maximum 150 characters).');
     validated.institutionName = inst;
   }
+  if (patch.location !== undefined) {
+    validated.location = String(patch.location).trim().slice(0, 150);
+  }
   if (patch.festivalNameFont !== undefined) {
     if (!isFestivalNameFont(patch.festivalNameFont)) {
       throw new Error('Choose a font from the approved Festival Name fonts.');
@@ -297,6 +347,197 @@ export function validatePublicThemePatch(patch: Partial<PublicThemeSettings>): P
   if (patch.showHeroStats !== undefined) {
     validated.showHeroStats = Boolean(patch.showHeroStats);
   }
+  if (patch.heroBackdropStyle !== undefined) {
+    const allowed = ['gradient', 'halftone', 'custom-image'];
+    if (!allowed.includes(patch.heroBackdropStyle)) throw new Error('Invalid hero backdrop style.');
+    validated.heroBackdropStyle = patch.heroBackdropStyle;
+  }
+  if (patch.heroBackgroundImageUrl !== undefined) {
+    const clean = String(patch.heroBackgroundImageUrl || '').trim();
+    if (clean && !isSafeBuilderMediaOrLinkUrl(clean, false)) {
+      throw new Error('Hero background image URL is invalid or unsafe.');
+    }
+    validated.heroBackgroundImageUrl = clean;
+  }
+  if (patch.heroTitleImageUrl !== undefined) {
+    const clean = String(patch.heroTitleImageUrl || '').trim();
+    if (clean && !isSafeBuilderMediaOrLinkUrl(clean, false)) {
+      throw new Error('Hero title artwork image URL is invalid or unsafe.');
+    }
+    validated.heroTitleImageUrl = clean;
+  }
+  if (patch.heroArtworkUrl !== undefined) {
+    const clean = String(patch.heroArtworkUrl || '').trim();
+    if (clean && !isSafeBuilderMediaOrLinkUrl(clean, false)) {
+      throw new Error('Hero artwork image URL is invalid or unsafe.');
+    }
+    validated.heroArtworkUrl = clean;
+  }
+  if (patch.heroArtworkAnimation !== undefined && patch.heroArtworkAnimation !== null) {
+    const anim = patch.heroArtworkAnimation;
+    const preset: WidgetAnimationPreset = WIDGET_ANIMATION_PRESETS.includes(
+      anim.preset as WidgetAnimationPreset
+    )
+      ? (anim.preset as WidgetAnimationPreset)
+      : 'none';
+    const durationMs = Math.min(8000, Math.max(200, Number(anim.durationMs) || 3600));
+    const delayMs = Math.min(5000, Math.max(0, Number(anim.delayMs) || 0));
+    const iteration = anim.iteration === 'infinite' ? 'infinite' : 'once';
+    validated.heroArtworkAnimation = { preset, durationMs, delayMs, iteration };
+  }
+  if (patch.heroPrimaryCtaLabel !== undefined) {
+    validated.heroPrimaryCtaLabel = String(patch.heroPrimaryCtaLabel || '').trim().slice(0, 48);
+  }
+  if (patch.heroSecondaryCtaLabel !== undefined) {
+    validated.heroSecondaryCtaLabel = String(patch.heroSecondaryCtaLabel || '').trim().slice(0, 48);
+  }
+  if (patch.heroShowHalo !== undefined) {
+    validated.heroShowHalo = Boolean(patch.heroShowHalo);
+  }
+  if (patch.heroRibbonEnabled !== undefined) {
+    validated.heroRibbonEnabled = Boolean(patch.heroRibbonEnabled);
+  }
+  if (patch.heroRibbonText !== undefined) {
+    validated.heroRibbonText = String(patch.heroRibbonText || '').trim().slice(0, 120);
+  }
+  if (patch.heroRibbonScalePercent !== undefined) {
+    const num = Number(patch.heroRibbonScalePercent);
+    if (!Number.isFinite(num)) {
+      throw new Error('heroRibbonScalePercent must be a valid number.');
+    }
+    validated.heroRibbonScalePercent = Math.min(220, Math.max(50, Math.round(num)));
+  }
+  if (patch.heroRibbonTracks !== undefined) {
+    if (!Array.isArray(patch.heroRibbonTracks)) {
+      throw new Error('heroRibbonTracks must be an array.');
+    }
+    validated.heroRibbonTracks = patch.heroRibbonTracks.slice(0, 3).map((rawTrack, idx) => {
+      const track = (rawTrack && typeof rawTrack === 'object' ? rawTrack : {}) as Partial<HeroRibbonTrackSetting>;
+      const bg = String(track.backgroundColor || '').trim();
+      const fg = String(track.textColor || '').trim();
+      const img = String(track.imageUrl || '').trim();
+      let scalePercent: number | undefined;
+      if (track.scalePercent !== undefined) {
+        const s = Number(track.scalePercent);
+        if (!Number.isFinite(s)) {
+          throw new Error(`Ribbon track #${idx + 1} scalePercent must be a valid number.`);
+        }
+        scalePercent = Math.min(220, Math.max(50, Math.round(s)));
+      }
+      let rotationDeg: number | undefined;
+      if (track.rotationDeg !== undefined) {
+        const deg = Number(track.rotationDeg);
+        if (!Number.isFinite(deg)) {
+          throw new Error(`Ribbon track #${idx + 1} rotationDeg must be a valid number.`);
+        }
+        rotationDeg = Math.round(Math.min(15, Math.max(-15, deg)) * 10) / 10;
+      }
+      if (bg && !isValidHexColor(bg)) {
+        throw new Error(`Ribbon track #${idx + 1} backgroundColor must be a valid hex color.`);
+      }
+      if (fg && !isValidHexColor(fg)) {
+        throw new Error(`Ribbon track #${idx + 1} textColor must be a valid hex color.`);
+      }
+      if (img && !isSafeBuilderMediaOrLinkUrl(img, false)) {
+        throw new Error(`Ribbon track #${idx + 1} PNG/image URL is invalid or unsafe.`);
+      }
+      return {
+        ...(track.enabled !== undefined ? { enabled: Boolean(track.enabled) } : {}),
+        ...(bg ? { backgroundColor: bg } : {}),
+        ...(fg ? { textColor: fg } : {}),
+        ...(img ? { imageUrl: img } : {}),
+        ...(scalePercent !== undefined ? { scalePercent } : {}),
+        ...(rotationDeg !== undefined ? { rotationDeg } : {}),
+      };
+    });
+  }
+  if (patch.themeExposition !== undefined && patch.themeExposition !== null) {
+    const exp = patch.themeExposition;
+    if (exp.backgroundColor && !isValidHexColor(exp.backgroundColor)) {
+      throw new Error('Theme exposition backgroundColor must be a valid hex color.');
+    }
+    if (exp.textColor && !isValidHexColor(exp.textColor)) {
+      throw new Error('Theme exposition textColor must be a valid hex color.');
+    }
+    const containerWidth =
+      exp.containerWidth === 'narrow' || exp.containerWidth === 'wide' ? exp.containerWidth : 'medium';
+    const textAlign =
+      exp.textAlign === 'left' || exp.textAlign === 'right' ? exp.textAlign : 'center';
+    const validatedBlocks: ThemeExpositionBlock[] | undefined = Array.isArray(exp.blocks)
+      ? exp.blocks.slice(0, 12).map((rawBlk, idx) => {
+          const blk = (rawBlk && typeof rawBlk === 'object' ? rawBlk : {}) as Partial<ThemeExpositionBlock>;
+          const blkBg = String(blk.backgroundColor || '').trim();
+          const blkFg = String(blk.textColor || '').trim();
+          if (blkBg && !isValidHexColor(blkBg)) {
+            throw new Error(`Section 2 text container #${idx + 1} backgroundColor must be a valid hex color.`);
+          }
+          if (blkFg && !isValidHexColor(blkFg)) {
+            throw new Error(`Section 2 text container #${idx + 1} textColor must be a valid hex color.`);
+          }
+          return {
+            id: String(blk.id || `exp-blk-${idx + 1}`).trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48) || `exp-blk-${idx + 1}`,
+            heading: String(blk.heading || '').trim().slice(0, 140),
+            body: String(blk.body || '').trim().slice(0, 1200),
+            align: blk.align === 'left' || blk.align === 'right' ? blk.align : 'center',
+            ...(blkBg ? { backgroundColor: blkBg } : {}),
+            ...(blkFg ? { textColor: blkFg } : {}),
+          };
+        })
+      : undefined;
+
+    const expHeadingFont = String(exp.headingFont || '').trim().slice(0, 64);
+    const expBodyFont = String(exp.bodyFont || '').trim().slice(0, 64);
+
+    validated.themeExposition = {
+      enabled: Boolean(exp.enabled),
+      eyebrow: String(exp.eyebrow || '').trim().slice(0, 80),
+      heading: String(exp.heading || '').trim().slice(0, 140),
+      body: String(exp.body || '').trim().slice(0, 1200),
+      ...(expHeadingFont ? { headingFont: expHeadingFont } : {}),
+      ...(expBodyFont ? { bodyFont: expBodyFont } : {}),
+      containerWidth,
+      textAlign,
+      ...(exp.backgroundColor ? { backgroundColor: exp.backgroundColor.trim() } : {}),
+      ...(exp.textColor ? { textColor: exp.textColor.trim() } : {}),
+      ...(validatedBlocks !== undefined ? { blocks: validatedBlocks } : {}),
+    };
+  }
+  if (patch.responsive !== undefined && patch.responsive !== null) {
+    const sanitizeDevice = (raw?: DeviceResponsiveConfig): DeviceResponsiveConfig | undefined => {
+      if (!raw || typeof raw !== 'object') return undefined;
+      const clampPx = (v: unknown, min: number, max: number): number | undefined => {
+        if (v === undefined || v === null || v === '') return undefined;
+        const n = Number(v);
+        if (!Number.isFinite(n)) return undefined;
+        return Math.round(Math.min(max, Math.max(min, n)));
+      };
+      const heroTitleSizePx = clampPx(raw.heroTitleSizePx, 18, 96);
+      const heroBodySizePx = clampPx(raw.heroBodySizePx, 12, 32);
+      const section2HeadingSizePx = clampPx(raw.section2HeadingSizePx, 16, 72);
+      const section2BodySizePx = clampPx(raw.section2BodySizePx, 12, 32);
+      return {
+        ...(heroTitleSizePx !== undefined ? { heroTitleSizePx } : {}),
+        ...(heroBodySizePx !== undefined ? { heroBodySizePx } : {}),
+        ...(section2HeadingSizePx !== undefined ? { section2HeadingSizePx } : {}),
+        ...(section2BodySizePx !== undefined ? { section2BodySizePx } : {}),
+        ...(raw.heroTextAlign === 'left' || raw.heroTextAlign === 'center' ? { heroTextAlign: raw.heroTextAlign } : {}),
+        ...(raw.section2TextAlign === 'left' || raw.section2TextAlign === 'center' || raw.section2TextAlign === 'right'
+          ? { section2TextAlign: raw.section2TextAlign }
+          : {}),
+        ...(raw.heroPadding === 'compact' || raw.heroPadding === 'normal' || raw.heroPadding === 'spacious'
+          ? { heroPadding: raw.heroPadding }
+          : {}),
+        ...(raw.hideHeroArtwork !== undefined ? { hideHeroArtwork: Boolean(raw.hideHeroArtwork) } : {}),
+        ...(raw.hideHeroRibbon !== undefined ? { hideHeroRibbon: Boolean(raw.hideHeroRibbon) } : {}),
+      };
+    };
+    const nextResp: ThemeResponsiveSettings = {
+      ...(patch.responsive.desktop ? { desktop: sanitizeDevice(patch.responsive.desktop) } : {}),
+      ...(patch.responsive.tablet ? { tablet: sanitizeDevice(patch.responsive.tablet) } : {}),
+      ...(patch.responsive.mobile ? { mobile: sanitizeDevice(patch.responsive.mobile) } : {}),
+    };
+    validated.responsive = nextResp;
+  }
   if (patch.showHouseChampionshipLeaderboard !== undefined) {
     validated.showHouseChampionshipLeaderboard = Boolean(patch.showHouseChampionshipLeaderboard);
   }
@@ -335,6 +576,7 @@ export function validatePublicThemePatch(patch: Partial<PublicThemeSettings>): P
       localized[loc] = {
         ...(entry.festivalName !== undefined ? { festivalName: String(entry.festivalName).trim().slice(0, 100) } : {}),
         ...(entry.institutionName !== undefined ? { institutionName: String(entry.institutionName).trim().slice(0, 150) } : {}),
+        ...(entry.location !== undefined ? { location: String(entry.location).trim().slice(0, 150) } : {}),
         ...(entry.tagline !== undefined ? { tagline: String(entry.tagline).trim().slice(0, 200) } : {}),
         ...(entry.heroBannerText !== undefined ? { heroBannerText: String(entry.heroBannerText).trim().slice(0, 300) } : {}),
       };
@@ -356,8 +598,255 @@ export function validatePublicThemePatch(patch: Partial<PublicThemeSettings>): P
     }
     validated.logoUrl = urlStr;
   }
+  if (patch.brandWordmarkUrl !== undefined) {
+    const clean = String(patch.brandWordmarkUrl || '').trim();
+    if (clean && !isSafeBuilderMediaOrLinkUrl(clean, false)) {
+      throw new Error('Header & Footer festival name PNG URL is invalid or unsafe.');
+    }
+    validated.brandWordmarkUrl = clean;
+  }
+  if (patch.footerBrandWordmarkUrl !== undefined) {
+    const clean = String(patch.footerBrandWordmarkUrl || '').trim();
+    if (clean && !isSafeBuilderMediaOrLinkUrl(clean, false)) {
+      throw new Error('Footer festival name PNG URL is invalid or unsafe.');
+    }
+    validated.footerBrandWordmarkUrl = clean;
+  }
+  if (patch.brandWordmarkHeightPx !== undefined) {
+    const num = Number(patch.brandWordmarkHeightPx);
+    if (!Number.isFinite(num)) {
+      throw new Error('Header & Footer PNG height must be a valid number.');
+    }
+    validated.brandWordmarkHeightPx = Math.min(64, Math.max(24, Math.round(num)));
+  }
+  if (patch.socialLinks !== undefined) {
+    if (!patch.socialLinks || typeof patch.socialLinks !== 'object' || Array.isArray(patch.socialLinks)) {
+      throw new Error('socialLinks must be an object.');
+    }
+    const allowedPlatforms = ['instagram', 'youtube', 'facebook', 'x'] as const;
+    const validatedSocial: NonNullable<PublicThemeSettings['socialLinks']> = {};
+    for (const key of allowedPlatforms) {
+      const rawEntry = (patch.socialLinks as Record<string, unknown>)[key];
+      if (rawEntry === undefined) continue;
+      if (!rawEntry || typeof rawEntry !== 'object' || Array.isArray(rawEntry)) {
+        throw new Error(`Social media "${key}" setting must be an object.`);
+      }
+      const entryObj = rawEntry as { enabled?: unknown; url?: unknown };
+      const cleanUrl = entryObj.url !== undefined ? String(entryObj.url || '').trim() : undefined;
+      if (cleanUrl) {
+        if (cleanUrl.length > 2048) {
+          throw new Error(`Social media "${key}" URL is too long.`);
+        }
+        let parsed: URL;
+        try {
+          parsed = new URL(cleanUrl);
+        } catch {
+          throw new Error(`Social media "${key}" URL must be a valid http(s) URL.`);
+        }
+        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+          throw new Error(`Social media "${key}" URL must use http:// or https://.`);
+        }
+      }
+      validatedSocial[key] = {
+        ...(entryObj.enabled !== undefined ? { enabled: Boolean(entryObj.enabled) } : {}),
+        ...(cleanUrl !== undefined ? { url: cleanUrl } : {}),
+      };
+    }
+    validated.socialLinks = validatedSocial;
+  }
+  if (patch.builderSections !== undefined) {
+    validated.builderSections = validateThemeBuilderSections(patch.builderSections);
+  }
 
   return validated;
+}
+
+function isSafeBuilderMediaOrLinkUrl(value: string, allowAnchorAndRelative: boolean): boolean {
+  const clean = value.trim();
+  if (!clean) return true;
+  if (clean.length > 2048) return false;
+  if (allowAnchorAndRelative && (clean.startsWith('#') || (clean.startsWith('/') && !clean.startsWith('//')))) {
+    return true;
+  }
+  if (!allowAnchorAndRelative && clean.startsWith('/') && !clean.startsWith('//')) {
+    return true;
+  }
+  try {
+    const parsed = new URL(clean);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+export function validateThemeBuilderSections(input: unknown): ThemeBuilderSection[] {
+  if (!Array.isArray(input)) {
+    throw new Error('Validation Error: builderSections must be an array.');
+  }
+  if (input.length > 24) {
+    throw new Error('Validation Error: Maximum 24 builder sections allowed.');
+  }
+
+  const allowedTypes: readonly ThemeBuilderWidgetType[] = ['heading', 'text', 'image', 'button', 'spacer'];
+
+  return input.map((rawSec, secIdx) => {
+    if (!rawSec || typeof rawSec !== 'object') {
+      throw new Error(`Validation Error: Builder section #${secIdx + 1} is invalid.`);
+    }
+    const sec = rawSec as Partial<ThemeBuilderSection>;
+    const id = String(sec.id || `sec-${secIdx + 1}`).trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+    if (!id) throw new Error('Validation Error: Section ID is required.');
+    const title = String(sec.title || `Container ${secIdx + 1}`).trim().slice(0, 80);
+    const placement: ThemeBuilderSectionPlacement = BUILDER_SECTION_PLACEMENTS.includes(
+      sec.placement as ThemeBuilderSectionPlacement
+    )
+      ? (sec.placement as ThemeBuilderSectionPlacement)
+      : 'after-hero';
+    const columns: 1 | 2 | 3 = sec.columns === 2 || sec.columns === 3 ? sec.columns : 1;
+
+    if (sec.backgroundColor && !isValidHexColor(sec.backgroundColor)) {
+      throw new Error(`Validation Error: Section "${title}" backgroundColor must be a valid hex color.`);
+    }
+
+    const rawWidgets = Array.isArray(sec.widgets) ? sec.widgets : [];
+    if (rawWidgets.length > 30) {
+      throw new Error(`Validation Error: Section "${title}" exceeds 30 widgets.`);
+    }
+
+    const widgets: ThemeBuilderWidget[] = rawWidgets.map((rawW, wIdx) => {
+      if (!rawW || typeof rawW !== 'object') {
+        throw new Error(`Validation Error: Widget #${wIdx + 1} in "${title}" is invalid.`);
+      }
+      const w = rawW as Partial<ThemeBuilderWidget>;
+      const wId = String(w.id || `w-${secIdx + 1}-${wIdx + 1}`)
+        .trim()
+        .replace(/[^a-zA-Z0-9_-]/g, '')
+        .slice(0, 64);
+      if (!wId) throw new Error('Validation Error: Widget ID is required.');
+
+      const type: ThemeBuilderWidgetType = allowedTypes.includes(w.type as ThemeBuilderWidgetType)
+        ? (w.type as ThemeBuilderWidgetType)
+        : 'text';
+
+      if (w.textColor && !isValidHexColor(w.textColor)) {
+        throw new Error(`Validation Error: Widget "${wId}" textColor must be a valid hex color.`);
+      }
+      if (w.backgroundColor && !isValidHexColor(w.backgroundColor)) {
+        throw new Error(`Validation Error: Widget "${wId}" backgroundColor must be a valid hex color.`);
+      }
+      if (w.imageUrl && !isSafeBuilderMediaOrLinkUrl(w.imageUrl, false)) {
+        throw new Error(`Validation Error: Widget "${wId}" contains an unsafe or invalid imageUrl.`);
+      }
+      if (w.href && !isSafeBuilderMediaOrLinkUrl(w.href, true)) {
+        throw new Error(`Validation Error: Widget "${wId}" contains an unsafe or invalid button URL.`);
+      }
+
+      const localizedText: Partial<Record<FestivalLocale, string>> = {};
+      if (w.localizedText && typeof w.localizedText === 'object') {
+        for (const loc of SUPPORTED_FESTIVAL_LOCALES) {
+          const val = w.localizedText[loc];
+          if (typeof val === 'string' && val.trim()) {
+            localizedText[loc] = val.trim().slice(0, 1000);
+          }
+        }
+      }
+
+      let animation: WidgetAnimationConfig | undefined;
+      if (w.animation && typeof w.animation === 'object') {
+        const preset: WidgetAnimationPreset = WIDGET_ANIMATION_PRESETS.includes(
+          w.animation.preset as WidgetAnimationPreset
+        )
+          ? (w.animation.preset as WidgetAnimationPreset)
+          : 'none';
+        const durationMs = Math.min(8000, Math.max(200, Number(w.animation.durationMs) || 800));
+        const delayMs = Math.min(5000, Math.max(0, Number(w.animation.delayMs) || 0));
+        const iteration = w.animation.iteration === 'infinite' ? 'infinite' : 'once';
+        animation = { preset, durationMs, delayMs, iteration };
+      }
+
+      const align = w.align === 'left' || w.align === 'right' ? w.align : 'center';
+      const fontSize = (['xs', 'sm', 'base', 'lg', 'xl', '2xl', '3xl', '4xl'] as const).includes(
+        w.fontSize as NonNullable<ThemeBuilderWidget['fontSize']>
+      )
+        ? w.fontSize
+        : 'base';
+      const fontWeight = (['400', '600', '700', '800'] as const).includes(
+        w.fontWeight as NonNullable<ThemeBuilderWidget['fontWeight']>
+      )
+        ? w.fontWeight
+        : '600';
+      const headingTag = w.headingTag === 'h1' || w.headingTag === 'h3' ? w.headingTag : 'h2';
+      const borderRadius = (['none', 'md', 'xl', 'full'] as const).includes(
+        w.borderRadius as NonNullable<ThemeBuilderWidget['borderRadius']>
+      )
+        ? w.borderRadius
+        : 'md';
+      const padding = (['none', 'sm', 'md', 'lg'] as const).includes(
+        w.padding as NonNullable<ThemeBuilderWidget['padding']>
+      )
+        ? w.padding
+        : 'sm';
+
+      return {
+        id: wId,
+        type,
+        visible: w.visible !== false,
+        align,
+        ...(w.text !== undefined ? { text: String(w.text).slice(0, 1000) } : {}),
+        ...(Object.keys(localizedText).length > 0 ? { localizedText } : {}),
+        headingTag,
+        ...(w.fontFamily ? { fontFamily: String(w.fontFamily).trim().slice(0, 64) } : {}),
+        fontSize,
+        fontWeight,
+        ...(w.textColor ? { textColor: w.textColor.trim() } : {}),
+        ...(w.backgroundColor ? { backgroundColor: w.backgroundColor.trim() } : {}),
+        padding,
+        ...(w.imageUrl ? { imageUrl: w.imageUrl.trim() } : {}),
+        ...(w.imageAlt !== undefined ? { imageAlt: String(w.imageAlt).trim().slice(0, 150) } : {}),
+        ...(w.imageWidthPct !== undefined
+          ? { imageWidthPct: Math.min(100, Math.max(15, Number(w.imageWidthPct) || 100)) }
+          : {}),
+        ...(w.imageMaxHeightPx !== undefined
+          ? { imageMaxHeightPx: Math.min(900, Math.max(40, Number(w.imageMaxHeightPx) || 320)) }
+          : {}),
+        objectFit: w.objectFit === 'cover' ? 'cover' : 'contain',
+        borderRadius,
+        dropShadow: Boolean(w.dropShadow),
+        ...(w.href ? { href: w.href.trim() } : {}),
+        buttonVariant:
+          w.buttonVariant === 'outline' || w.buttonVariant === 'glow' ? w.buttonVariant : 'solid',
+        ...(w.spacerHeightPx !== undefined
+          ? { spacerHeightPx: Math.min(240, Math.max(8, Number(w.spacerHeightPx) || 32)) }
+          : {}),
+        ...(animation ? { animation } : {}),
+      };
+    });
+
+    return {
+      id,
+      title,
+      placement,
+      columns,
+      visible: sec.visible !== false,
+      ...(sec.backgroundColor ? { backgroundColor: sec.backgroundColor.trim() } : {}),
+      borderRadius: (['none', 'md', 'xl', '2xl'] as const).includes(
+        sec.borderRadius as NonNullable<ThemeBuilderSection['borderRadius']>
+      )
+        ? sec.borderRadius
+        : 'xl',
+      padding: (['sm', 'md', 'lg'] as const).includes(
+        sec.padding as NonNullable<ThemeBuilderSection['padding']>
+      )
+        ? sec.padding
+        : 'md',
+      gap: (['sm', 'md', 'lg'] as const).includes(
+        sec.gap as NonNullable<ThemeBuilderSection['gap']>
+      )
+        ? sec.gap
+        : 'md',
+      widgets,
+    };
+  });
 }
 
 export function isPublicSectionEnabled(
@@ -373,7 +862,7 @@ export function isPublicSectionEnabled(
 }
 
 export function resolveLocalizedThemeText(
-  theme: Pick<PublicThemeSettings, 'festivalName' | 'institutionName' | 'tagline' | 'heroBannerText' | 'defaultLocale' | 'localizedContent'>,
+  theme: Pick<PublicThemeSettings, 'festivalName' | 'institutionName' | 'location' | 'tagline' | 'heroBannerText' | 'defaultLocale' | 'localizedContent'>,
   locale?: FestivalLocale
 ): Required<LocalizedThemeContent> {
   const targetLocale = locale ?? theme.defaultLocale ?? 'en';
@@ -383,6 +872,7 @@ export function resolveLocalizedThemeText(
   return {
     festivalName: targetOverride?.festivalName || defaultOverride?.festivalName || theme.festivalName || '',
     institutionName: targetOverride?.institutionName || defaultOverride?.institutionName || theme.institutionName || '',
+    location: targetOverride?.location || defaultOverride?.location || theme.location || '',
     tagline: targetOverride?.tagline || defaultOverride?.tagline || theme.tagline || '',
     heroBannerText: targetOverride?.heroBannerText || defaultOverride?.heroBannerText || theme.heroBannerText || '',
   };

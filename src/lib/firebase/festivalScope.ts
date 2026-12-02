@@ -28,6 +28,7 @@ export const FESTIVAL_COLLECTION_NAMES = [
   'results',
   'pointsLedger',
   'leaderboard',
+  'scoringProfiles',
   'settings',
   'auditLogs',
   'systemCounters',

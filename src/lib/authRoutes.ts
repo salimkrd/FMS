@@ -13,6 +13,24 @@ export const RETIRED_STAFF_LOGIN_ROUTES = [
   '/management',
 ] as const;
 
+export function buildUnifiedLoginUrl(params?: {
+  email?: string | null;
+  onboarding?: string | null;
+  error?: string | null;
+  redirect?: string | null;
+  [key: string]: string | null | undefined;
+}): string {
+  if (!params) return UNIFIED_LOGIN_ROUTE;
+  const searchParams = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== '') {
+      searchParams.set(key, value);
+    }
+  }
+  const query = searchParams.toString();
+  return query ? `${UNIFIED_LOGIN_ROUTE}?${query}` : UNIFIED_LOGIN_ROUTE;
+}
+
 export function buildFestivalLoginUrl(
   slug: string,
   params?: {

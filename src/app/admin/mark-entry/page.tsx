@@ -683,7 +683,7 @@ export default function MarkEntryPage() {
                 <p className="mt-1 text-xs text-slate-500">Current status: {assignmentToRemove.status.replace('_', ' ')}</p>
               </div>
               <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
-                Removing this judge immediately revokes their access and excludes this assignment from the competition's active judge count and future result calculation. The assignment record and any draft marks are retained for audit history. At least one active judge must remain assigned, and all remaining active judges must submit before the result can become ready.
+                Removing this judge immediately revokes their access and excludes this assignment from the competition&apos;s active judge count and future result calculation. The assignment record and any draft marks are retained for audit history. At least one active judge must remain assigned, and all remaining active judges must submit before the result can become ready.
               </div>
               {assignmentToRemove.status === 'SUBMITTED' && (
                 <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800">

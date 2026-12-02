@@ -130,9 +130,9 @@ export function PosterDownloadDialog({ result, theme }: PosterDownloadDialogProp
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         aria-label={`Download a poster for ${result.competitionName}`}
-        className="px-3 py-2 bg-[#230D0F] hover:bg-[#281014] text-[#F2F3E6] text-xs font-bold uppercase tracking-wider rounded-lg flex items-center justify-center gap-1.5 border border-[#BA1912]/40 transition-colors shadow-sm"
+        className="px-3 py-2 bg-[var(--fest-card,#230D0F)] hover:bg-[var(--fest-card-hover,#281014)] text-[#F2F3E6] text-xs font-bold uppercase tracking-wider rounded-lg flex items-center justify-center gap-1.5 border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.4)] transition-colors shadow-sm"
       >
-        <Download className="w-3.5 h-3.5 text-[#FDBF0F]" />
+        <Download className="w-3.5 h-3.5 text-[var(--fest-accent,#FDBF0F)]" />
         <span>Poster</span>
       </button>
 
@@ -147,14 +147,14 @@ export function PosterDownloadDialog({ result, theme }: PosterDownloadDialogProp
             role="dialog"
             aria-modal="true"
             aria-labelledby={`poster-dialog-title-${result.id}`}
-            className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-[#1B090B] border border-[#BA1912]/40 shadow-2xl text-[#F2F3E6]"
+            className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-[var(--fest-surface,#1B090B)] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.4)] shadow-2xl text-[#F2F3E6]"
           >
             {/* Dialog Header matching Stitch */}
-            <header className="flex items-start justify-between gap-4 border-b border-[#BA1912]/30 px-5 py-4 bg-[#230D0F]">
+            <header className="flex items-start justify-between gap-4 border-b border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)] px-5 py-4 bg-[var(--fest-card,#230D0F)]">
               <div className="min-w-0">
                 <div className="flex items-center gap-2 mb-1">
-                  <span className="w-2 h-2 rounded-full bg-[#FDBF0F] animate-pulse" />
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-[#FDBF0F]">
+                  <span className="w-2 h-2 rounded-full bg-[var(--fest-accent,#FDBF0F)] animate-pulse" />
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--fest-accent,#FDBF0F)]">
                     Media Studio Asset Pipeline
                   </span>
                 </div>
@@ -175,7 +175,7 @@ export function PosterDownloadDialog({ result, theme }: PosterDownloadDialogProp
                 aria-label="Close poster dialog"
                 onClick={() => setOpen(false)}
                 disabled={Boolean(downloadingId)}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#1B090B] hover:bg-[#281014] text-[#F2F3E6] border border-[#BA1912]/30 transition-colors disabled:opacity-50"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--fest-surface,#1B090B)] hover:bg-[var(--fest-card-hover,#281014)] text-[#F2F3E6] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)] transition-colors disabled:opacity-50"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -185,16 +185,16 @@ export function PosterDownloadDialog({ result, theme }: PosterDownloadDialogProp
             <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
               {loading ? (
                 <div className="flex min-h-60 flex-col items-center justify-center gap-3 text-xs text-[#F2F3E6]/70">
-                  <LoaderCircle className="h-6 w-6 animate-spin text-[#FDBF0F]" />
+                  <LoaderCircle className="h-6 w-6 animate-spin text-[var(--fest-accent,#FDBF0F)]" />
                   <span>Loading released poster templates…</span>
                 </div>
               ) : loadError ? (
-                <div role="alert" className="rounded-xl bg-[#2D1217] border border-red-500/40 p-4 text-xs text-red-200">
+                <div role="alert" className="rounded-xl bg-[var(--fest-card-hover,#2D1217)] border border-red-500/40 p-4 text-xs text-red-200">
                   {loadError}
                 </div>
               ) : templates.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-[#BA1912]/40 bg-[#230D0F] p-8 sm:p-12 text-center">
-                  <ImageIcon className="mx-auto mb-3 h-10 w-10 text-[#FDBF0F]/60" />
+                <div className="rounded-2xl border border-dashed border-[rgba(var(--fest-secondary-rgb,186,25,18),0.4)] bg-[var(--fest-card,#230D0F)] p-8 sm:p-12 text-center">
+                  <ImageIcon className="mx-auto mb-3 h-10 w-10 text-[rgba(var(--fest-accent-rgb,253,191,15),0.6)]" />
                   <h3
                     className="text-base font-bold uppercase text-[#F2F3E6]"
                     style={{ fontFamily: "'Cinzel', serif" }}
@@ -209,10 +209,10 @@ export function PosterDownloadDialog({ result, theme }: PosterDownloadDialogProp
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                   {/* Left Column: Active Preview */}
                   <div className="lg:col-span-7 flex flex-col items-center">
-                    <div className="w-full max-w-md rounded-2xl bg-[#120507] p-3 sm:p-4 border border-[#BA1912]/40 shadow-xl relative">
-                      <div className="flex items-center justify-between mb-2 px-1 text-[11px] text-[#FDBF0F] font-mono">
+                    <div className="w-full max-w-md rounded-2xl bg-[var(--fest-footer,#120507)] p-3 sm:p-4 border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.4)] shadow-xl relative">
+                      <div className="flex items-center justify-between mb-2 px-1 text-[11px] text-[var(--fest-accent,#FDBF0F)] font-mono">
                         <span className="flex items-center gap-1.5 font-bold">
-                          <ShieldCheck className="w-3.5 h-3.5 text-[#FDBF0F]" />
+                          <ShieldCheck className="w-3.5 h-3.5 text-[var(--fest-accent,#FDBF0F)]" />
                           Official Ratified Render
                         </span>
                         <span className="uppercase text-[#F2F3E6]/60 text-[10px]">
@@ -234,7 +234,7 @@ export function PosterDownloadDialog({ result, theme }: PosterDownloadDialogProp
                   {/* Right Column: Templates Selection & Export Actions */}
                   <div className="lg:col-span-5 space-y-4">
                     <div>
-                      <span className="text-[10px] font-bold uppercase tracking-widest text-[#FDBF0F] block mb-1">
+                      <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--fest-accent,#FDBF0F)] block mb-1">
                         Select Layout &amp; Template
                       </span>
                       <h4 className="text-sm font-bold text-[#F2F3E6]">
@@ -253,14 +253,14 @@ export function PosterDownloadDialog({ result, theme }: PosterDownloadDialogProp
                             onClick={() => setSelectedTemplateId(tmpl.id)}
                             className={`w-full text-left p-3 rounded-xl border transition-all flex items-center justify-between gap-3 ${
                               isSelected
-                                ? 'bg-[#230D0F] border-[#FDBF0F] shadow-md shadow-[#FDBF0F]/10'
-                                : 'bg-[#1B090B] border-white/10 hover:border-[#BA1912]/50 hover:bg-[#230D0F]/40'
+                                ? 'bg-[var(--fest-card,#230D0F)] border-[var(--fest-accent,#FDBF0F)] shadow-md shadow-[rgba(var(--fest-accent-rgb,253,191,15),0.1)]'
+                                : 'bg-[var(--fest-surface,#1B090B)] border-white/10 hover:border-[rgba(var(--fest-secondary-rgb,186,25,18),0.5)] hover:bg-[var(--fest-card-hover,#281014)]'
                             }`}
                           >
                             <div className="flex items-center gap-3 min-w-0">
                               <div
                                 className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                                  isSelected ? 'bg-[#FDBF0F] text-[#1B090B]' : 'bg-[#230D0F] text-[#F2F3E6]/60'
+                                  isSelected ? 'bg-[var(--fest-accent,#FDBF0F)] text-[var(--fest-on-accent,#1B090B)]' : 'bg-[var(--fest-card,#230D0F)] text-[#F2F3E6]/60'
                                 }`}
                               >
                                 {tmpl.config.aspectRatio === '9:16' ? (
@@ -280,7 +280,7 @@ export function PosterDownloadDialog({ result, theme }: PosterDownloadDialogProp
                             </div>
                             <span
                               className={`text-[9px] font-bold uppercase px-2 py-0.5 rounded-full ${
-                                isSelected ? 'bg-[#FDBF0F] text-[#1B090B]' : 'bg-[#230D0F] text-[#FDBF0F]'
+                                isSelected ? 'bg-[var(--fest-accent,#FDBF0F)] text-[var(--fest-on-accent,#1B090B)]' : 'bg-[var(--fest-card,#230D0F)] text-[var(--fest-accent,#FDBF0F)]'
                               }`}
                             >
                               Released
@@ -296,16 +296,16 @@ export function PosterDownloadDialog({ result, theme }: PosterDownloadDialogProp
                         type="button"
                         disabled={Boolean(downloadingId) || !activeTemplate}
                         onClick={() => activeTemplate && void downloadPoster(activeTemplate)}
-                        className="w-full py-3 rounded-xl bg-[#BA1912] hover:bg-[#A91D3A] text-[#F2F3E6] text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-[#BA1912]/30 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="w-full py-3 rounded-xl bg-[var(--fest-secondary,#BA1912)] hover:bg-[var(--fest-primary,#A91D3A)] text-[#F2F3E6] text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {downloadingId === activeTemplate?.id ? (
                           <>
-                            <LoaderCircle className="h-4 w-4 animate-spin text-[#FDBF0F]" />
+                            <LoaderCircle className="h-4 w-4 animate-spin text-[var(--fest-accent,#FDBF0F)]" />
                             <span>Exporting High-Res PNG…</span>
                           </>
                         ) : (
                           <>
-                            <Download className="h-4 w-4 text-[#FDBF0F]" />
+                            <Download className="h-4 w-4 text-[var(--fest-accent,#FDBF0F)]" />
                             <span>Download Poster Asset (PNG)</span>
                           </>
                         )}
@@ -325,7 +325,7 @@ export function PosterDownloadDialog({ result, theme }: PosterDownloadDialogProp
                       <button
                         type="button"
                         onClick={handleWhatsAppCirculate}
-                        className="w-full py-2.5 rounded-xl bg-[#1B090B] hover:bg-[#230D0F] text-[#FDBF0F] text-xs font-semibold border border-[#FDBF0F]/30 flex items-center justify-center gap-2 transition-colors"
+                        className="w-full py-2.5 rounded-xl bg-[var(--fest-surface,#1B090B)] hover:bg-[var(--fest-card,#230D0F)] text-[var(--fest-accent,#FDBF0F)] text-xs font-semibold border border-[rgba(var(--fest-accent-rgb,253,191,15),0.3)] flex items-center justify-center gap-2 transition-colors"
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
                         <span>Circulate on WhatsApp</span>
@@ -343,7 +343,7 @@ export function PosterDownloadDialog({ result, theme }: PosterDownloadDialogProp
             </div>
 
             {/* Dialog Footer */}
-            <footer className="flex items-center justify-between border-t border-[#BA1912]/30 px-5 py-3 bg-[#230D0F]">
+            <footer className="flex items-center justify-between border-t border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)] px-5 py-3 bg-[var(--fest-card,#230D0F)]">
               <span className="text-[10px] text-[#F2F3E6]/60 font-mono">
                 Sanctified under Central Directorate • Lossless Export
               </span>
@@ -351,7 +351,7 @@ export function PosterDownloadDialog({ result, theme }: PosterDownloadDialogProp
                 type="button"
                 onClick={() => setOpen(false)}
                 disabled={Boolean(downloadingId)}
-                className="px-4 py-1.5 rounded-lg bg-[#1B090B] hover:bg-[#281014] text-[#F2F3E6] text-xs font-semibold border border-white/10 transition-colors disabled:opacity-50"
+                className="px-4 py-1.5 rounded-lg bg-[var(--fest-surface,#1B090B)] hover:bg-[var(--fest-card-hover,#281014)] text-[#F2F3E6] text-xs font-semibold border border-white/10 transition-colors disabled:opacity-50"
               >
                 Close
               </button>

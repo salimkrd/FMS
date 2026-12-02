@@ -43,6 +43,8 @@ export interface PointsLedgerEntry {
   status: 'COMMITTED' | 'REVERSED';
   publishedAt: string;
   reversalReason?: string;
+  scoringProfileId?: string;
+  scoringProfileVersion?: number;
 }
 
 export interface CompetitionRankInput {
@@ -55,6 +57,7 @@ export interface CompetitionRankInput {
   score: number;
   rank: 1 | 2 | 3 | null;
   grade: Grade;
+  officialPoints?: number;
 }
 
 export interface TeamAggregatePoints {

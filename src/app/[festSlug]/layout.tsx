@@ -3,6 +3,8 @@ import { notFound } from 'next/navigation';
 import '@/app/public/public.css';
 import { FestProvider } from '@/context/FestContext';
 import { FestivalService } from '@/services/festivalService';
+import { ThemeService } from '@/services/themeService';
+import { resolveFestivalScope } from '@/lib/firebase/festivalScope';
 import { RESERVED_FESTIVAL_SLUGS } from '@/domain/platformConfig';
 
 export const dynamic = 'force-dynamic';
@@ -42,5 +44,11 @@ export default async function ScopedFestivalLayout({ children, params }: LayoutP
     notFound();
   }
 
-  return <FestProvider initialFestival={festival}>{children}</FestProvider>;
+  const initialTheme = await ThemeService.getPublishedTheme(resolveFestivalScope(festival)).catch(() => null);
+
+  return (
+    <FestProvider initialFestival={festival} initialTheme={initialTheme}>
+      {children}
+    </FestProvider>
+  );
 }

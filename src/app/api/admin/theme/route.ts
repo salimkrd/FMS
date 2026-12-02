@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { AuthService } from '@/services/authService';
 import { ThemeService } from '@/services/themeService';
 import { resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
@@ -21,10 +22,17 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid request body.' }, { status: 400 });
     }
 
-    const validatedPatch = validatePublicThemePatch(body);
+    // Visual Elementor page sections/widgets are strictly restricted to Super Admin.
+    const { logoUrl: rawLogoUrl, ...restBody } = body;
+    const sanitizedBody: Partial<PublicThemeSettings> =
+      adminUser.role === 'SUPER_ADMIN'
+        ? restBody
+        : { ...restBody, builderSections: undefined };
 
-    if (body.logoUrl !== undefined) {
-      const cleanLogo = String(body.logoUrl || '').trim();
+    const validatedPatch = validatePublicThemePatch(sanitizedBody);
+
+    if (rawLogoUrl !== undefined) {
+      const cleanLogo = String(rawLogoUrl || '').trim();
       if (cleanLogo) {
         let parsed: URL;
         try {
@@ -40,6 +48,18 @@ export async function POST(req: NextRequest) {
     }
 
     await ThemeService.updateTheme(validatedPatch, idToken, scope);
+    try {
+      revalidatePath('/');
+      revalidatePath('/public');
+      revalidatePath('/public', 'layout');
+      revalidatePath('/gallery', 'layout');
+      if (scope.slug) {
+        revalidatePath(`/${scope.slug}`);
+        revalidatePath(`/${scope.slug}`, 'layout');
+      }
+    } catch {
+      // Ignore outside Next.js App Router runtime (e.g. direct route invocation in tests)
+    }
     return NextResponse.json({ success: true, patch: validatedPatch });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to save theme settings.';

@@ -22,7 +22,7 @@ import {
   type ScoringProfileSettings,
 } from '@/domain/platformConfig';
 import { SAHITHYOLSAV_LEGACY_SCORING_PROFILE } from '@/domain/scoring';
-import { getFestivalDocPath, resolveFestivalScope } from '@/lib/firebase/festivalScope';
+import { LEGACY_ROOT_FESTIVAL_ID, getFestivalDocPath, resolveFestivalScope } from '@/lib/firebase/festivalScope';
 import { AuthService } from '@/services/authService';
 import type { FestivalLocale, FestivalRecord, PublicThemeSettings } from '@/types/fest';
 import type { FirestoreUser } from '@/types/firestore';
@@ -91,13 +91,63 @@ export class FestivalService {
     return { ...(festDoc.data() as FestivalRecord), id: festDoc.id };
   }
 
+  static async getPrimaryRootFestival(): Promise<FestivalRecord> {
+    await syncWorkloadIdentityToken().catch(() => {});
+    const db = getAdminDb();
+    let name = 'Sahithyolsav 2025';
+    let year = '2025';
+    let updatedAt = new Date().toISOString();
+    let adminEmail: string | undefined;
+
+    if (db) {
+      const [themeSnap, adminsSnap] = await Promise.all([
+        db.doc('settings/publicTheme').get().catch(() => null),
+        db.collection('users').where('role', '==', 'ADMIN').get().catch(() => null),
+      ]);
+
+      if (themeSnap?.exists) {
+        const themeData = themeSnap.data() as Partial<PublicThemeSettings> & { updatedAt?: string };
+        if (themeData.festivalName?.trim()) name = themeData.festivalName.trim();
+        if (themeData.year?.trim()) year = themeData.year.trim();
+        if (themeData.updatedAt) updatedAt = themeData.updatedAt;
+      }
+
+      if (adminsSnap) {
+        const rootAdmin = adminsSnap.docs.find(d => {
+          const u = d.data() as Partial<FirestoreUser>;
+          return !u.festivalId || u.festivalId === LEGACY_ROOT_FESTIVAL_ID;
+        });
+        const email = (rootAdmin?.data() as Partial<FirestoreUser> | undefined)?.email;
+        if (email) adminEmail = email;
+      }
+    }
+
+    return {
+      id: LEGACY_ROOT_FESTIVAL_ID,
+      slug: LEGACY_ROOT_FESTIVAL_ID,
+      name,
+      year,
+      status: 'ACTIVE',
+      isDefault: true,
+      isLegacyRoot: true,
+      ...(adminEmail ? { adminEmail } : {}),
+      createdAt: updatedAt,
+      updatedAt,
+    };
+  }
+
   static async getFestivalById(festivalId: string): Promise<FestivalRecord | null> {
     await syncWorkloadIdentityToken().catch(() => {});
     const db = getAdminDb();
-    if (!db) return null;
+    if (!db) return festivalId === LEGACY_ROOT_FESTIVAL_ID ? this.getPrimaryRootFestival() : null;
 
     const festDoc = await db.collection('festivals').doc(festivalId).get();
-    if (!festDoc.exists) return null;
+    if (!festDoc.exists) {
+      if (festivalId === LEGACY_ROOT_FESTIVAL_ID) {
+        return this.getPrimaryRootFestival();
+      }
+      return null;
+    }
     return { ...(festDoc.data() as FestivalRecord), id: festDoc.id };
   }
 

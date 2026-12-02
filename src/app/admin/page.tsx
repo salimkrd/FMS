@@ -23,12 +23,28 @@ import {
   ArrowUpRight,
   Activity
 } from 'lucide-react';
-import { FestivalSettingsModal } from '@/components/domain/FestivalSettingsModal';
+import { FestivalSettingsModal, type FestivalSettingsTab } from '@/components/domain/FestivalSettingsModal';
 
 export default function AdminDashboardPage() {
   const { theme, participants, competitions, results, teams, schedules, portalUrls } = useFest();
   const adminBase = portalUrls.adminDashboard;
   const [themeModalOpen, setThemeModalOpen] = React.useState(false);
+  const [settingsInitialTab, setSettingsInitialTab] = React.useState<FestivalSettingsTab>('identity');
+
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const requested = new URLSearchParams(window.location.search).get('settings');
+    if (
+      requested === 'identity' ||
+      requested === 'appearance' ||
+      requested === 'sections' ||
+      requested === 'languages' ||
+      requested === 'scoring'
+    ) {
+      setSettingsInitialTab(requested);
+      setThemeModalOpen(true);
+    }
+  }, []);
 
   const publishedResults = results.filter(result => result.resultStatus === 'PUBLISHED');
   const completedCompetitionsCount = competitions.filter(competition => competition.scheduleStatus === 'COMPLETED').length;
@@ -81,6 +97,7 @@ export default function AdminDashboardPage() {
       <div className="mx-auto w-full max-w-[1440px] space-y-7 sm:space-y-8">
         <FestivalSettingsModal
           isOpen={themeModalOpen}
+          initialTab={settingsInitialTab}
           onClose={() => setThemeModalOpen(false)}
         />
 

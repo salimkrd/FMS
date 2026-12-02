@@ -15,9 +15,10 @@ import {
   recalculateTeamChampionship,
   CompetitionRankInput
 } from '@/domain/ledger';
-import { CompetitionType, getChampionshipPoints } from '@/domain/scoring';
+import { CompetitionType, getChampionshipPointsWithProfile } from '@/domain/scoring';
 import { FirestoreLeaderboardEntry } from '@/types/firestore';
 import { AuthService } from './authService';
+import { ScoringProfileService } from './scoringProfileService';
 
 export class PointsLedgerService {
   static async publishResultsPoints(params: {
@@ -30,6 +31,8 @@ export class PointsLedgerService {
         type: CompetitionType;
       };
       ranks: CompetitionRankInput[];
+      scoringProfileId?: string;
+      scoringProfileVersion?: number;
     }>;
     adminIdToken: string;
     scope?: FestivalScopeTarget;
@@ -47,6 +50,7 @@ export class PointsLedgerService {
       throw new Error('Database service unavailable.');
     }
 
+    const activeProfile = await ScoringProfileService.getActiveProfile(scope);
     let entriesCommitted = 0;
     for (const result of params.results) {
       const existingSnap = await getAdminFestivalCollection(db, scope, 'pointsLedger')
@@ -55,6 +59,8 @@ export class PointsLedgerService {
       const publishedAt = new Date().toISOString();
       const batch = db.batch();
       const expectedEntryIds = new Set(result.ranks.map(rank => `${result.resultId}_${rank.registrationId}`));
+      const stampedProfileId = result.scoringProfileId || activeProfile.id;
+      const stampedProfileVersion = result.scoringProfileVersion ?? activeProfile.version;
 
       existingSnap.docs.forEach(doc => {
         if (!expectedEntryIds.has(doc.id)) batch.delete(doc.ref);
@@ -78,9 +84,13 @@ export class PointsLedgerService {
           score: rank.score,
           rank: rank.rank,
           grade: rank.grade,
-          points: getChampionshipPoints(result.competition.type, rank.grade, rank.rank),
+          points: rank.officialPoints !== undefined
+            ? rank.officialPoints
+            : getChampionshipPointsWithProfile(result.competition.type, rank.grade, rank.rank, activeProfile),
           status: 'COMMITTED',
-          publishedAt
+          publishedAt,
+          scoringProfileId: stampedProfileId,
+          scoringProfileVersion: stampedProfileVersion,
         };
         batch.set(getAdminFestivalDoc(db, scope, 'pointsLedger', entryId), entryData);
       });
@@ -88,7 +98,9 @@ export class PointsLedgerService {
       batch.update(getAdminFestivalDoc(db, scope, 'results', result.resultId), {
         resultStatus: 'PUBLISHED',
         publishedDate: publishedAt,
-        publishedBy: adminUser.uid
+        publishedBy: adminUser.uid,
+        scoringProfileId: stampedProfileId,
+        scoringProfileVersion: stampedProfileVersion,
       });
       await batch.commit();
       entriesCommitted += result.ranks.length;
@@ -116,6 +128,8 @@ export class PointsLedgerService {
       type: CompetitionType;
     };
     ranks: CompetitionRankInput[];
+    scoringProfileId?: string;
+    scoringProfileVersion?: number;
     adminIdToken: string;
     scope?: FestivalScopeTarget;
   }): Promise<{ success: boolean; entriesCommitted: number }> {
@@ -134,6 +148,10 @@ export class PointsLedgerService {
       return { success: true, entriesCommitted: params.ranks.length };
     }
 
+    const activeProfile = await ScoringProfileService.getActiveProfile(scope);
+    const stampedProfileId = params.scoringProfileId || activeProfile.id;
+    const stampedProfileVersion = params.scoringProfileVersion ?? activeProfile.version;
+
     const batch = db.batch();
     const publishedAt = new Date().toISOString();
 
@@ -150,7 +168,6 @@ export class PointsLedgerService {
     params.ranks.forEach(rank => {
       const entryId = `${params.resultId}_${rank.registrationId}`;
       const docRef = getAdminFestivalDoc(db, scope, 'pointsLedger', entryId);
-      const officialPoints = (rank as { officialPoints?: number }).officialPoints;
 
       const entryData: PointsLedgerEntry = {
         id: entryId,
@@ -168,11 +185,13 @@ export class PointsLedgerService {
         score: rank.score,
         rank: rank.rank,
         grade: rank.grade,
-        points: officialPoints !== undefined
-          ? officialPoints
-          : getChampionshipPoints(params.competition.type, rank.grade, rank.rank),
+        points: rank.officialPoints !== undefined
+          ? rank.officialPoints
+          : getChampionshipPointsWithProfile(params.competition.type, rank.grade, rank.rank, activeProfile),
         status: 'COMMITTED',
-        publishedAt
+        publishedAt,
+        scoringProfileId: stampedProfileId,
+        scoringProfileVersion: stampedProfileVersion,
       };
 
       batch.set(docRef, entryData);
@@ -183,7 +202,9 @@ export class PointsLedgerService {
     batch.update(resultRef, {
       resultStatus: 'PUBLISHED',
       publishedDate: publishedAt,
-      publishedBy: adminUser.uid
+      publishedBy: adminUser.uid,
+      scoringProfileId: stampedProfileId,
+      scoringProfileVersion: stampedProfileVersion,
     });
 
     await batch.commit();

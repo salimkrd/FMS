@@ -8,15 +8,19 @@ import { PosterDownloadDialog } from '@/components/domain/PosterDownloadDialog';
 import { PublicLayout } from '@/components/layout/PublicLayout';
 import { PublicIcon, formatPublicFestivalDates } from '@/components/layout/PublicIcon';
 import { AnimatedBrandRibbon } from '@/components/domain/AnimatedBrandRibbon';
+import { DynamicHeroRibbon } from '@/components/domain/DynamicHeroRibbon';
+import { ElementorSectionRenderer } from '@/components/domain/ElementorSectionRenderer';
 import type { CompetitionResult, ResultRank } from '@/types/fest';
 import { getPodiumResultRanks } from '@/domain/publicResults';
 import { calculateTopScorers, type TopScorerRow } from '@/domain/topScorers';
-import { PUBLIC_I18N, isPublicSectionVisible } from '@/domain/publicI18n';
+import { PUBLIC_I18N, buildWidgetAnimationStyle, isPublicSectionVisible } from '@/domain/publicI18n';
+import { resolveGoogleFontFamily } from '@/domain/festivalFonts';
 
 export default function FestivalPublicHomePage() {
   const {
     theme,
     localizedTheme,
+    themeSyncState,
     activeLocale,
     teams,
     results,
@@ -177,13 +181,49 @@ export default function FestivalPublicHomePage() {
 
   const festivalTitle = localizedTheme.festivalName?.trim() || 'Festival';
   const institutionTitle = localizedTheme.institutionName?.trim() || t.venuePending;
+  const locationTitle = localizedTheme.location?.trim() || institutionTitle;
   const taglineTitle = localizedTheme.tagline?.trim() || '';
   const heroNarrative = localizedTheme.heroBannerText?.trim() || '';
 
   const heroLayout = theme.heroLayout || 'split';
   const containerMode = theme.containerMode || 'full-bleed';
-  const showHeroBadge = theme.showHeroBadge !== false;
+  const isThemeLoading = themeSyncState === 'loading';
+  const showHeroBadge = !isThemeLoading && theme.showHeroBadge !== false;
   const showHeroStats = theme.showHeroStats !== false;
+  const heroBackdropStyle = isThemeLoading ? 'gradient' : theme.heroBackdropStyle || (isLegacy ? 'halftone' : 'gradient');
+  const hasCustomHeroBg = !isThemeLoading && heroBackdropStyle === 'custom-image' && Boolean(theme.heroBackgroundImageUrl);
+  const useHalftoneHero = !isThemeLoading && heroBackdropStyle === 'halftone';
+  const heroShowHalo = !isThemeLoading && (theme.heroShowHalo ?? isLegacy);
+  const hasDisabledRibbonTrack = Boolean(theme.heroRibbonTracks?.some(tr => tr?.enabled === false));
+  const hasVisibleRibbonTrack = [0, 1, 2].some(i => theme.heroRibbonTracks?.[i]?.enabled !== false);
+  const hasCustomRibbonScale =
+    Boolean(theme.heroRibbonScalePercent && theme.heroRibbonScalePercent !== 100) ||
+    Boolean(theme.heroRibbonTracks?.some(tr => tr?.scalePercent !== undefined && tr.scalePercent !== 100));
+  const hasCustomRibbonTilt = Boolean(theme.heroRibbonTracks?.some(tr => tr?.rotationDeg !== undefined));
+  const hasCustomRibbonTracks = Boolean(
+    hasDisabledRibbonTrack ||
+      hasCustomRibbonScale ||
+      hasCustomRibbonTilt ||
+      theme.heroRibbonTracks?.some(tr => Boolean(tr?.imageUrl?.trim() || tr?.backgroundColor?.trim() || tr?.textColor?.trim()))
+  );
+  const showDynamicRibbon =
+    !isThemeLoading &&
+    theme.heroRibbonEnabled !== false &&
+    hasVisibleRibbonTrack &&
+    Boolean(theme.heroRibbonText?.trim() || hasCustomRibbonTracks || (!isLegacy && theme.heroRibbonEnabled));
+  const showLegacyBrandRibbon = !isThemeLoading && isLegacy && theme.heroRibbonEnabled !== false && !hasCustomRibbonTracks;
+  const hasAnyRibbon = showDynamicRibbon || showLegacyBrandRibbon;
+  const exposition = theme.themeExposition;
+  const showExpositionBand =
+    !isThemeLoading && showHero && ((isLegacy && exposition?.enabled !== false) || (!isLegacy && Boolean(exposition?.enabled)));
+  const resp = theme.responsive;
+  const sec2Align = exposition?.textAlign || 'center';
+  const sec2ContainerMax =
+    exposition?.containerWidth === 'narrow'
+      ? 'max-w-2xl'
+      : exposition?.containerWidth === 'wide'
+        ? 'max-w-6xl'
+        : 'max-w-4xl';
 
   return (
     <PublicLayout fullBleed>
@@ -200,22 +240,43 @@ export default function FestivalPublicHomePage() {
                 : 'w-full'
           }
         >
+          {/* ABOVE-HERO ELEMENTOR BUILDER CONTAINERS */}
+          <ElementorSectionRenderer
+            sections={theme.builderSections}
+            placement="above-hero"
+            locale={activeLocale}
+          />
+
           {/* HERO SECTION */}
           {showHero && (
             <section
               className={`relative z-20 w-full text-[#FFF8EE] overflow-x-clip overflow-y-visible border ${
-                isLegacy ? 'inspirath-halftone-hero' : 'client-hero-bg'
+                useHalftoneHero ? 'inspirath-halftone-hero' : 'client-hero-bg'
               }`}
               style={{
                 borderRadius: containerMode === 'full-bleed' ? '0px' : 'var(--fest-radius, 0.875rem)',
                 borderColor: 'var(--fest-container-border, #2A0C0C)',
+                ...(hasCustomHeroBg
+                  ? {
+                      backgroundColor: 'var(--fest-primary, #1B090B)',
+                      backgroundImage: `url("${theme.heroBackgroundImageUrl}")`,
+                      backgroundSize: 'cover',
+                      backgroundPosition: 'center',
+                      backgroundRepeat: 'no-repeat',
+                    }
+                  : {}),
               }}
               id="home"
             >
-              <div className={`max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 relative z-10 ${heroLayout === 'compact' ? 'pt-10 pb-12' : 'pt-14 sm:pt-20 pb-20 sm:pb-24'}`}>
-                <div className={`grid grid-cols-1 gap-10 items-center ${heroLayout === 'centered' ? 'text-center justify-items-center' : 'lg:grid-cols-12'}`}>
+              <div className={`max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 relative z-10 ${heroLayout === 'compact' ? 'pt-10 pb-12' : hasAnyRibbon ? 'pt-14 sm:pt-20 pb-24 sm:pb-28' : 'pt-14 sm:pt-20 pb-20 sm:pb-24'}`}>
+                <div className={`grid grid-cols-1 gap-8 sm:gap-10 items-center ${heroLayout === 'centered' ? 'text-center justify-items-center' : 'lg:grid-cols-12'}`}>
                   {/* Left Hero Identity Column */}
-                  <div className={`${heroLayout === 'centered' ? 'flex flex-col items-center max-w-3xl' : 'lg:col-span-7 flex flex-col items-start'}`}>
+                  <div
+                    data-mob-align={resp?.mobile?.heroTextAlign}
+                    data-tab-align={resp?.tablet?.heroTextAlign}
+                    data-desk-align={resp?.desktop?.heroTextAlign}
+                    className={`min-w-0 w-full ${heroLayout === 'centered' ? 'flex flex-col items-center max-w-3xl' : 'lg:col-span-7 flex flex-col items-start'}`}
+                  >
                     {/* Institution / Host Badge */}
                     {showHeroBadge && <div
                       className="inline-flex items-center gap-2 max-w-full px-3.5 py-1.5 rounded border shadow-sm mb-7"
@@ -225,15 +286,41 @@ export default function FestivalPublicHomePage() {
                       }}
                     >
                       <span
-                        className="w-2 h-2 rounded-full animate-pulse"
+                        className="w-2 h-2 rounded-full animate-pulse shrink-0"
                         style={{ backgroundColor: 'var(--fest-accent, #FDBF0F)' }}
                       />
-                      <span className="font-body text-sm sm:text-base font-semibold tracking-[0.04em] leading-snug text-[#FFF8EE]">
+                      <span className="font-body text-sm sm:text-base font-semibold tracking-[0.04em] leading-snug text-[#FFF8EE] break-words [overflow-wrap:anywhere]">
                         {institutionTitle}
                       </span>
                     </div>}
 
-                    {isLegacy ? (
+                    {theme.heroTitleImageUrl ? (
+                      <div className="w-full max-w-3xl mb-8 space-y-3 min-w-0">
+                        <img
+                          src={theme.heroTitleImageUrl}
+                          alt={festivalTitle}
+                          className="w-full h-auto max-h-52 object-contain object-left select-none"
+                        />
+                        {taglineTitle && (
+                          <p
+                            className="text-base sm:text-xl font-bold tracking-wide break-words [overflow-wrap:anywhere]"
+                            style={{ color: 'var(--fest-accent, #FDBF0F)' }}
+                          >
+                            {taglineTitle}
+                          </p>
+                        )}
+                        {heroNarrative && heroLayout !== 'compact' && (
+                          <p className="fest-hero-body text-white/85 leading-relaxed max-w-2xl whitespace-pre-line break-words [overflow-wrap:anywhere]">
+                            {heroNarrative}
+                          </p>
+                        )}
+                      </div>
+                    ) : isThemeLoading ? (
+                      <div className="w-full max-w-2xl mb-8 space-y-4">
+                        <div className="h-12 sm:h-16 w-3/4 rounded-xl bg-white/10 animate-pulse" />
+                        <div className="h-5 w-1/2 rounded-lg bg-white/10 animate-pulse" />
+                      </div>
+                    ) : isLegacy && !theme.updatedAt ? (
                       <div className="w-full max-w-3xl mb-10">
                         <Image
                           src="/images/theme.png"
@@ -245,20 +332,20 @@ export default function FestivalPublicHomePage() {
                         />
                       </div>
                     ) : (
-                      <div className="w-full max-w-3xl mb-8 space-y-3">
-                        <h1 className="font-brand festival-name text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white uppercase leading-tight">
+                      <div className="w-full max-w-3xl mb-8 space-y-3 min-w-0">
+                        <h1 className="font-brand festival-name fest-hero-title font-extrabold tracking-tight text-white uppercase leading-tight break-words [overflow-wrap:anywhere]">
                           {festivalTitle}
                         </h1>
                         {taglineTitle && (
                           <p
-                            className="text-base sm:text-xl font-bold tracking-wide"
+                            className="text-base sm:text-xl font-bold tracking-wide break-words [overflow-wrap:anywhere]"
                             style={{ color: 'var(--fest-accent, #FDBF0F)' }}
                           >
                             {taglineTitle}
                           </p>
                         )}
                         {heroNarrative && heroLayout !== 'compact' && (
-                          <p className="text-sm sm:text-base text-white/85 leading-relaxed max-w-2xl">
+                          <p className="fest-hero-body text-white/85 leading-relaxed max-w-2xl whitespace-pre-line break-words [overflow-wrap:anywhere]">
                             {heroNarrative}
                           </p>
                         )}
@@ -268,7 +355,7 @@ export default function FestivalPublicHomePage() {
                     {/* Dates & Location Badges */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 max-w-lg w-full mb-9">
                       <div
-                        className="flex items-center gap-3.5 py-3 px-4 rounded-xl bg-[#1A080B]/75 border backdrop-blur-md shadow-md min-w-0 w-full"
+                        className="flex items-center gap-3.5 py-3 px-4 rounded-xl bg-[rgba(var(--fest-surface-rgb,26,8,11),0.75)] border backdrop-blur-md shadow-md min-w-0 w-full"
                         style={{ borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35)' }}
                       >
                         <div
@@ -288,7 +375,7 @@ export default function FestivalPublicHomePage() {
                       </div>
 
                       <div
-                        className="flex items-center gap-3.5 py-3 px-4 rounded-xl bg-[#1A080B]/75 border backdrop-blur-md shadow-md min-w-0 w-full"
+                        className="flex items-center gap-3.5 py-3 px-4 rounded-xl bg-[rgba(var(--fest-surface-rgb,26,8,11),0.75)] border backdrop-blur-md shadow-md min-w-0 w-full"
                         style={{ borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35)' }}
                       >
                         <div
@@ -302,14 +389,18 @@ export default function FestivalPublicHomePage() {
                         </div>
                         <div className="flex flex-col min-w-0 justify-center">
                           <span className="text-xs sm:text-[13px] font-bold text-[#FFF8EE] tracking-tight leading-snug whitespace-normal break-words">
-                            {isLegacy ? (
+                            {localizedTheme.location?.trim() ? (
+                              locationTitle
+                            ) : isThemeLoading ? (
+                              <span className="opacity-70">{t.venuePending}</span>
+                            ) : isLegacy ? (
                               <>
                                 Madin Suffa Campus
                                 <br />
                                 Vavoor Edavannapara
                               </>
                             ) : (
-                              institutionTitle
+                              locationTitle
                             )}
                           </span>
                         </div>
@@ -320,7 +411,7 @@ export default function FestivalPublicHomePage() {
                     <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 w-full sm:w-auto">
                       {showResults && (
                         <Link
-                          className="px-7 py-3.5 rounded text-[#1A080B] font-body text-sm sm:text-base uppercase tracking-wider font-bold shadow-lg border-2 inline-flex items-center justify-center gap-2.5 group cursor-pointer leading-none whitespace-nowrap w-full sm:w-auto transition-transform hover:scale-[1.01]"
+                          className="px-7 py-3.5 rounded text-[var(--fest-on-accent,#1A080B)] font-body text-sm sm:text-base uppercase tracking-wider font-bold shadow-lg border-2 inline-flex items-center justify-center gap-2.5 group cursor-pointer leading-none whitespace-nowrap w-full sm:w-auto transition-transform hover:scale-[1.01]"
                           style={{
                             backgroundColor: 'var(--fest-accent, #FDBF0F)',
                             borderColor: 'var(--fest-accent, #FDBF0F)',
@@ -328,8 +419,8 @@ export default function FestivalPublicHomePage() {
                           data-path="results-directory"
                           href="#results-directory"
                         >
-                          <PublicIcon name="verified" className="text-[20px] text-[#1A080B]" />
-                          <span className="tracking-wide">{t.exploreResults}</span>
+                          <PublicIcon name="verified" className="text-[20px] text-[var(--fest-on-accent,#1A080B)]" />
+                          <span className="tracking-wide">{theme.heroPrimaryCtaLabel?.trim() || t.exploreResults}</span>
                         </Link>
                       )}
 
@@ -341,28 +432,75 @@ export default function FestivalPublicHomePage() {
                           href="#team-championship"
                         >
                           <PublicIcon name="leaderboard" className="text-[20px] text-[var(--fest-accent,#FDBF0F)]" />
-                          <span className="tracking-wide">{t.teamChampionship}</span>
+                          <span className="tracking-wide">{theme.heroSecondaryCtaLabel?.trim() || t.teamChampionship}</span>
                         </Link>
                       )}
                     </div>
                   </div>
 
                   {/* Right Hero Visual */}
-                  {(isLegacy || (showHeroStats && heroLayout !== 'compact')) && (
-                  <div className={`${heroLayout === 'centered' ? 'w-full max-w-md' : 'lg:col-span-5'} relative flex items-center justify-center py-2`}>
-                    {isLegacy ? (
+                  {(() => {
+                    const hasHeroRightBuilder = (theme.builderSections || []).some(
+                      s => s.placement === 'hero-right' && s.visible !== false
+                    );
+                    if (!isLegacy && !hasHeroRightBuilder && !theme.heroArtworkUrl && (!showHeroStats || heroLayout === 'compact')) {
+                      return null;
+                    }
+                    return (
+                  <div
+                    data-mob-hide={resp?.mobile?.hideHeroArtwork ? 'true' : undefined}
+                    data-tab-hide={resp?.tablet?.hideHeroArtwork ? 'true' : undefined}
+                    data-desk-hide={resp?.desktop?.hideHeroArtwork ? 'true' : undefined}
+                    className={`${heroLayout === 'centered' ? 'w-full max-w-md' : 'lg:col-span-5'} relative flex flex-col items-center justify-center gap-4 py-2 min-w-0`}
+                  >
+                    {heroShowHalo && (
+                      <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                        <div className="sm:w-[450px] sm:h-[450px] rounded-full border border-[rgba(var(--fest-accent-rgb,253,191,15),0.3)] opacity-50 w-[460px] h-[460px] animated-halo" />
+                        <div className="rounded-full border border-[rgba(var(--fest-accent-rgb,253,191,15),0.15)] opacity-30 w-[520px] h-[520px]" />
+                      </div>
+                    )}
+                    {hasHeroRightBuilder ? (
+                      <div className="relative z-10 w-full">
+                        <ElementorSectionRenderer
+                          sections={theme.builderSections}
+                          placement="hero-right"
+                          locale={activeLocale}
+                        />
+                      </div>
+                    ) : theme.heroArtworkUrl ? (
+                      <div className="relative z-10 w-full flex flex-col items-center max-w-lg">
+                        <img
+                          src={theme.heroArtworkUrl}
+                          alt={`${festivalTitle} Artwork`}
+                          className="w-full max-w-md h-auto object-contain select-none drop-shadow-2xl"
+                          style={buildWidgetAnimationStyle(
+                            theme.heroArtworkAnimation || {
+                              preset: 'float-slow',
+                              durationMs: 3800,
+                              delayMs: 0,
+                              iteration: 'infinite',
+                            }
+                          )}
+                        />
+                      </div>
+                    ) : isThemeLoading ? (
+                      <div className="relative z-10 w-full max-w-sm aspect-square rounded-3xl border border-white/10 bg-white/5 animate-pulse" />
+                    ) : isLegacy ? (
                       <>
-                        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                          <div className="sm:w-[450px] sm:h-[450px] rounded-full border border-[#FDBF0F]/30 opacity-50 w-[460px] h-[460px] animated-halo" />
-                          <div className="rounded-full border border-[#FDBF0F]/15 opacity-30 w-[520px] h-[520px]" />
-                        </div>
                         <div className="relative z-10 w-full flex flex-col items-center max-w-lg">
                           <div
                             className="w-full flex justify-center pendulum-lamp"
-                            style={{
-                              transformOrigin: 'center top',
-                              animation: '4.2s ease-in-out 0s infinite alternate none running lampSwing',
-                            }}
+                            style={
+                              theme.heroArtworkAnimation
+                                ? {
+                                    transformOrigin: 'center top',
+                                    ...buildWidgetAnimationStyle(theme.heroArtworkAnimation),
+                                  }
+                                : {
+                                    transformOrigin: 'center top',
+                                    animation: '4.2s ease-in-out 0s infinite alternate none running lampSwing',
+                                  }
+                            }
                           >
                             <Image
                               src="/images/lamp.png"
@@ -381,7 +519,7 @@ export default function FestivalPublicHomePage() {
                       </>
                     ) : (
                       <div
-                        className="public-dynamic-card w-full max-w-sm border p-8 bg-[#12060A]/75 text-center shadow-2xl space-y-5"
+                        className="relative z-10 public-dynamic-card w-full max-w-sm border p-8 bg-[rgba(var(--fest-surface-rgb,18,6,10),0.75)] text-center shadow-2xl space-y-5"
                         style={{
                           borderRadius: 'var(--fest-radius, 1.5rem)',
                           borderColor: 'var(--fest-container-border, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.45))',
@@ -395,7 +533,7 @@ export default function FestivalPublicHomePage() {
                           />
                         ) : (
                           <div
-                            className="mx-auto h-32 w-32 rounded-3xl flex items-center justify-center text-5xl font-extrabold text-[#1A080B] shadow-xl"
+                            className="mx-auto h-32 w-32 rounded-3xl flex items-center justify-center text-5xl font-extrabold text-[var(--fest-on-accent,#1A080B)] shadow-xl"
                             style={{ backgroundColor: 'var(--fest-accent, #FDBF0F)' }}
                           >
                             {festivalTitle.charAt(0).toUpperCase()}
@@ -426,42 +564,144 @@ export default function FestivalPublicHomePage() {
                       </div>
                     )}
                   </div>
+                    );
+                  })()}
+                </div>
+              </div>
+
+              <div
+                data-mob-hide={resp?.mobile?.hideHeroRibbon ? 'true' : undefined}
+                data-tab-hide={resp?.tablet?.hideHeroRibbon ? 'true' : undefined}
+                data-desk-hide={resp?.desktop?.hideHeroRibbon ? 'true' : undefined}
+              >
+                {showLegacyBrandRibbon && <AnimatedBrandRibbon />}
+                {showDynamicRibbon && (
+                  <DynamicHeroRibbon
+                    text={theme.heroRibbonText || festivalTitle}
+                    tracks={theme.heroRibbonTracks}
+                    scalePercent={theme.heroRibbonScalePercent}
+                  />
+                )}
+              </div>
+            </section>
+          )}
+
+          {/* Thematic Exposition Band ("The Idea Behind the Theme") */}
+          {showExpositionBand && (
+            <section
+              className={`relative z-0 w-full border-b border-black/15 pb-12 sm:pb-16 overflow-x-clip ${
+                hasAnyRibbon ? 'pt-24 sm:pt-28' : 'pt-12 sm:pt-16'
+              }`}
+              style={{
+                backgroundColor: exposition?.backgroundColor || 'var(--fest-accent, #FDBF0F)',
+                color: exposition?.textColor || '#1A080B',
+              }}
+            >
+              <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
+                <div
+                  data-mob-align={resp?.mobile?.section2TextAlign || sec2Align}
+                  data-tab-align={resp?.tablet?.section2TextAlign || sec2Align}
+                  data-desk-align={resp?.desktop?.section2TextAlign || sec2Align}
+                  className={`${sec2ContainerMax} mx-auto flex flex-col min-w-0 ${
+                    sec2Align === 'left'
+                      ? 'text-left items-start'
+                      : sec2Align === 'right'
+                        ? 'text-right items-end'
+                        : 'text-center items-center'
+                  }`}
+                >
+                  <div className="inline-flex items-center gap-2.5 mb-4 max-w-full">
+                    <span className="w-1.5 h-1.5 rounded-full bg-current opacity-80 shrink-0" />
+                    <span className="font-body text-[11px] sm:text-xs uppercase tracking-[0.16em] sm:tracking-[0.24em] font-extrabold px-3 py-1 rounded border border-current/25 bg-black/5 break-words [overflow-wrap:anywhere]">
+                      {exposition?.eyebrow?.trim() || 'The Idea Behind the Theme'}
+                    </span>
+                    <span className="w-1.5 h-1.5 rounded-full bg-current opacity-80 shrink-0" />
+                  </div>
+                  <h2
+                    className="font-cinematic-editorial fest-sec2-head font-extrabold tracking-[0.06em] sm:tracking-[0.14em] mb-4 uppercase drop-shadow-sm max-w-full break-words [overflow-wrap:anywhere]"
+                    style={
+                      exposition?.headingFont
+                        ? { fontFamily: resolveGoogleFontFamily(exposition.headingFont, 'var(--fest-heading-font)') }
+                        : undefined
+                    }
+                  >
+                    {exposition?.heading?.trim() || (isLegacy ? 'Proactive Paradigms' : festivalTitle)}
+                  </h2>
+                  <div className="w-16 h-1 bg-current mb-6 sm:mb-8 rounded-full opacity-30" />
+                  <p
+                    className="font-editorial fest-sec2-body opacity-90 leading-relaxed max-w-3xl font-medium whitespace-pre-line break-words [overflow-wrap:anywhere]"
+                    style={
+                      exposition?.bodyFont
+                        ? { fontFamily: resolveGoogleFontFamily(exposition.bodyFont, 'var(--fest-body-font)') }
+                        : undefined
+                    }
+                  >
+                    {exposition?.body?.trim() ||
+                      (isLegacy
+                        ? '“Proactive Paradigms” represents a shift from reacting to problems after they emerge to anticipating challenges and preparing meaningful solutions in advance. It calls upon Ulama to understand changing realities and create relevant approaches across education, public life, human rights and media.'
+                        : heroNarrative || `${festivalTitle} celebrates creativity, literature, stage artistry, and healthy team competition.`)}
+                  </p>
+
+                  {Array.isArray(exposition?.blocks) && exposition.blocks.length > 0 && (
+                    <div
+                      className={`mt-8 w-full grid grid-cols-1 gap-4 ${
+                        exposition.blocks.length >= 2 ? 'md:grid-cols-2' : ''
+                      }`}
+                    >
+                      {exposition.blocks.map(blk => (
+                        <div
+                          key={blk.id}
+                          className={`min-w-0 rounded-2xl border border-black/15 p-5 shadow-sm overflow-hidden ${
+                            blk.align === 'left'
+                              ? 'text-left'
+                              : blk.align === 'right'
+                                ? 'text-right'
+                                : 'text-center'
+                          }`}
+                          style={{
+                            backgroundColor: blk.backgroundColor || 'rgba(255,255,255,0.28)',
+                            color: blk.textColor || exposition?.textColor || '#1A080B',
+                          }}
+                        >
+                          {blk.heading && (
+                            <h3
+                              className="font-cinematic-editorial text-base sm:text-lg font-extrabold uppercase tracking-wide mb-2 break-words [overflow-wrap:anywhere]"
+                              style={
+                                exposition?.headingFont
+                                  ? { fontFamily: resolveGoogleFontFamily(exposition.headingFont, 'var(--fest-heading-font)') }
+                                  : undefined
+                              }
+                            >
+                              {blk.heading}
+                            </h3>
+                          )}
+                          {blk.body && (
+                            <p
+                              className="font-editorial text-sm sm:text-base leading-relaxed opacity-90 whitespace-pre-line break-words [overflow-wrap:anywhere]"
+                              style={
+                                exposition?.bodyFont
+                                  ? { fontFamily: resolveGoogleFontFamily(exposition.bodyFont, 'var(--fest-body-font)') }
+                                  : undefined
+                              }
+                            >
+                              {blk.body}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </div>
               </div>
-
-              {isLegacy && <AnimatedBrandRibbon />}
             </section>
           )}
 
-          {/* Legacy Thematic Exposition */}
-          {isLegacy && showHero && (
-            <section
-              className="relative z-0 w-full border-b border-[#D69700] pt-24 sm:pt-28 pb-14 sm:pb-16"
-              style={{ backgroundColor: 'var(--fest-accent, #FDBF0F)' }}
-            >
-              <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
-                <div className="max-w-4xl mx-auto text-center">
-                  <div className="inline-flex items-center gap-2.5 mb-5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#4A0A1C]" />
-                    <span className="font-body text-xs uppercase tracking-[0.24em] text-[#4A0A1C] font-extrabold px-3 py-1 rounded border border-[#4A0A1C]/30 bg-[#F5B300]/80">
-                      The Idea Behind the Theme
-                    </span>
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#4A0A1C]" />
-                  </div>
-                  <h2 className="font-cinematic-editorial text-2xl sm:text-4xl font-extrabold text-[#1A080B] tracking-[0.16em] mb-4 uppercase drop-shadow-sm">
-                    Proactive Paradigms
-                  </h2>
-                  <div className="w-16 h-1 bg-[#4A0A1C] mx-auto mb-8 rounded-full opacity-30" />
-                  <p className="font-editorial text-base md:text-lg text-[#2D1217] leading-relaxed max-w-3xl mx-auto font-medium text-center">
-                    “Proactive Paradigms” represents a shift from reacting to problems after they emerge to anticipating
-                    challenges and preparing meaningful solutions in advance. It calls upon Ulama to understand changing
-                    realities and create relevant approaches across education, public life, human rights and media.
-                  </p>
-                </div>
-              </div>
-            </section>
-          )}
+          {/* AFTER-HERO ELEMENTOR BUILDER CONTAINERS */}
+          <ElementorSectionRenderer
+            sections={theme.builderSections}
+            placement="after-hero"
+            locale={activeLocale}
+          />
 
           {/* RESULTS & STANDINGS CONSOLE */}
           {(showChampionship || showResults) && (
@@ -512,15 +752,15 @@ export default function FestivalPublicHomePage() {
                       </div>
 
                       {teamsSyncState === 'loading' ? (
-                        <div className="public-dynamic-card p-5 sm:p-6 rounded-lg bg-[#4A0A1C]/60 border border-white/15 text-center">
+                        <div className="public-dynamic-card p-5 sm:p-6 rounded-lg bg-[rgba(var(--fest-primary-rgb,74,10,28),0.6)] border border-white/15 text-center">
                           <p className="text-sm font-semibold text-[#FFF8EE]">{t.loadingText}</p>
                         </div>
                       ) : teamsSyncState === 'error' ? (
-                        <div className="public-dynamic-card p-5 sm:p-6 rounded-lg bg-[#4A0A1C]/60 border border-white/15 text-center">
+                        <div className="public-dynamic-card p-5 sm:p-6 rounded-lg bg-[rgba(var(--fest-primary-rgb,74,10,28),0.6)] border border-white/15 text-center">
                           <p className="text-sm font-semibold text-[#FFF8EE]">Championship standings are temporarily unavailable.</p>
                         </div>
                       ) : sortedTeams.length === 0 ? (
-                        <div className="public-dynamic-card p-5 sm:p-6 rounded-lg bg-[#4A0A1C]/60 border border-white/15 text-center">
+                        <div className="public-dynamic-card p-5 sm:p-6 rounded-lg bg-[rgba(var(--fest-primary-rgb,74,10,28),0.6)] border border-white/15 text-center">
                           <PublicIcon name="leaderboard" className="text-[var(--fest-accent,#FDBF0F)] text-[36px] mb-2 inline-block" />
                           <h4 className="text-base font-bold text-[#FFF8EE]">Championship Standings Awaiting Tabulation</h4>
                         </div>
@@ -530,7 +770,7 @@ export default function FestivalPublicHomePage() {
                           return (
                             <div
                               key={team.id}
-                              className={`public-dynamic-card bg-[#4A0A1C]/85 text-[#FFF8EE] rounded-lg p-3 sm:p-4 shadow-lg flex items-center justify-between gap-3 ${
+                              className={`public-dynamic-card bg-[rgba(var(--fest-primary-rgb,74,10,28),0.85)] text-[#FFF8EE] rounded-lg p-3 sm:p-4 shadow-lg flex items-center justify-between gap-3 ${
                                 isLeader ? 'border-2' : 'border'
                               }`}
                               style={{
@@ -542,7 +782,7 @@ export default function FestivalPublicHomePage() {
                               <div className="flex min-w-0 items-center gap-3">
                                 <div
                                   className={`w-12 h-12 shrink-0 rounded-lg flex flex-col items-center justify-center font-bold ${
-                                    isLeader ? 'text-[#1A080B]' : 'bg-[#1D0B0F] text-[#FDBF0F] border border-white/20'
+                                    isLeader ? 'text-[var(--fest-on-accent,#1A080B)]' : 'bg-[var(--fest-surface,#1D0B0F)] text-[var(--fest-accent,#FDBF0F)] border border-white/20'
                                   }`}
                                   style={isLeader ? { backgroundColor: 'var(--fest-accent, #FDBF0F)' } : undefined}
                                 >
@@ -590,7 +830,7 @@ export default function FestivalPublicHomePage() {
                       </div>
 
                       <div
-                        className="public-dynamic-card bg-[#4A0A1C]/90 text-[#FFF8EE] rounded-lg p-4 sm:p-5 border shadow-lg mt-1"
+                        className="public-dynamic-card bg-[rgba(var(--fest-primary-rgb,74,10,28),0.9)] text-[#FFF8EE] rounded-lg p-4 sm:p-5 border shadow-lg mt-1"
                         style={{ borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35)' }}
                       >
                         <p className="text-[13px] text-[#FFF8EE]/90 mb-4">{t.finderHelp}</p>
@@ -606,7 +846,7 @@ export default function FestivalPublicHomePage() {
                                 {t.categoryDivision}
                               </label>
                               <select
-                                className="w-full bg-[#1A080B] border border-white/25 rounded px-3.5 py-3 text-sm font-body text-[#FFF8EE] font-medium focus:outline-none cursor-pointer"
+                                className="w-full bg-[var(--fest-surface,#1A080B)] border border-white/25 rounded px-3.5 py-3 text-sm font-body text-[#FFF8EE] font-medium focus:outline-none cursor-pointer"
                                 id="finder-category"
                                 value={finderCategory}
                                 onChange={e => {
@@ -632,7 +872,7 @@ export default function FestivalPublicHomePage() {
                                 {t.competitionEvent}
                               </label>
                               <select
-                                className="w-full bg-[#1A080B] border border-white/25 rounded px-3.5 py-3 text-sm font-body text-[#FFF8EE] font-medium focus:outline-none cursor-pointer"
+                                className="w-full bg-[var(--fest-surface,#1A080B)] border border-white/25 rounded px-3.5 py-3 text-sm font-body text-[#FFF8EE] font-medium focus:outline-none cursor-pointer"
                                 id="finder-event"
                                 value={finderEvent}
                                 onChange={e => setFinderEvent(e.target.value)}
@@ -650,7 +890,7 @@ export default function FestivalPublicHomePage() {
                           <div className="flex gap-2 pt-1">
                             <div className="relative flex-1">
                               <input
-                                className="w-full bg-[#1A080B] border border-white/25 rounded px-4 py-3 text-sm font-body text-[#FFF8EE] placeholder:text-[#FFF8EE]/50 focus:outline-none"
+                                className="w-full bg-[var(--fest-surface,#1A080B)] border border-white/25 rounded px-4 py-3 text-sm font-body text-[#FFF8EE] placeholder:text-[#FFF8EE]/50 focus:outline-none"
                                 id="finder-input"
                                 placeholder={t.finderPlaceholder}
                                 type="text"
@@ -659,21 +899,21 @@ export default function FestivalPublicHomePage() {
                               />
                             </div>
                             <button
-                              className="px-5 sm:px-7 py-3 border rounded font-body text-sm font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-md cursor-pointer text-[#1A080B] whitespace-nowrap"
+                              className="px-5 sm:px-7 py-3 border rounded font-body text-sm font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-md cursor-pointer text-[var(--fest-on-accent,#1A080B)] whitespace-nowrap"
                               style={{
                                 backgroundColor: 'var(--fest-accent, #FDBF0F)',
                                 borderColor: 'var(--fest-accent, #FDBF0F)',
                               }}
                               type="submit"
                             >
-                              <PublicIcon name="search" className="text-[20px] text-[#1A080B]" />
+                              <PublicIcon name="search" className="text-[20px] text-[var(--fest-on-accent,#1A080B)]" />
                               <span>{t.lookupButton}</span>
                             </button>
                           </div>
                         </form>
 
                         <div
-                          className="mt-4 sm:mt-5 p-3 sm:p-4 rounded bg-[#1A080B] border"
+                          className="mt-4 sm:mt-5 p-3 sm:p-4 rounded bg-[var(--fest-surface,#1A080B)] border"
                           style={{ borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35)' }}
                           id="finder-preview"
                         >
@@ -702,7 +942,7 @@ export default function FestivalPublicHomePage() {
                                 </div>
                                 <div className="text-right shrink-0">
                                   <span
-                                    className="inline-block px-3 py-1 text-[#1A080B] text-sm font-bold rounded shadow-sm"
+                                    className="inline-block px-3 py-1 text-[var(--fest-on-accent,#1A080B)] text-sm font-bold rounded shadow-sm"
                                     style={{ backgroundColor: 'var(--fest-accent, #FDBF0F)' }}
                                   >
                                     {matchedRecord.rank.rank ? `${t.rankLabel} ${matchedRecord.rank.rank}` : 'Contestant'} • {t.gradeLabel} {matchedRecord.rank.grade || '—'}
@@ -741,17 +981,17 @@ export default function FestivalPublicHomePage() {
               <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
                 <div className="text-center max-w-3xl mx-auto mb-10">
                   <div className="inline-flex items-center gap-2 mb-3">
-                    <span className="w-2 h-2 rounded-full bg-[#4A0A1C] animate-pulse" />
-                    <span className="font-body text-xs uppercase tracking-[0.2em] text-[#4A0A1C] font-extrabold bg-black/5 px-3.5 py-1 rounded border border-black/15">
+                    <span className="w-2 h-2 rounded-full bg-[var(--fest-primary,#4A0A1C)] animate-pulse" />
+                    <span className="font-body text-xs uppercase tracking-[0.2em] text-[var(--fest-on-accent,#4A0A1C)] font-extrabold bg-black/5 px-3.5 py-1 rounded border border-black/15">
                       {t.latestResultsEyebrow}
                     </span>
-                    <span className="w-2 h-2 rounded-full bg-[#4A0A1C] animate-pulse" />
+                    <span className="w-2 h-2 rounded-full bg-[var(--fest-primary,#4A0A1C)] animate-pulse" />
                   </div>
-                  <h2 className="font-cinematic-editorial text-2xl sm:text-4xl font-extrabold text-[#1A080B] tracking-[0.12em] uppercase">
+                  <h2 className="font-cinematic-editorial text-2xl sm:text-4xl font-extrabold text-[var(--fest-on-accent,#1A080B)] tracking-[0.12em] uppercase">
                     {t.latestResultsTitle}
                   </h2>
-                  <div className="w-16 h-1 bg-[#4A0A1C] mx-auto my-3 rounded-full opacity-30" />
-                  <p className="font-body text-sm sm:text-base text-[#2D1217] font-medium leading-relaxed">
+                  <div className="w-16 h-1 bg-[var(--fest-primary,#4A0A1C)] mx-auto my-3 rounded-full opacity-30" />
+                  <p className="font-body text-sm sm:text-base text-[var(--fest-on-accent,#2D1217)] font-medium leading-relaxed">
                     {t.latestResultsSubtitle}
                   </p>
 
@@ -761,8 +1001,8 @@ export default function FestivalPublicHomePage() {
                       onClick={() => setActiveDivisionTab('ALL')}
                       className={`px-4 py-1.5 rounded-full font-body text-xs uppercase tracking-wider transition-all cursor-pointer ${
                         activeDivisionTab === 'ALL'
-                          ? 'bg-[#1A080B] text-white font-bold shadow-sm'
-                          : 'bg-black/10 text-[#1A080B] hover:bg-[#1A080B] hover:text-white font-semibold'
+                          ? 'bg-[var(--fest-surface,#1A080B)] text-white font-bold shadow-sm'
+                          : 'bg-black/10 text-[var(--fest-on-accent,#1A080B)] hover:bg-[var(--fest-surface,#1A080B)] hover:text-white font-semibold'
                       }`}
                     >
                       {t.allEventsTab}
@@ -775,8 +1015,8 @@ export default function FestivalPublicHomePage() {
                         onClick={() => setActiveDivisionTab(cat.name)}
                         className={`px-4 py-1.5 rounded-full font-body text-xs uppercase tracking-wider transition-all cursor-pointer ${
                           activeDivisionTab === cat.name
-                            ? 'bg-[#1A080B] text-white font-bold shadow-sm'
-                            : 'bg-black/10 text-[#1A080B] hover:bg-[#1A080B] hover:text-white font-semibold'
+                            ? 'bg-[var(--fest-surface,#1A080B)] text-white font-bold shadow-sm'
+                            : 'bg-black/10 text-[var(--fest-on-accent,#1A080B)] hover:bg-[var(--fest-surface,#1A080B)] hover:text-white font-semibold'
                         }`}
                       >
                         {cat.name}
@@ -787,12 +1027,12 @@ export default function FestivalPublicHomePage() {
 
                 {resultsSyncState === 'loading' ? (
                   <div className="max-w-md mx-auto text-center py-12 px-6 rounded-xl bg-black/10 border border-black/15">
-                    <p className="text-sm font-semibold text-[#1A080B]">{t.loadingText}</p>
+                    <p className="text-sm font-semibold text-[var(--fest-on-accent,#1A080B)]">{t.loadingText}</p>
                   </div>
                 ) : filteredLatestResults.length === 0 ? (
                   <div className="max-w-md mx-auto text-center py-12 px-6 rounded-xl bg-black/10 border border-black/15">
-                    <PublicIcon name="rate_review" className="text-[#1A080B] text-[40px] block mb-2" />
-                    <h4 className="text-lg font-bold text-[#1A080B]">{t.noResultsTitle}</h4>
+                    <PublicIcon name="rate_review" className="text-[var(--fest-on-accent,#1A080B)] text-[40px] block mb-2" />
+                    <h4 className="text-lg font-bold text-[var(--fest-on-accent,#1A080B)]">{t.noResultsTitle}</h4>
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-6xl mx-auto">
@@ -803,7 +1043,7 @@ export default function FestivalPublicHomePage() {
                           key={res.id}
                           className="public-dynamic-card text-[#FFF8EE] rounded-xl p-4 sm:p-5 border shadow-xl flex flex-col justify-between"
                           style={{
-                            background: 'linear-gradient(145deg, var(--fest-primary, #4A0A1C) 0%, #1F0D12 100%)',
+                            background: 'linear-gradient(145deg, var(--fest-primary, #4A0A1C) 0%, var(--fest-surface, #1F0D12) 100%)',
                             borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35)',
                           }}
                         >
@@ -828,12 +1068,12 @@ export default function FestivalPublicHomePage() {
                               {podiumRanks.map(rk => (
                                 <div
                                   key={rk.registrationId}
-                                  className="flex items-center justify-between p-2 rounded bg-[#1A080B]/80 border border-white/10"
+                                  className="flex items-center justify-between p-2 rounded bg-[rgba(var(--fest-surface-rgb,26,8,11),0.8)] border border-white/10"
                                 >
                                   <div className="flex items-center gap-2.5 min-w-0">
                                     <span
                                       className={`w-6 h-6 rounded-full font-bold text-xs flex items-center justify-center shrink-0 ${
-                                        rk.rank === 1 ? 'text-[#1A080B]' : rk.rank === 2 ? 'bg-[#D8C8B7] text-[#1A080B]' : 'bg-white/15 text-white'
+                                        rk.rank === 1 ? 'text-[var(--fest-on-accent,#1A080B)]' : rk.rank === 2 ? 'bg-[#D8C8B7] text-[var(--fest-on-accent,#1A080B)]' : 'bg-white/15 text-white'
                                       }`}
                                       style={rk.rank === 1 ? { backgroundColor: 'var(--fest-accent, #FDBF0F)' } : undefined}
                                     >
@@ -887,7 +1127,7 @@ export default function FestivalPublicHomePage() {
                 {showDirectory && (
                   <div className="text-center mt-10">
                     <Link
-                      className="inline-flex items-center justify-center gap-2 px-6 sm:px-8 py-3.5 rounded bg-[#1A080B] hover:bg-black text-white border-2 border-[#1A080B] font-body text-xs sm:text-sm font-bold uppercase tracking-wider shadow-lg transition-colors cursor-pointer max-w-full"
+                      className="inline-flex items-center justify-center gap-2 px-6 sm:px-8 py-3.5 rounded bg-[var(--fest-surface,#1A080B)] hover:bg-black text-white border-2 border-[var(--fest-surface,#1A080B)] font-body text-xs sm:text-sm font-bold uppercase tracking-wider shadow-lg transition-colors cursor-pointer max-w-full"
                       href={portalUrls.publicDirectory}
                     >
                       <PublicIcon name="menu_book" className="text-[20px] shrink-0" />
@@ -903,7 +1143,7 @@ export default function FestivalPublicHomePage() {
 
           {/* LIVE & UPCOMING SCHEDULE SECTION */}
           {showSchedule && upcomingSchedules.length > 0 && (
-            <section className="w-full bg-[#15080C] text-[#FFF8EE] border-b border-white/10 py-10 sm:py-12">
+            <section className="w-full bg-[var(--fest-surface,#15080C)] text-[#FFF8EE] border-b border-white/10 py-10 sm:py-12">
               <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
                 <div className="mb-7">
                   <h2 className="font-cinematic-editorial text-xl sm:text-2xl font-bold text-white uppercase tracking-wider">
@@ -938,7 +1178,7 @@ export default function FestivalPublicHomePage() {
 
           {/* TOP SCORERS SECTION */}
           {showTopScorers && topScorers.length > 0 && (
-            <section className="w-full bg-[#1C0B10] text-[#FFF8EE] border-b border-white/10 py-10 sm:py-12">
+            <section className="w-full bg-[var(--fest-card,#1C0B10)] text-[#FFF8EE] border-b border-white/10 py-10 sm:py-12">
               <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
                 <div className="mb-7">
                   <h2 className="font-cinematic-editorial text-xl sm:text-2xl font-bold text-white uppercase tracking-wider">
@@ -954,7 +1194,7 @@ export default function FestivalPublicHomePage() {
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <span
-                          className="h-9 w-9 rounded-full flex items-center justify-center font-extrabold text-xs text-[#1A080B] shrink-0"
+                          className="h-9 w-9 rounded-full flex items-center justify-center font-extrabold text-xs text-[var(--fest-on-accent,#1A080B)] shrink-0"
                           style={{ backgroundColor: 'var(--fest-accent, #FDBF0F)' }}
                         >
                           #{idx + 1}
@@ -981,7 +1221,7 @@ export default function FestivalPublicHomePage() {
 
           {/* POSTERS & GALLERY SHOWCASE STRIP */}
           {(showPosters || showGallery) && (
-            <section className="w-full bg-[#12060A] text-[#FFF8EE] border-b border-white/10 py-10">
+            <section className="w-full bg-[var(--fest-footer,#12060A)] text-[#FFF8EE] border-b border-white/10 py-10">
               <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 md:grid-cols-2 gap-6">
                 {showPosters && (
                   <div className="public-dynamic-card rounded-xl border border-white/15 bg-white/5 p-6 flex flex-col justify-between gap-4">
@@ -992,7 +1232,7 @@ export default function FestivalPublicHomePage() {
                     <div>
                       <Link
                         href={portalUrls.publicPosters}
-                        className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#1A080B]"
+                        className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold uppercase tracking-wider text-[var(--fest-on-accent,#1A080B)]"
                         style={{ backgroundColor: 'var(--fest-accent, #FDBF0F)' }}
                       >
                         <span>{t.openPostersGallery}</span>
@@ -1022,6 +1262,13 @@ export default function FestivalPublicHomePage() {
             </section>
           )}
 
+          {/* BEFORE-FOOTER ELEMENTOR BUILDER CONTAINERS */}
+          <ElementorSectionRenderer
+            sections={theme.builderSections}
+            placement="before-footer"
+            locale={activeLocale}
+          />
+
           {/* OFFICIAL PUBLISHED RESULTS DIRECTORY BANNER */}
           {showDirectory && (
             <section className="w-full banner-ruby-bg text-[#FFF8EE] border-b border-black/30 py-8 sm:py-10">
@@ -1049,7 +1296,7 @@ export default function FestivalPublicHomePage() {
                   </div>
 
                   <Link
-                    className="px-8 py-4 whitespace-nowrap rounded bg-[#1A080B] border-2 text-white hover:text-[#1A080B] font-body text-sm uppercase tracking-wider font-bold shadow-lg flex items-center gap-2 group cursor-pointer transition-colors"
+                    className="px-8 py-4 whitespace-nowrap rounded bg-[var(--fest-surface,#1A080B)] border-2 text-white hover:text-[var(--fest-accent,#FDBF0F)] font-body text-sm uppercase tracking-wider font-bold shadow-lg flex items-center gap-2 group cursor-pointer transition-colors"
                     style={{ borderColor: 'var(--fest-accent, #FDBF0F)' }}
                     data-path="results-directory"
                     href={portalUrls.publicDirectory}

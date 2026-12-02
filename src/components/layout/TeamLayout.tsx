@@ -16,7 +16,7 @@ import { useFest } from '@/context/FestContext';
 import { FestivalLogo, FestivalStatusBadge } from '@/components/domain/FestivalBrand';
 import { auth } from '@/lib/firebase/client';
 import { signOut } from 'firebase/auth';
-import { UNIFIED_STAFF_LOGIN_ROUTE, buildStaffLoginUrl } from '@/lib/authRoutes';
+import { UNIFIED_LOGIN_ROUTE, UNIFIED_STAFF_LOGIN_ROUTE, buildUnifiedLoginUrl } from '@/lib/authRoutes';
 
 interface TeamLayoutProps {
   children: React.ReactNode;
@@ -26,69 +26,165 @@ export const TeamLayout: React.FC<TeamLayoutProps> = ({ children }) => {
   const pathname = usePathname();
   const router = useRouter();
   const { currentTeamUser, teams, setCurrentTeamUser, theme, themeSyncState, festivalScope, portalUrls } = useFest();
-  const [checking] = React.useState(!currentTeamUser);
-  const loginRedirectRoute = festivalScope.isLegacyRoot ? UNIFIED_STAFF_LOGIN_ROUTE : portalUrls.login;
-  const disabledLoginRoute = festivalScope.isLegacyRoot
-    ? buildStaffLoginUrl({ error: 'disabled' })
-    : `${portalUrls.login}?error=disabled`;
+  const [authChecking, setAuthChecking] = React.useState(true);
+  const [verifiedRole, setVerifiedRole] = React.useState<string | null>(null);
+  const loginRedirectRoute = pathname?.startsWith('/x/') ? UNIFIED_STAFF_LOGIN_ROUTE : UNIFIED_LOGIN_ROUTE;
+  const disabledLoginRoute = buildUnifiedLoginUrl({ error: 'disabled' });
 
-  const team = currentTeamUser
+  const matchedTeam = currentTeamUser
     ? teams.find(candidate => candidate.id === currentTeamUser.id) || currentTeamUser
     : null;
+  const team = matchedTeam || (verifiedRole === 'ADMIN' || verifiedRole === 'SUPER_ADMIN' ? teams[0] || null : null);
 
   React.useEffect(() => {
-    if (!currentTeamUser) {
-      router.push(loginRedirectRoute);
+    if (!auth) {
+      setAuthChecking(false);
+      router.replace(loginRedirectRoute);
       return;
     }
-    if (currentTeamUser.portalAccess === false || (currentTeamUser as { status?: string }).status === 'DISABLED') {
-      router.push(disabledLoginRoute);
-    }
-  }, [currentTeamUser, router, loginRedirectRoute, disabledLoginRoute]);
-
-  React.useEffect(() => {
-    if (!auth) return;
     const clientAuth = auth;
+    let active = true;
     const unsubscribe = clientAuth.onAuthStateChanged(async (user) => {
       if (!user) {
+        if (!active) return;
         setCurrentTeamUser(null);
-        router.push(loginRedirectRoute);
+        setVerifiedRole(null);
+        setAuthChecking(false);
+        router.replace(loginRedirectRoute);
         return;
       }
       try {
-        const tokenResult = await user.getIdTokenResult();
-        const role = tokenResult.claims.role;
-        const teamId = tokenResult.claims.teamId as string;
+        let tokenResult = await user.getIdTokenResult();
+        let role = tokenResult.claims.role as string | undefined;
+
+        if (role !== 'TEAM_MANAGER' && role !== 'ADMIN' && role !== 'SUPER_ADMIN') {
+          try {
+            const syncRes = await fetch('/api/auth/sync-claims', {
+              method: 'POST',
+              headers: { Authorization: 'Bearer ' + await user.getIdToken() },
+            });
+            if (syncRes.ok) {
+              tokenResult = await user.getIdTokenResult(true);
+              role = tokenResult.claims.role as string | undefined;
+            }
+          } catch (syncErr) {
+            console.warn('[TeamLayout] Claims auto-sync warning:', syncErr);
+          }
+        }
+
+        const teamId = tokenResult.claims.teamId as string | undefined;
         const claimFestivalId = tokenResult.claims.festivalId as string | undefined;
+        const claimFestivalSlug = tokenResult.claims.festivalSlug as string | undefined;
+
         if (role !== 'TEAM_MANAGER' && role !== 'ADMIN' && role !== 'SUPER_ADMIN') {
           await signOut(clientAuth);
+          if (!active) return;
           setCurrentTeamUser(null);
-          router.push(loginRedirectRoute);
+          setVerifiedRole(null);
+          setAuthChecking(false);
+          router.replace(loginRedirectRoute);
           return;
         }
-        if (
-          !festivalScope.isLegacyRoot &&
-          role !== 'SUPER_ADMIN' &&
-          claimFestivalId !== festivalScope.festivalId
-        ) {
-          await signOut(clientAuth);
-          setCurrentTeamUser(null);
-          router.push(loginRedirectRoute);
-          return;
+
+        const userIsLegacyRoot = !claimFestivalId || claimFestivalId === 'default';
+        if (role !== 'SUPER_ADMIN') {
+          if (festivalScope.isLegacyRoot && !userIsLegacyRoot) {
+            if (claimFestivalSlug && claimFestivalSlug !== 'default') {
+              router.replace(`/${encodeURIComponent(claimFestivalSlug)}/team`);
+              return;
+            }
+            await signOut(clientAuth);
+            if (!active) return;
+            setCurrentTeamUser(null);
+            setAuthChecking(false);
+            router.replace(loginRedirectRoute);
+            return;
+          }
+          if (!festivalScope.isLegacyRoot && claimFestivalId !== festivalScope.festivalId) {
+            if (userIsLegacyRoot) {
+              router.replace('/team');
+              return;
+            }
+            if (claimFestivalSlug && claimFestivalSlug !== 'default') {
+              router.replace(`/${encodeURIComponent(claimFestivalSlug)}/team`);
+              return;
+            }
+            await signOut(clientAuth);
+            if (!active) return;
+            setCurrentTeamUser(null);
+            setAuthChecking(false);
+            router.replace(loginRedirectRoute);
+            return;
+          }
         }
-        if (currentTeamUser && currentTeamUser.id !== teamId && role !== 'ADMIN' && role !== 'SUPER_ADMIN') {
-          // Cross-team access denied
-          await signOut(clientAuth);
-          setCurrentTeamUser(null);
-          router.push(loginRedirectRoute);
-          return;
+
+        if (role === 'TEAM_MANAGER') {
+          if (currentTeamUser && teamId && currentTeamUser.id !== teamId) {
+            await signOut(clientAuth);
+            if (!active) return;
+            setCurrentTeamUser(null);
+            setAuthChecking(false);
+            router.replace(loginRedirectRoute);
+            return;
+          }
+
+          if (!currentTeamUser || currentTeamUser.id !== teamId) {
+            const idToken = await user.getIdToken();
+            const verifyRes = await fetch('/api/auth/staff-login', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${idToken}`,
+              },
+              body: JSON.stringify({}),
+            });
+            const verifyData = await verifyRes.json().catch(() => ({}));
+            if (!verifyRes.ok || !verifyData.success || !verifyData.team) {
+              await signOut(clientAuth);
+              if (!active) return;
+              setCurrentTeamUser(null);
+              setAuthChecking(false);
+              const errMsg = String(verifyData.error || '');
+              router.replace(errMsg.toLowerCase().includes('disabled') ? disabledLoginRoute : loginRedirectRoute);
+              return;
+            }
+            if (!active) return;
+            setCurrentTeamUser(verifyData.team);
+          } else if (
+            currentTeamUser.portalAccess === false ||
+            (currentTeamUser as { status?: string }).status === 'DISABLED'
+          ) {
+            await signOut(clientAuth);
+            if (!active) return;
+            setCurrentTeamUser(null);
+            setAuthChecking(false);
+            router.replace(disabledLoginRoute);
+            return;
+          }
         }
+
+        if (!active) return;
+        setVerifiedRole(role);
+        setAuthChecking(false);
       } catch (err) {
         console.warn('[TeamLayout] Token check error:', err);
+        if (!active) return;
+        setAuthChecking(false);
       }
     });
-    return () => unsubscribe();
-  }, [currentTeamUser, router, setCurrentTeamUser, festivalScope.festivalId, festivalScope.isLegacyRoot, loginRedirectRoute]);
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [
+    currentTeamUser,
+    router,
+    setCurrentTeamUser,
+    festivalScope.festivalId,
+    festivalScope.isLegacyRoot,
+    loginRedirectRoute,
+    disabledLoginRoute,
+  ]);
 
   const teamBase = portalUrls.teamPortal;
   const teamNavItems = [
@@ -99,7 +195,7 @@ export const TeamLayout: React.FC<TeamLayoutProps> = ({ children }) => {
     { name: 'Export Page', href: `${teamBase}/export`, icon: FileDown },
   ];
 
-  if (checking || !team) {
+  if (authChecking || !team) {
     return (
       <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4">
         <div className="text-center space-y-2">

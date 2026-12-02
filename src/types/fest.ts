@@ -232,6 +232,8 @@ export interface CompetitionResult {
   posterConfig?: PosterConfig;
   posterDraftConfig?: PosterConfig;
   posterPublishedConfig?: PosterConfig;
+  scoringProfileId?: string;
+  scoringProfileVersion?: number;
 }
 
 export interface PosterConfig {
@@ -331,11 +333,158 @@ export type PublicSectionKey =
   | 'gallery'
   | 'directory';
 
+export type WidgetAnimationPreset =
+  | 'none'
+  | 'fade-in'
+  | 'slide-up'
+  | 'slide-down'
+  | 'slide-left'
+  | 'slide-right'
+  | 'zoom-in'
+  | 'float-slow'
+  | 'swing-pendulum'
+  | 'pulse-glow'
+  | 'shimmer-text'
+  | 'spin-360'
+  | 'spin-reverse'
+  | 'spin-tilt'
+  | 'flip-3d'
+  | 'coin-spin-y'
+  | 'levitate-tilt'
+  | 'orbit-drift'
+  | 'ken-burns'
+  | 'breathe-zoom'
+  | 'bounce-float'
+  | 'wobble-playful'
+  | 'heartbeat-pulse'
+  | 'rubber-snap'
+  | 'flip-in-y'
+  | 'blur-focus-in'
+  | 'rotate-pop-in';
+
+export interface WidgetAnimationConfig {
+  preset: WidgetAnimationPreset;
+  durationMs?: number;
+  delayMs?: number;
+  iteration?: 'once' | 'infinite';
+}
+
+export type ThemeBuilderWidgetType = 'heading' | 'text' | 'image' | 'button' | 'spacer';
+
+export interface ThemeBuilderWidget {
+  id: string;
+  type: ThemeBuilderWidgetType;
+  visible?: boolean;
+  align?: 'left' | 'center' | 'right';
+  // Text / Heading / Button content + localized variants
+  text?: string;
+  localizedText?: Partial<Record<FestivalLocale, string>>;
+  headingTag?: 'h1' | 'h2' | 'h3';
+  fontFamily?: string;
+  fontSize?: 'xs' | 'sm' | 'base' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl';
+  fontWeight?: '400' | '600' | '700' | '800';
+  textColor?: string;
+  backgroundColor?: string;
+  padding?: 'none' | 'sm' | 'md' | 'lg';
+  // Image properties
+  imageUrl?: string;
+  imageAlt?: string;
+  imageWidthPct?: number; // 20 - 100
+  imageMaxHeightPx?: number; // 80 - 900
+  objectFit?: 'contain' | 'cover';
+  borderRadius?: 'none' | 'md' | 'xl' | 'full';
+  dropShadow?: boolean;
+  // Button properties
+  href?: string;
+  buttonVariant?: 'solid' | 'outline' | 'glow';
+  // Spacer height
+  spacerHeightPx?: number;
+  // Animation config
+  animation?: WidgetAnimationConfig;
+}
+
+export type ThemeBuilderSectionPlacement = 'above-hero' | 'hero-right' | 'after-hero' | 'before-footer';
+
+export interface ThemeBuilderSection {
+  id: string;
+  title: string;
+  placement: ThemeBuilderSectionPlacement;
+  columns: 1 | 2 | 3;
+  visible?: boolean;
+  backgroundColor?: string;
+  borderRadius?: 'none' | 'md' | 'xl' | '2xl';
+  padding?: 'sm' | 'md' | 'lg';
+  gap?: 'sm' | 'md' | 'lg';
+  widgets: ThemeBuilderWidget[];
+}
+
 export interface LocalizedThemeContent {
   festivalName?: string;
   institutionName?: string;
+  location?: string;
   tagline?: string;
   heroBannerText?: string;
+}
+
+export interface ThemeExpositionBlock {
+  id: string;
+  heading?: string;
+  body?: string;
+  backgroundColor?: string;
+  textColor?: string;
+  align?: 'left' | 'center' | 'right';
+}
+
+export interface ThemeExpositionConfig {
+  enabled?: boolean;
+  eyebrow?: string;
+  heading?: string;
+  body?: string;
+  headingFont?: string;
+  bodyFont?: string;
+  backgroundColor?: string;
+  textColor?: string;
+  containerWidth?: 'narrow' | 'medium' | 'wide';
+  textAlign?: 'left' | 'center' | 'right';
+  blocks?: ThemeExpositionBlock[];
+}
+
+export interface DeviceResponsiveConfig {
+  heroTitleSizePx?: number;
+  heroBodySizePx?: number;
+  section2HeadingSizePx?: number;
+  section2BodySizePx?: number;
+  heroTextAlign?: 'left' | 'center';
+  section2TextAlign?: 'left' | 'center' | 'right';
+  heroPadding?: 'compact' | 'normal' | 'spacious';
+  hideHeroArtwork?: boolean;
+  hideHeroRibbon?: boolean;
+}
+
+export interface ThemeResponsiveSettings {
+  desktop?: DeviceResponsiveConfig;
+  tablet?: DeviceResponsiveConfig;
+  mobile?: DeviceResponsiveConfig;
+}
+
+export type SocialPlatformKey = 'instagram' | 'youtube' | 'facebook' | 'x';
+
+export interface SocialMediaLinkSetting {
+  enabled?: boolean;
+  url?: string;
+}
+
+export type ThemeSocialLinksConfig = Partial<Record<SocialPlatformKey, SocialMediaLinkSetting>>;
+
+export interface HeroRibbonTrackSetting {
+  enabled?: boolean;
+  backgroundColor?: string;
+  textColor?: string;
+  imageUrl?: string;
+  /** Individual ribbon zoom percentage (50-220, default 100). */
+  scalePercent?: number;
+  /** Individual ribbon tilt angle in degrees (-15 to +15). */
+  rotationDeg?: number;
 }
 
 export interface FestivalRecord {
@@ -359,6 +508,8 @@ export interface PublicThemeSettings {
   /** Only the official festival name text uses this font. */
   festivalNameFont?: string;
   institutionName: string;
+  /** Physical campus / venue location displayed in the hero Location card. */
+  location?: string;
   /** Inclusive local calendar dates in configured festival timezone (YYYY-MM-DD). */
   festivalStartDate?: string;
   festivalEndDate?: string;
@@ -381,7 +532,31 @@ export interface PublicThemeSettings {
   surfaceColor?: string;
   showHeroBadge?: boolean;
   showHeroStats?: boolean;
+  /** Visual /public-grade Hero backdrop, title artwork, halo, marquee ribbon, and exposition band. */
+  heroBackdropStyle?: 'gradient' | 'halftone' | 'custom-image';
+  heroBackgroundImageUrl?: string;
+  heroTitleImageUrl?: string;
+  heroArtworkUrl?: string;
+  heroArtworkAnimation?: WidgetAnimationConfig;
+  heroPrimaryCtaLabel?: string;
+  heroSecondaryCtaLabel?: string;
+  heroShowHalo?: boolean;
+  heroRibbonEnabled?: boolean;
+  heroRibbonText?: string;
+  /** Overall zoom percentage across all hero ribbons (50-220, default 100). */
+  heroRibbonScalePercent?: number;
+  heroRibbonTracks?: HeroRibbonTrackSetting[];
+  themeExposition?: ThemeExpositionConfig;
+  responsive?: ThemeResponsiveSettings;
   logoUrl?: string;
+  /** Festival Name PNG / Wordmark artwork displayed in Public Header & Footer instead of text title when set. */
+  brandWordmarkUrl?: string;
+  /** Optional separate Footer Festival Name PNG override (falls back to brandWordmarkUrl when blank). */
+  footerBrandWordmarkUrl?: string;
+  /** Display height in px for Header/Footer Festival Name PNG (clamped 24-64, default 36). */
+  brandWordmarkHeightPx?: number;
+  /** Configurable Footer Social Media links & visibility (Instagram, YouTube, Facebook, X). */
+  socialLinks?: ThemeSocialLinksConfig;
   heroBannerText: string;
   /** Supported public locales and localized text overrides (English, Malayalam, Arabic). */
   defaultLocale?: FestivalLocale;
@@ -389,6 +564,10 @@ export interface PublicThemeSettings {
   localizedContent?: Partial<Record<FestivalLocale, LocalizedThemeContent>>;
   /** Per-section public visibility toggles; omitted flags default to visible. */
   publicSections?: Partial<Record<PublicSectionKey, boolean>>;
+  /** Super Admin Elementor-style sections, containers, animated images, and extra text blocks. */
+  builderSections?: ThemeBuilderSection[];
+  updatedAt?: string;
+  updatedBy?: string;
 }
 
 export type GreenRoomContestantStatus = 'CHECKED_IN' | 'ON_STAGE' | 'COMPLETED' | 'ABSENT';

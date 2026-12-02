@@ -1,22 +1,19 @@
 'use client';
 
-import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { onAuthStateChanged } from 'firebase/auth';
-import { auth } from '@/lib/firebase/client';
 import { useFest } from '@/context/FestContext';
 import { PublicFooter } from '@/components/layout/PublicFooter';
 import { PublicIcon, formatPublicFestivalDates } from '@/components/layout/PublicIcon';
-import { ThemeCanvasBuilder } from '@/components/domain/ThemeCanvasBuilder';
 import {
-  FESTIVAL_LOCALE_META,
   PUBLIC_I18N,
   buildThemeCssVariables,
   isPublicSectionVisible,
   resolveEffectiveEnabledLocales,
 } from '@/domain/publicI18n';
-import { Trophy, Sparkles, FileText, UserRound, Image as ImageIcon, Palette } from 'lucide-react';
+import { collectThemeFontNames, festivalFontStylesheet } from '@/domain/festivalFonts';
+import { Trophy, Sparkles, FileText, UserRound, Image as ImageIcon } from 'lucide-react';
 
 interface PublicLayoutProps {
   children: React.ReactNode;
@@ -25,15 +22,16 @@ interface PublicLayoutProps {
 
 function PublicNavLinks() {
   const pathname = usePathname();
-  const { theme, portalUrls, activeLocale } = useFest();
+  const { theme, portalUrls, activeLocale, festivalScope } = useFest();
   const t = PUBLIC_I18N[activeLocale];
+  const publicHomeHref = festivalScope.isLegacyRoot ? '/public' : portalUrls.publicHome;
 
   const showGallery = isPublicSectionVisible(theme, 'gallery');
   const showDirectory = isPublicSectionVisible(theme, 'directory');
   const showChampionship = isPublicSectionVisible(theme, 'championship');
 
   const navLinks = [
-    { name: 'Home', href: portalUrls.publicHome, icon: Sparkles, label: t.navHome },
+    { name: 'Home', href: publicHomeHref, icon: Sparkles, label: t.navHome },
     ...(showGallery ? [{ name: 'Gallery', href: portalUrls.publicGallery, icon: ImageIcon, label: t.navGallery }] : []),
     ...(showDirectory ? [{ name: 'Results Directory', href: portalUrls.publicDirectory, icon: FileText, label: t.navDirectory }] : []),
     ...(showChampionship ? [{ name: 'Team Championship', href: portalUrls.publicChampionship, icon: Trophy, label: t.navChampionship }] : []),
@@ -42,7 +40,7 @@ function PublicNavLinks() {
   return (
     <nav className="hidden lg:flex items-center gap-1.5" aria-label="Main Navigation">
       {navLinks.map((link) => {
-        const isActive = link.href === portalUrls.publicHome ? pathname === portalUrls.publicHome : pathname.startsWith(link.href);
+        const isActive = link.href === publicHomeHref ? pathname === link.href : pathname.startsWith(link.href);
         const Icon = link.icon;
         return (
           <Link
@@ -74,15 +72,16 @@ function PublicNavLinks() {
 
 function MobileBottomNav() {
   const pathname = usePathname();
-  const { theme, portalUrls, activeLocale } = useFest();
+  const { theme, portalUrls, activeLocale, festivalScope } = useFest();
   const t = PUBLIC_I18N[activeLocale];
+  const publicHomeHref = festivalScope.isLegacyRoot ? '/public' : portalUrls.publicHome;
 
   const showGallery = isPublicSectionVisible(theme, 'gallery');
   const showDirectory = isPublicSectionVisible(theme, 'directory');
   const showChampionship = isPublicSectionVisible(theme, 'championship');
 
   const mobileTabs = [
-    { name: t.navHome, href: portalUrls.publicHome, icon: 'home' },
+    { name: t.navHome, href: publicHomeHref, icon: 'home' },
     ...(showGallery ? [{ name: t.navGallery, href: portalUrls.publicGallery, icon: 'photo_library' }] : []),
     ...(showDirectory ? [{ name: t.navDirectory, href: portalUrls.publicDirectory, icon: 'menu_book' }] : []),
     ...(showChampionship ? [{ name: t.navChampionship, href: portalUrls.publicChampionship, icon: 'military_tech' }] : []),
@@ -90,8 +89,9 @@ function MobileBottomNav() {
 
   return (
     <nav
-      className="fixed bottom-0 left-0 right-0 z-50 lg:hidden bg-[#1B090B]/95 backdrop-blur-xl border-t shadow-[0_-4px_24px_rgba(0,0,0,0.6)]"
+      className="fixed bottom-0 left-0 right-0 z-50 lg:hidden backdrop-blur-xl border-t shadow-[0_-4px_24px_rgba(0,0,0,0.6)]"
       style={{
+        backgroundColor: 'rgba(var(--fest-surface-rgb, 27, 9, 11), 0.96)',
         paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 6px)',
         borderColor: 'rgba(var(--fest-secondary-rgb, 186, 25, 18), 0.45)',
       }}
@@ -99,7 +99,7 @@ function MobileBottomNav() {
     >
       <div className="flex justify-around items-center h-16 px-2">
         {mobileTabs.map(tab => {
-          const isActive = tab.href === portalUrls.publicHome ? pathname === portalUrls.publicHome : pathname.startsWith(tab.href);
+          const isActive = tab.href === publicHomeHref ? pathname === tab.href : pathname.startsWith(tab.href);
           return (
             <Link
               key={tab.href}
@@ -138,48 +138,20 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ children, fullBleed 
     themeSyncState,
     portalUrls,
     activeLocale,
-    setActiveLocale,
     isRtl,
     festivalScope,
   } = useFest();
-
-  const [canCustomizeTheme, setCanCustomizeTheme] = useState(false);
-  const [themeBuilderOpen, setThemeBuilderOpen] = useState(false);
+  const publicHomeHref = festivalScope.isLegacyRoot ? '/public' : portalUrls.publicHome;
 
   const t = PUBLIC_I18N[activeLocale];
   const enabledLocales = useMemo(() => resolveEffectiveEnabledLocales(theme), [theme]);
   const cssVars = useMemo(() => buildThemeCssVariables(theme), [theme]);
+  const [failedWordmarkUrl, setFailedWordmarkUrl] = React.useState('');
+  const headerWordmarkUrl = theme.brandWordmarkUrl?.trim() || '';
+  const showHeaderWordmark = Boolean(headerWordmarkUrl && failedWordmarkUrl !== headerWordmarkUrl);
+  const wordmarkHeightPx = Math.min(64, Math.max(24, Number(theme.brandWordmarkHeightPx) || 36));
 
-  useEffect(() => {
-    if (!auth) return;
-    let active = true;
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      if (!user) {
-        if (active) setCanCustomizeTheme(false);
-        return;
-      }
-      try {
-        const tokenResult = await user.getIdTokenResult();
-        const role = String(tokenResult.claims.role || '');
-        const claimFestivalId = typeof tokenResult.claims.festivalId === 'string'
-          ? tokenResult.claims.festivalId
-          : '';
-        const allowed =
-          role === 'SUPER_ADMIN' ||
-          (role === 'ADMIN' &&
-            (festivalScope.isLegacyRoot
-              ? !claimFestivalId
-              : claimFestivalId === festivalScope.festivalId));
-        if (active) setCanCustomizeTheme(allowed);
-      } catch {
-        if (active) setCanCustomizeTheme(false);
-      }
-    });
-    return () => {
-      active = false;
-      unsubscribe();
-    };
-  }, [festivalScope.festivalId, festivalScope.isLegacyRoot]);
+  const themeFontsKey = useMemo(() => collectThemeFontNames(theme).join('|'), [theme]);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -193,7 +165,20 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ children, fullBleed 
         document.head.appendChild(link);
       }
     }
-  }, [enabledLocales]);
+    const fontHref = festivalFontStylesheet(themeFontsKey ? themeFontsKey.split('|') : []);
+    if (fontHref) {
+      let themeLink = document.getElementById('fest-theme-fonts') as HTMLLinkElement | null;
+      if (!themeLink) {
+        themeLink = document.createElement('link');
+        themeLink.id = 'fest-theme-fonts';
+        themeLink.rel = 'stylesheet';
+        document.head.appendChild(themeLink);
+      }
+      if (themeLink.href !== fontHref) {
+        themeLink.href = fontHref;
+      }
+    }
+  }, [enabledLocales, themeFontsKey]);
 
   const formattedDates = useMemo(
     () => formatPublicFestivalDates(localizedTheme.festivalStartDate, localizedTheme.festivalEndDate),
@@ -208,96 +193,60 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ children, fullBleed 
     <div
       dir={isRtl ? 'rtl' : 'ltr'}
       lang={activeLocale}
-      className={`public-experience ${bgClass} min-h-screen bg-[#1B090B] text-[#F2F3E6] flex flex-col selection:bg-[var(--fest-accent,#FDBF0F)] selection:text-[#1A080B]`}
+      className={`public-experience ${bgClass} min-h-screen text-[#F2F3E6] flex flex-col selection:bg-[var(--fest-accent,#FDBF0F)] selection:text-[var(--fest-on-accent,#1A080B)]`}
       style={{
         ...cssVars,
+        backgroundColor: 'var(--fest-surface, #1B090B)',
         fontFamily: activeLocale === 'ar'
-          ? "'Noto Sans Arabic', 'Sora', sans-serif"
+          ? `${cssVars['--fest-body-font'] || "'Sora', sans-serif"}, 'Noto Sans Arabic'`
           : activeLocale === 'ml'
-            ? "'Noto Sans Malayalam', 'Sora', sans-serif"
-            : "'Sora', sans-serif",
+            ? `${cssVars['--fest-body-font'] || "'Sora', sans-serif"}, 'Noto Sans Malayalam'`
+            : cssVars['--fest-body-font'] || "'Sora', sans-serif",
       } as React.CSSProperties}
     >
       {/* Main Navbar */}
       <header
-        className="sticky top-0 z-40 bg-[#1B090B]/92 backdrop-blur-md border-b shadow-[0_4px_24px_rgba(0,0,0,0.45)]"
-        style={{ borderColor: 'rgba(var(--fest-secondary-rgb, 186, 25, 18), 0.35)' }}
+        className="sticky top-0 z-40 backdrop-blur-md border-b shadow-[0_4px_24px_rgba(0,0,0,0.45)]"
+        style={{
+          backgroundColor: 'rgba(var(--fest-surface-rgb, 27, 9, 11), 0.94)',
+          borderColor: 'rgba(var(--fest-secondary-rgb, 186, 25, 18), 0.35)',
+        }}
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between gap-3 min-h-[4.5rem] py-2 lg:h-[4.5rem]">
             {/* Brand Logo & Title */}
-            <Link href={portalUrls.publicHome} className="flex items-center gap-2 min-w-0 group" aria-label={festivalDisplayName} title={festivalDisplayName}>
-              <div className="min-w-0 max-w-[46vw] lg:max-w-[22vw]">
-                <span className="public-brand-title font-brand font-bruno block text-lg sm:text-2xl lg:text-3xl font-extrabold tracking-wider text-[#F2F3E6] group-hover:text-[var(--fest-accent,#FDBF0F)] transition-colors uppercase truncate">
-                  <span className="festival-name">{festivalDisplayName}</span>
-                </span>
+            <Link href={publicHomeHref} className="flex items-center gap-2 min-w-0 group" aria-label={festivalDisplayName} title={festivalDisplayName}>
+              <div className="min-w-0 max-w-[54vw] sm:max-w-[55vw] lg:max-w-[34vw] xl:max-w-none">
+                {showHeaderWordmark ? (
+                  <img
+                    src={headerWordmarkUrl}
+                    alt={festivalDisplayName}
+                    onError={() => setFailedWordmarkUrl(headerWordmarkUrl)}
+                    style={{ height: `${wordmarkHeightPx}px` }}
+                    className="w-auto max-w-[54vw] sm:max-w-[260px] lg:max-w-[280px] object-contain object-left block"
+                  />
+                ) : (
+                  <span className="public-brand-title font-brand font-bruno block text-lg sm:text-xl lg:text-2xl font-extrabold tracking-wider text-[#F2F3E6] group-hover:text-[var(--fest-accent,#FDBF0F)] transition-colors uppercase truncate">
+                    <span className="festival-name">{festivalDisplayName}</span>
+                  </span>
+                )}
                 <span className="lg:hidden mt-0.5 block truncate text-[10px] sm:text-xs font-medium tracking-wide" style={{ color: 'var(--fest-accent, #FDBF0F)' }}>
                   {formattedDates}
                 </span>
               </div>
-              <span
-                className="w-1.5 h-1.5 rounded-full inline-block shrink-0"
-                style={{
-                  backgroundColor: 'var(--fest-accent, #FDBF0F)',
-                  boxShadow: '0 0 6px var(--fest-accent, #FDBF0F)',
-                }}
-              />
             </Link>
 
             {/* Desktop Navigation */}
-            <Suspense fallback={<div className="h-8 w-48 bg-[#230D0F] rounded animate-pulse" />}>
+            <Suspense fallback={<div className="h-8 w-48 bg-[var(--fest-card,#230D0F)] rounded animate-pulse" />}>
               <PublicNavLinks />
             </Suspense>
 
-            {/* Right Controls: Language Switcher, Admin Theme Builder, Festival Date, Participant Login */}
+            {/* Right Controls: Festival Date, Participant Login */}
             <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-              {enabledLocales.length > 1 && (
-                <div
-                  className="inline-flex items-center rounded-lg border border-white/15 bg-black/35 p-0.5"
-                  role="group"
-                  aria-label={t.languageLabel}
-                >
-                  {enabledLocales.map((loc) => {
-                    const active = loc === activeLocale;
-                    return (
-                      <button
-                        key={loc}
-                        type="button"
-                        onClick={() => setActiveLocale(loc)}
-                        aria-pressed={active}
-                        className={`px-2 py-1 rounded-md text-[10px] sm:text-[11px] font-semibold transition cursor-pointer ${
-                          active
-                            ? 'text-[#1B090B] font-bold shadow-xs'
-                            : 'text-[#F2F3E6]/75 hover:text-white'
-                        }`}
-                        style={active ? { backgroundColor: 'var(--fest-accent, #FDBF0F)' } : undefined}
-                      >
-                        {FESTIVAL_LOCALE_META[loc].nativeLabel}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {canCustomizeTheme && (
-                <button
-                  type="button"
-                  onClick={() => setThemeBuilderOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 sm:px-3 py-2 text-xs font-bold transition cursor-pointer shadow-sm"
-                  style={{
-                    borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.7)',
-                    backgroundColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.14)',
-                    color: 'var(--fest-accent, #FDBF0F)',
-                  }}
-                >
-                  <Palette className="w-3.5 h-3.5 shrink-0" />
-                  <span className="hidden sm:inline">{t.customizeTheme}</span>
-                </button>
-              )}
-
               <div
-                className="hidden xl:flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#230D0F] border shadow-xs"
+                className="hidden xl:flex items-center gap-1.5 px-3 py-1.5 rounded border shadow-xs"
                 style={{
+                  backgroundColor: 'var(--fest-card, #230D0F)',
                   borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35)',
                   color: 'var(--fest-accent, #FDBF0F)',
                 }}
@@ -312,8 +261,9 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ children, fullBleed 
                 href={portalUrls.participantLogin}
                 aria-label={t.participantLogin}
                 title={t.participantLogin}
-                className="inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-lg border bg-[#230D0F] hover:text-[#1B090B] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[#1B090B]"
+                className="inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--fest-surface,#1B090B)]"
                 style={{
+                  backgroundColor: 'var(--fest-card, #230D0F)',
                   borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.5)',
                   color: 'var(--fest-accent, #FDBF0F)',
                 }}
@@ -339,13 +289,6 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ children, fullBleed 
       <MobileBottomNav />
 
       <PublicFooter />
-
-      {canCustomizeTheme && themeBuilderOpen && (
-        <ThemeCanvasBuilder
-          mode="modal"
-          onClose={() => setThemeBuilderOpen(false)}
-        />
-      )}
     </div>
   );
 };

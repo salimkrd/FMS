@@ -118,8 +118,23 @@ export class UnifiedAuthService {
     const authoritativeRole = userData.role as StaffRole;
     const expectedSlug = options?.expectedFestivalSlug?.trim().toLowerCase();
 
+    let isLegacyRootUser = !userData.festivalId || userData.festivalId === 'default';
+    let resolvedFestivalSlug = !isLegacyRootUser && userData.festivalSlug && userData.festivalSlug !== 'default'
+      ? userData.festivalSlug.trim()
+      : undefined;
+
+    if (!isLegacyRootUser && userData.festivalId && !resolvedFestivalSlug) {
+      const festSnap = await adminDb.collection('festivals').doc(userData.festivalId).get().catch(() => null);
+      const festData = festSnap?.exists ? (festSnap.data() as { slug?: string; isLegacyRoot?: boolean } | undefined) : undefined;
+      if (festData?.isLegacyRoot) {
+        isLegacyRootUser = true;
+      } else if (festData?.slug && festData.slug !== 'default') {
+        resolvedFestivalSlug = festData.slug.trim();
+      }
+    }
+
     if (expectedSlug && authoritativeRole !== 'SUPER_ADMIN') {
-      const userSlug = (userData.festivalSlug || '').trim().toLowerCase();
+      const userSlug = (resolvedFestivalSlug || '').toLowerCase();
       if (!userSlug || userSlug !== expectedSlug) {
         throw new UnifiedAuthError(
           `Access denied: This account is not authorized for festival "/${expectedSlug}".`,
@@ -132,10 +147,13 @@ export class UnifiedAuthService {
     const tokenRole = decoded.role;
     const tokenTeamId = decoded.teamId as string | undefined;
     const tokenFestivalId = decoded.festivalId as string | undefined;
+    const expectedFestivalIdClaim = isLegacyRootUser ? undefined : userData.festivalId;
+    const expectedFestivalSlugClaim = isLegacyRootUser ? undefined : resolvedFestivalSlug;
 
     const claimsMatch =
       tokenRole === authoritativeRole &&
-      (!userData.festivalId || tokenFestivalId === userData.festivalId) &&
+      (!expectedFestivalIdClaim || tokenFestivalId === expectedFestivalIdClaim) &&
+      (!expectedFestivalSlugClaim || decoded.festivalSlug === expectedFestivalSlugClaim) &&
       (authoritativeRole !== 'TEAM_MANAGER' || tokenTeamId === userData.teamId);
 
     if (!claimsMatch) {
@@ -143,11 +161,11 @@ export class UnifiedAuthService {
       const newClaims: Record<string, unknown> = {
         role: authoritativeRole
       };
-      if (userData.festivalId) {
-        newClaims.festivalId = userData.festivalId;
+      if (expectedFestivalIdClaim) {
+        newClaims.festivalId = expectedFestivalIdClaim;
       }
-      if (userData.festivalSlug) {
-        newClaims.festivalSlug = userData.festivalSlug;
+      if (expectedFestivalSlugClaim) {
+        newClaims.festivalSlug = expectedFestivalSlugClaim;
       }
       if (authoritativeRole === 'TEAM_MANAGER' && userData.teamId) {
         newClaims.teamId = userData.teamId;
@@ -180,30 +198,30 @@ export class UnifiedAuthService {
     if (authoritativeRole === 'ADMIN') {
       const adminRedirect = expectedSlug
         ? `/${encodeURIComponent(expectedSlug)}/admin`
-        : userData.festivalSlug
-          ? `/${encodeURIComponent(userData.festivalSlug)}/admin`
+        : !isLegacyRootUser && resolvedFestivalSlug
+          ? `/${encodeURIComponent(resolvedFestivalSlug)}/admin`
           : '/admin';
       return {
         status: 'SUCCESS',
         role: 'ADMIN',
         redirectUrl: adminRedirect,
-        ...(userData.festivalId ? { festivalId: userData.festivalId } : {}),
-        ...(userData.festivalSlug ? { festivalSlug: userData.festivalSlug } : {}),
+        ...(expectedFestivalIdClaim ? { festivalId: expectedFestivalIdClaim } : {}),
+        ...(resolvedFestivalSlug ? { festivalSlug: resolvedFestivalSlug } : {}),
         uid,
         email: decoded.email || userData.email || ''
       };
     }
 
     if (authoritativeRole === 'GREEN_ROOM_STAFF') {
-      const greenRoomRedirect = userData.festivalSlug
-        ? `/${encodeURIComponent(userData.festivalSlug)}/admin/green-room`
+      const greenRoomRedirect = !isLegacyRootUser && resolvedFestivalSlug
+        ? `/${encodeURIComponent(resolvedFestivalSlug)}/admin/green-room`
         : '/admin/green-room';
       return {
         status: 'SUCCESS',
         role: 'GREEN_ROOM_STAFF',
         redirectUrl: greenRoomRedirect,
-        ...(userData.festivalId ? { festivalId: userData.festivalId } : {}),
-        ...(userData.festivalSlug ? { festivalSlug: userData.festivalSlug } : {}),
+        ...(expectedFestivalIdClaim ? { festivalId: expectedFestivalIdClaim } : {}),
+        ...(resolvedFestivalSlug ? { festivalSlug: resolvedFestivalSlug } : {}),
         uid,
         email: decoded.email || userData.email || ''
       };
@@ -219,7 +237,7 @@ export class UnifiedAuthService {
         throw new UnifiedAuthError('Security violation: Token team assignment does not match authoritative profile.', 403);
       }
 
-      const teamsCollection = userData.festivalId
+      const teamsCollection = !isLegacyRootUser && userData.festivalId
         ? adminDb.collection('festivals').doc(userData.festivalId).collection('teams')
         : adminDb.collection('teams');
 
@@ -313,16 +331,16 @@ export class UnifiedAuthService {
         invitationExpiresAt: privateManagerData.invitationExpiresAt
       };
 
-      const teamRedirect = userData.festivalSlug
-        ? `/${encodeURIComponent(userData.festivalSlug)}/team`
+      const teamRedirect = !isLegacyRootUser && resolvedFestivalSlug
+        ? `/${encodeURIComponent(resolvedFestivalSlug)}/team`
         : '/team';
 
       return {
         status: 'SUCCESS',
         role: 'TEAM_MANAGER',
         redirectUrl: teamRedirect,
-        ...(userData.festivalId ? { festivalId: userData.festivalId } : {}),
-        ...(userData.festivalSlug ? { festivalSlug: userData.festivalSlug } : {}),
+        ...(expectedFestivalIdClaim ? { festivalId: expectedFestivalIdClaim } : {}),
+        ...(resolvedFestivalSlug ? { festivalSlug: resolvedFestivalSlug } : {}),
         team: verifiedTeam,
         uid,
         email: decoded.email || userData.email || ''

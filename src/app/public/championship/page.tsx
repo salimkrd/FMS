@@ -46,22 +46,22 @@ export default function PublicChampionshipPage() {
         {/* ========================================================= */}
         {/* SECTION 1: EDITORIAL CHAMPIONSHIP HEADER BANNER           */}
         {/* ========================================================= */}
-        <section className="relative w-full rounded-2xl bg-gradient-to-b from-[#230D0F] via-[#1B090B] to-[#120507] p-6 sm:p-10 border border-[#BA1912]/30 shadow-2xl overflow-hidden text-center">
+        <section className="relative w-full rounded-2xl bg-gradient-to-b from-[var(--fest-card,#230D0F)] via-[var(--fest-surface,#1B090B)] to-[var(--fest-footer,#120507)] p-6 sm:p-10 border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)] shadow-2xl overflow-hidden text-center">
           {/* Top Ambient Glow Scrim */}
-          <div className="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 w-[750px] h-[300px] bg-gradient-to-b from-[#BA1912]/25 via-[#FDBF0F]/15 to-transparent blur-3xl" />
-          <div className="pointer-events-none absolute top-10 right-10 w-64 h-64 bg-[#FDBF0F]/10 blur-[80px] rounded-full" />
+          <div className="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 w-[750px] h-[300px] bg-gradient-to-b from-[rgba(var(--fest-secondary-rgb,186,25,18),0.25)] via-[rgba(var(--fest-accent-rgb,253,191,15),0.15)] to-transparent blur-3xl" />
+          <div className="pointer-events-none absolute top-10 right-10 w-64 h-64 bg-[rgba(var(--fest-accent-rgb,253,191,15),0.1)] blur-[80px] rounded-full" />
 
           <div className="relative z-10 max-w-4xl mx-auto flex flex-col items-center">
             {/* Live Status & Eyebrow Pill */}
             <div className="flex flex-wrap items-center justify-center gap-2 mb-4">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#1B090B] border border-[#FDBF0F]/30 text-[#FDBF0F] text-[10px] sm:text-xs font-bold uppercase tracking-[0.18em] shadow-sm">
-                <span className="w-2 h-2 rounded-full bg-[#FDBF0F] animate-ping" />
-                <span className="w-2 h-2 rounded-full bg-[#FDBF0F] -ml-3" />
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[var(--fest-surface,#1B090B)] border border-[rgba(var(--fest-accent-rgb,253,191,15),0.3)] text-[var(--fest-accent,#FDBF0F)] text-[10px] sm:text-xs font-bold uppercase tracking-[0.18em] shadow-sm">
+                <span className="w-2 h-2 rounded-full bg-[var(--fest-accent,#FDBF0F)] animate-ping" />
+                <span className="w-2 h-2 rounded-full bg-[var(--fest-accent,#FDBF0F)] -ml-3" />
                 <span>OFFICIAL CONVOCATION GUILD TROPHY • LIVE STANDINGS</span>
               </div>
 
-              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#230D0F] border border-[#BA1912]/40 text-[#F2F3E6]/80 text-[10px] sm:text-xs">
-                <PublicIcon name="verified_user" className="text-[15px] text-[#FDBF0F]" />
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--fest-card,#230D0F)] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.4)] text-[#F2F3E6]/80 text-[10px] sm:text-xs">
+                <PublicIcon name="verified_user" className="text-[15px] text-[var(--fest-accent,#FDBF0F)]" />
                 <span className="font-mono uppercase tracking-wider">
                   {teamsSyncState === 'ready'
                     ? 'Firestore Real-time Synced'
@@ -74,17 +74,17 @@ export default function PublicChampionshipPage() {
 
             {/* Grand Editorial Title */}
             <div className="flex items-center justify-center gap-3 w-full my-2">
-              <span className="text-[#FDBF0F] select-none text-base sm:text-xl">❖</span>
+              <span className="text-[var(--fest-accent,#FDBF0F)] select-none text-base sm:text-xl">❖</span>
               <h1
                 className="text-2xl sm:text-4xl lg:text-5xl font-extrabold uppercase tracking-wide text-[#F2F3E6]"
               >
                 TEAM CHAMPIONSHIP
               </h1>
-              <span className="text-[#FDBF0F] select-none text-base sm:text-xl">❖</span>
+              <span className="text-[var(--fest-accent,#FDBF0F)] select-none text-base sm:text-xl">❖</span>
             </div>
 
             {/* Festival & Campus Subtitle */}
-            <div className="flex items-center gap-2 text-[#FDBF0F] text-[11px] sm:text-xs tracking-[0.25em] uppercase font-semibold my-1 font-mono">
+            <div className="flex items-center gap-2 text-[var(--fest-accent,#FDBF0F)] text-[11px] sm:text-xs tracking-[0.25em] uppercase font-semibold my-1 font-mono">
               {theme.institutionName?.trim() && <span>{theme.institutionName}</span>}
               {theme.institutionName?.trim() && <span aria-hidden="true">•</span>}
               <span>FESTIVAL DATES {formatPublicFestivalDates(theme.festivalStartDate, theme.festivalEndDate)}</span>
@@ -92,9 +92,9 @@ export default function PublicChampionshipPage() {
 
             {/* Symmetrical Flourish Divider */}
             <div className="flex items-center justify-center gap-3 w-56 mx-auto my-3 opacity-80">
-              <div className="h-[1px] flex-1 bg-gradient-to-r from-transparent to-[#FDBF0F]" />
-              <span className="text-[#FDBF0F] text-xs">❖</span>
-              <div className="h-[1px] flex-1 bg-gradient-to-l from-transparent to-[#FDBF0F]" />
+              <div className="h-[1px] flex-1 bg-gradient-to-r from-transparent to-[var(--fest-accent,#FDBF0F)]" />
+              <span className="text-[var(--fest-accent,#FDBF0F)] text-xs">❖</span>
+              <div className="h-[1px] flex-1 bg-gradient-to-l from-transparent to-[var(--fest-accent,#FDBF0F)]" />
             </div>
 
             <p className="text-xs sm:text-sm text-[#F2F3E6]/75 max-w-2xl leading-relaxed mb-6 font-sora">
@@ -103,20 +103,20 @@ export default function PublicChampionshipPage() {
 
             {/* Quick Tally Metric Ribbon */}
             <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-4">
-              <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-[#230D0F] border border-[#FDBF0F]/40 shadow-xs">
-                <span className="w-2 h-2 rounded-full bg-[#FDBF0F] animate-pulse" />
-                <span className="text-xs font-bold uppercase tracking-wider text-[#FDBF0F] font-mono">
+              <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-[var(--fest-card,#230D0F)] border border-[rgba(var(--fest-accent-rgb,253,191,15),0.4)] shadow-xs">
+                <span className="w-2 h-2 rounded-full bg-[var(--fest-accent,#FDBF0F)] animate-pulse" />
+                <span className="text-xs font-bold uppercase tracking-wider text-[var(--fest-accent,#FDBF0F)] font-mono">
                   {(selectedDivision === 'ALL' ? teams.length : displayedTeams.length)} Guild Delegations Competing
                 </span>
               </div>
 
-              <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-[#1B090B] border border-white/10 text-xs font-mono text-[#F2F3E6]">
+              <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-[var(--fest-surface,#1B090B)] border border-white/10 text-xs font-mono text-[#F2F3E6]">
                 <span className="text-[#F2F3E6]/60 uppercase text-[10px]">Total Awarded:</span>
-                <strong className="text-[#FDBF0F] font-black">{totalFestPoints === null ? 'POINTS UNAVAILABLE' : `${totalFestPoints} PTS`}</strong>
+                <strong className="text-[var(--fest-accent,#FDBF0F)] font-black">{totalFestPoints === null ? 'POINTS UNAVAILABLE' : `${totalFestPoints} PTS`}</strong>
               </div>
 
-              <div className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#230D0F] border border-[#BA1912]/40 text-[#F2F3E6]/80 text-xs font-mono">
-                <PublicIcon name="balance" className="text-[15px] text-[#FDBF0F]" />
+              <div className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[var(--fest-card,#230D0F)] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.4)] text-[#F2F3E6]/80 text-xs font-mono">
+                <PublicIcon name="balance" className="text-[15px] text-[var(--fest-accent,#FDBF0F)]" />
                 <span className="uppercase text-[11px]">Audit Ratified</span>
               </div>
             </div>
@@ -125,8 +125,8 @@ export default function PublicChampionshipPage() {
 
         {/* FIRESTORE LOADING STATE */}
         {teamsSyncState === 'loading' && sortedTeams.length === 0 && (
-          <div className="p-12 text-center rounded-2xl bg-[#230D0F] border border-[#BA1912]/30">
-            <Loader2 className="w-8 h-8 text-[#FDBF0F] animate-spin mx-auto mb-3" />
+          <div className="p-12 text-center rounded-2xl bg-[var(--fest-card,#230D0F)] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)]">
+            <Loader2 className="w-8 h-8 text-[var(--fest-accent,#FDBF0F)] animate-spin mx-auto mb-3" />
             <h3 className="text-sm font-bold text-[#F2F3E6]">Loading House Championship Standings…</h3>
             <p className="text-xs text-[#F2F3E6]/60 mt-1">Calculating real-time team point accumulations</p>
           </div>
@@ -134,7 +134,7 @@ export default function PublicChampionshipPage() {
 
         {/* FIRESTORE ERROR STATE */}
         {teamsSyncState === 'error' && (
-          <div role="alert" className="p-6 rounded-2xl bg-[#2D1217] border border-red-500/40 text-center">
+          <div role="alert" className="p-6 rounded-2xl bg-[var(--fest-card-hover,#2D1217)] border border-red-500/40 text-center">
             <AlertCircle className="w-7 h-7 text-red-400 mx-auto mb-2" />
             <h3 className="text-sm font-bold text-red-200">Unable to synchronize team scores live</h3>
             <p className="text-xs text-[#F2F3E6]/70 mt-1">
@@ -144,24 +144,24 @@ export default function PublicChampionshipPage() {
         )}
 
         {selectedDivision !== 'ALL' && resultsSyncState === 'loading' && (
-          <div className="p-6 text-center rounded-2xl bg-[#230D0F] border border-[#BA1912]/30">
-            <Loader2 className="w-6 h-6 text-[#FDBF0F] animate-spin mx-auto mb-2" />
+          <div className="p-6 text-center rounded-2xl bg-[var(--fest-card,#230D0F)] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)]">
+            <Loader2 className="w-6 h-6 text-[var(--fest-accent,#FDBF0F)] animate-spin mx-auto mb-2" />
             <p className="text-xs text-[#F2F3E6]/75">Loading published results for this division…</p>
           </div>
         )}
         {selectedDivision !== 'ALL' && resultsSyncState === 'ready' && displayedTeams.length === 0 && (
-          <div className="p-6 text-center rounded-2xl bg-[#230D0F] border border-[#BA1912]/30">
+          <div className="p-6 text-center rounded-2xl bg-[var(--fest-card,#230D0F)] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)]">
             <h3 className="text-sm font-bold text-[#F2F3E6]">No Published Results for This Division</h3>
             <p className="text-xs text-[#F2F3E6]/65 mt-1">Division standings will appear after results are officially published.</p>
           </div>
         )}
         {selectedDivision !== 'ALL' && resultsSyncState === 'error' && (
-          <div role="alert" className="p-5 rounded-2xl bg-[#2D1217] border border-red-500/40">
+          <div role="alert" className="p-5 rounded-2xl bg-[var(--fest-card-hover,#2D1217)] border border-red-500/40">
             <p className="text-xs text-red-200">Published division results could not be synchronized. Division totals are unavailable until synchronization succeeds.</p>
           </div>
         )}
         {divisionPointsIncomplete && (
-          <div role="alert" className="p-5 rounded-2xl bg-[#2D1217] border border-amber-500/40">
+          <div role="alert" className="p-5 rounded-2xl bg-[var(--fest-card-hover,#2D1217)] border border-amber-500/40">
             <p className="text-xs text-[#F2F3E6] font-semibold">Some published result records do not contain official point values.</p>
             <p className="text-xs text-[#F2F3E6]/70 mt-1">Affected team totals are marked unavailable. No points are estimated from rank, and division ranking/share calculations are withheld.</p>
           </div>
@@ -175,11 +175,11 @@ export default function PublicChampionshipPage() {
         {/* ========================================================= */}
         {/* SECTION 3: OVERALL GUILD LEADERBOARD & RATIFICATION TABLE */}
         {/* ========================================================= */}
-        <section className="w-full rounded-2xl bg-[#230D0F] border border-[#BA1912]/30 shadow-xl overflow-hidden">
+        <section className="w-full rounded-2xl bg-[var(--fest-card,#230D0F)] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)] shadow-xl overflow-hidden">
           {/* Table Header & Division Filter Tabs */}
-          <div className="p-5 sm:p-6 border-b border-[#BA1912]/30 flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div className="p-5 sm:p-6 border-b border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)] flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div>
-              <div className="flex items-center gap-2 text-[#FDBF0F] text-[10px] font-bold uppercase tracking-widest mb-1 font-mono">
+              <div className="flex items-center gap-2 text-[var(--fest-accent,#FDBF0F)] text-[10px] font-bold uppercase tracking-widest mb-1 font-mono">
                 <span>AUDITED TABULATION LEDGER</span>
                 <span>—</span>
                 <span>RECORD NO. PUBLIC-{festivalYear || 'UNSET'}-CH</span>
@@ -195,13 +195,13 @@ export default function PublicChampionshipPage() {
             </div>
 
             {/* Division Filter Buttons Strip */}
-            <div className="flex items-center gap-1.5 self-start md:self-auto bg-[#1B090B] p-1 rounded-lg border border-white/5 overflow-x-auto no-scrollbar">
+            <div className="flex items-center gap-1.5 self-start md:self-auto bg-[var(--fest-surface,#1B090B)] p-1 rounded-lg border border-white/5 overflow-x-auto no-scrollbar">
               <button
                 type="button"
                 onClick={() => setSelectedDivision('ALL')}
                 className={`px-3 py-1.5 rounded text-[11px] font-mono font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${
                   selectedDivision === 'ALL'
-                    ? 'bg-[#BA1912] text-[#F2F3E6] shadow-xs'
+                    ? 'bg-[var(--fest-secondary,#BA1912)] text-[#F2F3E6] shadow-xs'
                     : 'text-[#F2F3E6]/70 hover:text-[#F2F3E6]'
                 }`}
               >
@@ -212,7 +212,7 @@ export default function PublicChampionshipPage() {
                 onClick={() => setSelectedDivision('SENIOR')}
                 className={`px-3 py-1.5 rounded text-[11px] font-mono font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${
                   selectedDivision === 'SENIOR'
-                    ? 'bg-[#BA1912] text-[#F2F3E6] shadow-xs'
+                    ? 'bg-[var(--fest-secondary,#BA1912)] text-[#F2F3E6] shadow-xs'
                     : 'text-[#F2F3E6]/70 hover:text-[#F2F3E6]'
                 }`}
               >
@@ -223,7 +223,7 @@ export default function PublicChampionshipPage() {
                 onClick={() => setSelectedDivision('GENERAL')}
                 className={`px-3 py-1.5 rounded text-[11px] font-mono font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${
                   selectedDivision === 'GENERAL'
-                    ? 'bg-[#BA1912] text-[#F2F3E6] shadow-xs'
+                    ? 'bg-[var(--fest-secondary,#BA1912)] text-[#F2F3E6] shadow-xs'
                     : 'text-[#F2F3E6]/70 hover:text-[#F2F3E6]'
                 }`}
               >
@@ -234,7 +234,7 @@ export default function PublicChampionshipPage() {
                 onClick={() => setSelectedDivision('SUB_JUNIOR')}
                 className={`px-3 py-1.5 rounded text-[11px] font-mono font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${
                   selectedDivision === 'SUB_JUNIOR'
-                    ? 'bg-[#BA1912] text-[#F2F3E6] shadow-xs'
+                    ? 'bg-[var(--fest-secondary,#BA1912)] text-[#F2F3E6] shadow-xs'
                     : 'text-[#F2F3E6]/70 hover:text-[#F2F3E6]'
                 }`}
               >
@@ -247,7 +247,7 @@ export default function PublicChampionshipPage() {
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse min-w-[900px] text-xs">
               <thead>
-                <tr className="bg-[#1B090B]/80 border-b border-[#BA1912]/20 text-[#F2F3E6]/75 font-mono text-[10px] uppercase tracking-widest">
+                <tr className="bg-[rgba(var(--fest-surface-rgb,27,9,11),0.8)] border-b border-[rgba(var(--fest-secondary-rgb,186,25,18),0.2)] text-[#F2F3E6]/75 font-mono text-[10px] uppercase tracking-widest">
                   <th className="py-3.5 px-4 w-16 text-center">Rank</th>
                   <th className="py-3.5 px-4">Academic Guild &amp; Faculty Adviser</th>
                   <th className="py-3.5 px-4 text-center">Solo Events</th>
@@ -257,26 +257,26 @@ export default function PublicChampionshipPage() {
                   <th className="py-3.5 px-4 w-44">Share of Total Tally</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#BA1912]/15">
+              <tbody className="divide-y divide-[rgba(var(--fest-secondary-rgb,186,25,18),0.2)]">
                 {displayedTeams.map((team, idx) => {
                   const sharePercent = totalFestPoints === null ? null : totalFestPoints > 0 ? ((team.totalPoints || 0) / totalFestPoints * 100).toFixed(1) : '0';
 
                   return (
                     <tr
                       key={team.id}
-                      className="transition-colors hover:bg-[#281014]/60"
+                      className="transition-colors hover:bg-[var(--fest-card-hover,#281014)]"
                     >
                       {/* Rank */}
                       <td className="py-4 px-4 text-center">
                         <span
                           className={`w-7 h-7 mx-auto rounded flex items-center justify-center font-mono font-black text-xs shadow-xs ${
                             idx === 0
-                              ? 'bg-[#FDBF0F] text-[#1B090B]'
+                              ? 'bg-[var(--fest-accent,#FDBF0F)] text-[var(--fest-on-accent,#1B090B)]'
                               : idx === 1
-                              ? 'bg-[#D8C8B7] text-[#1B090B]'
+                              ? 'bg-[#D8C8B7] text-[var(--fest-on-accent,#1B090B)]'
                               : idx === 2
-                              ? 'bg-[#86152C] text-[#FFF8EE]'
-                              : 'bg-[#1B090B] text-[#F2F3E6]/70 border border-white/5'
+                              ? 'bg-[var(--fest-primary,#86152C)] text-[#FFF8EE]'
+                              : 'bg-[var(--fest-surface,#1B090B)] text-[#F2F3E6]/70 border border-white/5'
                           }`}
                         >
                           {divisionRankingUnavailable ? '—' : String(idx + 1).padStart(2, '0')}
@@ -288,7 +288,7 @@ export default function PublicChampionshipPage() {
                         <div className="flex items-center gap-3">
                           <div
                             className="w-10 h-10 rounded-lg flex items-center justify-center text-white font-mono font-black text-xs shrink-0 shadow-sm border border-white/10"
-                            style={{ backgroundColor: team.color || '#86152C' }}
+                            style={{ backgroundColor: team.color || 'var(--fest-primary, #86152C)' }}
                           >
                             {team.code}
                           </div>
@@ -316,13 +316,13 @@ export default function PublicChampionshipPage() {
                       {/* Medals */}
                       <td className="py-4 px-4 text-center">
                         <div className="flex items-center justify-center gap-2 font-mono text-xs">
-                          <span className="text-[#FDBF0F] font-bold" title="Gold Medals">
+                          <span className="text-[var(--fest-accent,#FDBF0F)] font-bold" title="Gold Medals">
                             🥇 {team.firstCount || 0}
                           </span>
                           <span className="text-[#D8C8B7] font-bold" title="Silver Medals">
                             🥈 {team.secondCount || 0}
                           </span>
-                          <span className="text-[#BA1912] font-bold" title="Bronze Medals">
+                          <span className="text-[var(--fest-secondary,#BA1912)] font-bold" title="Bronze Medals">
                             🥉 {team.thirdCount || 0}
                           </span>
                         </div>
@@ -331,7 +331,7 @@ export default function PublicChampionshipPage() {
                       {/* Cumulative Aggregate */}
                       <td className="py-4 px-4 text-center">
                         <span
-                          className="text-lg font-black text-[#FDBF0F] font-mono block leading-none"
+                          className="text-lg font-black text-[var(--fest-accent,#FDBF0F)] font-mono block leading-none"
                         >
                           {team.pointsComplete ? (team.totalPoints || 0) : '—'}
                         </span>
@@ -347,13 +347,13 @@ export default function PublicChampionshipPage() {
                             <span className="font-bold">{sharePercent === null ? 'Unavailable' : `${sharePercent}%`}</span>
                             <span className="text-[9px] text-[#F2F3E6]/50">of tally</span>
                           </div>
-                          <div className="w-full bg-[#1B090B] h-2 rounded-full overflow-hidden border border-white/5">
+                          <div className="w-full bg-[var(--fest-surface,#1B090B)] h-2 rounded-full overflow-hidden border border-white/5">
                             {sharePercent !== null && (
                               <div
                                 className="h-full rounded-full transition-all duration-500 shadow-xs"
                                 style={{
                                   width: `${Math.max(Number(sharePercent), 4)}%`,
-                                  backgroundColor: team.color || '#BA1912'
+                                  backgroundColor: team.color || 'var(--fest-secondary, #BA1912)'
                                 }}
                               />
                             )}
@@ -378,13 +378,13 @@ export default function PublicChampionshipPage() {
               return (
                 <div
                   key={team.id}
-                  className="rounded-xl p-4 bg-[#1B090B] border border-[#BA1912]/30 shadow-md space-y-3"
+                  className="rounded-xl p-4 bg-[var(--fest-surface,#1B090B)] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)] shadow-md space-y-3"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3">
                       <div
                         className="w-10 h-10 rounded-lg flex items-center justify-center text-white font-mono font-black text-xs shrink-0 shadow-sm border border-white/10"
-                        style={{ backgroundColor: team.color || '#86152C' }}
+                        style={{ backgroundColor: team.color || 'var(--fest-primary, #86152C)' }}
                       >
                         {team.code}
                       </div>
@@ -393,12 +393,12 @@ export default function PublicChampionshipPage() {
                           <span
                             className={`w-5 h-5 rounded flex items-center justify-center font-mono font-black text-[10px] ${
                               idx === 0
-                                ? 'bg-[#FDBF0F] text-[#1B090B]'
+                                ? 'bg-[var(--fest-accent,#FDBF0F)] text-[var(--fest-on-accent,#1B090B)]'
                                 : idx === 1
-                                ? 'bg-[#D8C8B7] text-[#1B090B]'
+                                ? 'bg-[#D8C8B7] text-[var(--fest-on-accent,#1B090B)]'
                                 : idx === 2
-                                ? 'bg-[#86152C] text-[#FFF8EE]'
-                                : 'bg-[#230D0F] text-[#F2F3E6]/70'
+                                ? 'bg-[var(--fest-primary,#86152C)] text-[#FFF8EE]'
+                                : 'bg-[var(--fest-card,#230D0F)] text-[#F2F3E6]/70'
                             }`}
                           >
                             {divisionRankingUnavailable ? '—' : idx + 1}
@@ -410,7 +410,7 @@ export default function PublicChampionshipPage() {
                     </div>
 
                     <div className="text-right shrink-0">
-                      <span className="text-xl font-black text-[#FDBF0F] font-mono leading-none block">
+                      <span className="text-xl font-black text-[var(--fest-accent,#FDBF0F)] font-mono leading-none block">
                         {team.pointsComplete ? (team.totalPoints || 0) : '—'}
                       </span>
                       <span className="text-[9px] uppercase tracking-wider text-[#F2F3E6]/60 block font-mono">
@@ -420,7 +420,7 @@ export default function PublicChampionshipPage() {
                   </div>
 
                   {/* Points breakdown strip */}
-                  <div className="grid grid-cols-2 gap-2 text-xs font-mono bg-[#230D0F] p-2 rounded-lg border border-white/5">
+                  <div className="grid grid-cols-2 gap-2 text-xs font-mono bg-[var(--fest-card,#230D0F)] p-2 rounded-lg border border-white/5">
                     <div>
                       <span className="text-[9px] text-[#F2F3E6]/60 uppercase block">Solo Events</span>
                       <span className="font-bold text-[#F2F3E6] text-xs">{team.pointsComplete ? `${team.soloPoints || 0} pts` : '—'}</span>
@@ -434,21 +434,21 @@ export default function PublicChampionshipPage() {
                   {/* Medals & Share row */}
                   <div className="flex items-center justify-between text-xs font-mono pt-1">
                     <div className="flex items-center gap-2">
-                      <span className="text-[#FDBF0F] font-bold">🥇 {team.firstCount || 0}</span>
+                      <span className="text-[var(--fest-accent,#FDBF0F)] font-bold">🥇 {team.firstCount || 0}</span>
                       <span className="text-[#D8C8B7] font-bold">🥈 {team.secondCount || 0}</span>
-                      <span className="text-[#BA1912] font-bold">🥉 {team.thirdCount || 0}</span>
+                      <span className="text-[var(--fest-secondary,#BA1912)] font-bold">🥉 {team.thirdCount || 0}</span>
                     </div>
-                    <span className="text-[11px] text-[#FDBF0F] font-bold">{sharePercent === null ? 'Share unavailable' : `${sharePercent}% Share`}</span>
+                    <span className="text-[11px] text-[var(--fest-accent,#FDBF0F)] font-bold">{sharePercent === null ? 'Share unavailable' : `${sharePercent}% Share`}</span>
                   </div>
 
                   {/* Share progress bar */}
-                  <div className="w-full bg-[#230D0F] h-1.5 rounded-full overflow-hidden border border-white/5">
+                  <div className="w-full bg-[var(--fest-card,#230D0F)] h-1.5 rounded-full overflow-hidden border border-white/5">
                     {sharePercent !== null && (
                       <div
                         className="h-full rounded-full transition-all duration-500"
                         style={{
                           width: `${Math.max(Number(sharePercent), 4)}%`,
-                          backgroundColor: team.color || '#BA1912'
+                          backgroundColor: team.color || 'var(--fest-secondary, #BA1912)'
                         }}
                       />
                     )}

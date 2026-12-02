@@ -722,9 +722,11 @@ function readStoredResult(id: string, data: DocumentData): CompetitionResult {
 export function FestProvider({
   children,
   initialFestival = null,
+  initialTheme = null,
 }: {
   children: React.ReactNode;
   initialFestival?: FestivalRecord | null;
+  initialTheme?: PublicThemeSettings | null;
 }) {
   const festivalScope = useMemo(
     () => resolveFestivalScope(initialFestival),
@@ -759,8 +761,12 @@ export function FestProvider({
   // Live production and local Firebase Emulator connect to Firestore for dynamic realtime sync.
   // Isolated mock demo mode is strictly for offline showcase (NEXT_PUBLIC_DEMO_MODE=true) or tests without DB.
   const isIsolatedDemoOrTest = isDemoMode || (isTestEnv && !isEmulator);
+  const hasInitialTheme = Boolean(initialTheme);
 
   const [theme, setTheme] = useState<PublicThemeSettings>(() => {
+    if (initialTheme) {
+      return mergePublishedFestivalTheme(defaultTheme, initialTheme);
+    }
     if (isIsolatedDemoOrTest && typeof window !== 'undefined') {
       const saved = localStorage.getItem('fest_theme_settings_v2');
       if (saved) {
@@ -771,21 +777,19 @@ export function FestProvider({
     // This prevents "Sahithyolsav 2025 / Markaz Knowledge City" flashing on refresh.
     return isIsolatedDemoOrTest ? defaultTheme : createUnloadedFestivalTheme(defaultTheme);
   });
-  const [themeSyncState, setThemeSyncState] = useState<'loading' | 'ready' | 'error' | 'idle'>(isIsolatedDemoOrTest ? 'ready' : 'loading');
+  const [themeSyncState, setThemeSyncState] = useState<'loading' | 'ready' | 'error' | 'idle'>(
+    isIsolatedDemoOrTest || hasInitialTheme ? 'ready' : 'loading'
+  );
   const [themePreviewOverride, setThemePreviewOverride] = useState<Partial<PublicThemeSettings> | null>(null);
   const [localeOverride, setLocaleOverride] = useState<FestivalLocale | null>(null);
 
   useEffect(() => {
+    setLocaleOverride(null);
     if (typeof window === 'undefined') return;
     try {
-      const savedLocale = localStorage.getItem(`fest_public_locale_${festivalScope.festivalId}`);
-      if (savedLocale === 'en' || savedLocale === 'ml' || savedLocale === 'ar') {
-        setLocaleOverride(savedLocale);
-      } else {
-        setLocaleOverride(null);
-      }
+      localStorage.removeItem(`fest_public_locale_${festivalScope.festivalId}`);
     } catch {
-      setLocaleOverride(null);
+      // ignore storage cleanup failures
     }
   }, [festivalScope.festivalId]);
 

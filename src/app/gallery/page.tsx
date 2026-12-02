@@ -14,7 +14,7 @@ interface GalleryResponse {
 }
 
 export default function PublicGalleryPage() {
-  const { scopedHeaders } = useFest();
+  const { scopedHeaders, theme } = useFest();
   const [selectedAlbum, setSelectedAlbum] = useState('ALL');
   const [images, setImages] = useState<PublicGalleryImage[]>([]);
   const [loading, setLoading] = useState(true);
@@ -93,22 +93,22 @@ export default function PublicGalleryPage() {
   return (
     <PublicLayout>
       <div className="public-page-stack mx-auto w-full max-w-7xl space-y-7 sm:space-y-9">
-        <section className="relative overflow-hidden rounded-2xl border border-[#BA1912]/35 bg-gradient-to-b from-[#230D0F] via-[#1B090B] to-[#120507] px-5 py-10 text-center shadow-2xl sm:px-10 sm:py-14">
-          <div className="pointer-events-none absolute -top-28 left-1/2 h-72 w-[760px] -translate-x-1/2 rounded-full bg-[#BA1912]/20 blur-[110px]" />
-          <div className="pointer-events-none absolute right-8 top-8 h-56 w-56 rounded-full bg-[#FDBF0F]/10 blur-[90px]" />
+        <section className="relative overflow-hidden rounded-2xl border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.35)] bg-gradient-to-b from-[var(--fest-card,#230D0F)] via-[var(--fest-surface,#1B090B)] to-[var(--fest-footer,#120507)] px-5 py-10 text-center shadow-2xl sm:px-10 sm:py-14">
+          <div className="pointer-events-none absolute -top-28 left-1/2 h-72 w-[760px] -translate-x-1/2 rounded-full bg-[rgba(var(--fest-secondary-rgb,186,25,18),0.2)] blur-[110px]" />
+          <div className="pointer-events-none absolute right-8 top-8 h-56 w-56 rounded-full bg-[rgba(var(--fest-accent-rgb,253,191,15),0.1)] blur-[90px]" />
           <div className="relative z-10 mx-auto flex max-w-3xl flex-col items-center">
-            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#FDBF0F]/35 bg-[#1B090B]/90 px-4 py-2 text-[10px] font-bold uppercase tracking-[0.22em] text-[#FDBF0F] sm:text-xs">
+            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[rgba(var(--fest-accent-rgb,253,191,15),0.35)] bg-[rgba(var(--fest-surface-rgb,27,9,11),0.9)] px-4 py-2 text-[10px] font-bold uppercase tracking-[0.22em] text-[var(--fest-accent,#FDBF0F)] sm:text-xs">
               <Camera className="h-4 w-4" />
               <span>IN PICTURES</span>
             </div>
             <h1 className="text-3xl font-extrabold uppercase tracking-[0.08em] text-[#F2F3E6] sm:text-5xl">Gallery</h1>
             <p className="mt-4 max-w-2xl text-sm leading-7 text-[#F2F3E6]/70 sm:text-base">
-              Moments, memories and highlights from INSPIRATH — captured across the festival.
+              Moments, memories and highlights from {theme.festivalName?.trim() || 'the festival'} — captured across the festival.
             </p>
-            <div className="mt-6 flex items-center gap-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#FDBF0F]/75">
-              <span className="h-px w-12 bg-gradient-to-r from-transparent to-[#FDBF0F]/70" />
-              <span>Proactive Paradigms</span>
-              <span className="h-px w-12 bg-gradient-to-l from-transparent to-[#FDBF0F]/70" />
+            <div className="mt-6 flex items-center gap-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--fest-accent,#FDBF0F)]/75">
+              <span className="h-px w-12 bg-gradient-to-r from-transparent to-[var(--fest-accent,#FDBF0F)]/70" />
+              <span>{theme.tagline?.trim() || theme.festivalName?.trim() || 'Official Gallery'}</span>
+              <span className="h-px w-12 bg-gradient-to-l from-transparent to-[var(--fest-accent,#FDBF0F)]/70" />
             </div>
           </div>
         </section>
@@ -119,7 +119,7 @@ export default function PublicGalleryPage() {
               type="button"
               onClick={() => setSelectedAlbum('ALL')}
               aria-pressed={selectedAlbum === 'ALL'}
-              className={`shrink-0 rounded-full border px-4 py-2.5 text-xs font-bold transition-colors ${selectedAlbum === 'ALL' ? 'border-[#FDBF0F] bg-[#FDBF0F] text-[#1A080B]' : 'border-[#FDBF0F]/25 bg-[#230D0F] text-[#F2F3E6]/75 hover:border-[#FDBF0F]/60 hover:text-[#FDBF0F]'}`}
+              className={`shrink-0 rounded-full border px-4 py-2.5 text-xs font-bold transition-colors ${selectedAlbum === 'ALL' ? 'border-[var(--fest-accent,#FDBF0F)] bg-[var(--fest-accent,#FDBF0F)] text-[var(--fest-on-accent,#1A080B)]' : 'border-[rgba(var(--fest-accent-rgb,253,191,15),0.25)] bg-[var(--fest-card,#230D0F)] text-[#F2F3E6]/75 hover:border-[rgba(var(--fest-accent-rgb,253,191,15),0.6)] hover:text-[var(--fest-accent,#FDBF0F)]'}`}
             >
               All Photos
             </button>
@@ -129,7 +129,7 @@ export default function PublicGalleryPage() {
                 type="button"
                 onClick={() => setSelectedAlbum(album.id)}
                 aria-pressed={selectedAlbum === album.id}
-                className={`shrink-0 rounded-full border px-4 py-2.5 text-xs font-bold transition-colors ${selectedAlbum === album.id ? 'border-[#FDBF0F] bg-[#FDBF0F] text-[#1A080B]' : 'border-[#FDBF0F]/25 bg-[#230D0F] text-[#F2F3E6]/75 hover:border-[#FDBF0F]/60 hover:text-[#FDBF0F]'}`}
+                className={`shrink-0 rounded-full border px-4 py-2.5 text-xs font-bold transition-colors ${selectedAlbum === album.id ? 'border-[var(--fest-accent,#FDBF0F)] bg-[var(--fest-accent,#FDBF0F)] text-[var(--fest-on-accent,#1A080B)]' : 'border-[rgba(var(--fest-accent-rgb,253,191,15),0.25)] bg-[var(--fest-card,#230D0F)] text-[#F2F3E6]/75 hover:border-[rgba(var(--fest-accent-rgb,253,191,15),0.6)] hover:text-[var(--fest-accent,#FDBF0F)]'}`}
               >
                 {album.name}
               </button>
@@ -142,11 +142,11 @@ export default function PublicGalleryPage() {
 
           {loading ? (
             <div className="flex min-h-56 items-center justify-center gap-3 text-sm text-[#F2F3E6]/60">
-              <Loader2 className="h-5 w-5 animate-spin text-[#FDBF0F]" /> Loading gallery…
+              <Loader2 className="h-5 w-5 animate-spin text-[var(--fest-accent,#FDBF0F)]" /> Loading gallery…
             </div>
           ) : images.length === 0 ? (
-            <div className="flex min-h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-[#FDBF0F]/25 bg-[#230D0F]/50 px-6 text-center">
-              <ImageIcon className="h-10 w-10 text-[#FDBF0F]/55" />
+            <div className="flex min-h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-[rgba(var(--fest-accent-rgb,253,191,15),0.25)] bg-[rgba(var(--fest-surface-rgb,35,13,15),0.55)] px-6 text-center">
+              <ImageIcon className="h-10 w-10 text-[rgba(var(--fest-accent-rgb,253,191,15),0.55)]" />
               <h2 className="mt-4 text-base font-bold text-[#F2F3E6]">Photos are being added</h2>
               <p className="mt-2 max-w-md text-sm leading-6 text-[#F2F3E6]/55">
                 Published festival photographs will appear here. Please check back soon.
@@ -160,7 +160,7 @@ export default function PublicGalleryPage() {
                   type="button"
                   onClick={() => setActiveIndex(index)}
                   aria-label={`Open photo ${index + 1}`}
-                  className="group relative mb-4 block w-full break-inside-avoid overflow-hidden rounded-xl border border-[#FDBF0F]/10 bg-[#230D0F] text-left shadow-lg shadow-black/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FDBF0F]"
+                  className="group relative mb-4 block w-full break-inside-avoid overflow-hidden rounded-xl border border-[rgba(var(--fest-accent-rgb,253,191,15),0.1)] bg-[var(--fest-card,#230D0F)] text-left shadow-lg shadow-black/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fest-accent,#FDBF0F)]"
                 >
                   <img
                     src={image.imageUrl}
@@ -180,7 +180,7 @@ export default function PublicGalleryPage() {
                 type="button"
                 onClick={loadMore}
                 disabled={loadingMore}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-[#FDBF0F]/45 bg-[#230D0F] px-6 py-3 text-xs font-bold uppercase tracking-widest text-[#FDBF0F] transition hover:border-[#FDBF0F] hover:bg-[#FDBF0F] hover:text-[#1A080B] disabled:cursor-wait disabled:opacity-60"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-[rgba(var(--fest-accent-rgb,253,191,15),0.45)] bg-[var(--fest-card,#230D0F)] px-6 py-3 text-xs font-bold uppercase tracking-widest text-[var(--fest-accent,#FDBF0F)] transition hover:border-[var(--fest-accent,#FDBF0F)] hover:bg-[var(--fest-accent,#FDBF0F)] hover:text-[var(--fest-on-accent,#1A080B)] disabled:cursor-wait disabled:opacity-60"
               >
                 {loadingMore ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowDownIcon />}
                 {loadingMore ? 'Loading…' : 'Load more photos'}
@@ -195,7 +195,7 @@ export default function PublicGalleryPage() {
           role="dialog"
           aria-modal="true"
           aria-label="Photo viewer"
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-[#080304]/95 p-4 backdrop-blur-sm sm:p-8"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-[rgba(var(--fest-surface-rgb,8,3,4),0.95)] p-4 backdrop-blur-sm sm:p-8"
           onMouseDown={event => { if (event.target === event.currentTarget) setActiveIndex(null); }}
         >
           <button

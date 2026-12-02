@@ -22,9 +22,8 @@ import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { FestivalFontPicker } from '@/components/domain/FestivalFontPicker';
-import { ThemeCanvasBuilder } from '@/components/domain/ThemeCanvasBuilder';
+import { ScoringProfileLibrary } from '@/components/domain/ScoringProfileLibrary';
 import { DEFAULT_FESTIVAL_NAME_FONT } from '@/domain/festivalFonts';
-import { Sparkles } from 'lucide-react';
 import type {
   FestivalLocale,
   LocalizedThemeContent,
@@ -32,21 +31,29 @@ import type {
   PublicThemeSettings,
 } from '@/types/fest';
 
+export type FestivalSettingsTab = 'identity' | 'appearance' | 'sections' | 'languages' | 'scoring';
+
 interface Props {
   isOpen: boolean;
   onClose: () => void;
+  initialTab?: FestivalSettingsTab;
 }
 
-type ModalTab = 'identity' | 'appearance' | 'sections' | 'languages';
-
-export function FestivalSettingsModal({ isOpen, onClose }: Props) {
+export function FestivalSettingsModal({ isOpen, onClose, initialTab }: Props) {
   const { theme, themeSyncState, updateTheme, festivalScope } = useFest();
-  const [activeTab, setActiveTab] = useState<ModalTab>('identity');
+  const [activeTab, setActiveTab] = useState<FestivalSettingsTab>(initialTab || 'identity');
+
+  useEffect(() => {
+    if (isOpen && initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [isOpen, initialTab]);
 
   const [form, setForm] = useState({
     festivalName: theme.festivalName,
     festivalNameFont: theme.festivalNameFont || DEFAULT_FESTIVAL_NAME_FONT,
     institutionName: theme.institutionName,
+    location: theme.location || '',
     logoUrl: theme.logoUrl || '',
     festivalStartDate: theme.festivalStartDate || '',
     festivalEndDate: theme.festivalEndDate || '',
@@ -65,7 +72,6 @@ export function FestivalSettingsModal({ isOpen, onClose }: Props) {
     showHeroBadge: theme.showHeroBadge !== false,
     showHeroStats: theme.showHeroStats !== false,
   });
-  const [studioOpen, setStudioOpen] = useState(false);
 
   const [publicSections, setPublicSections] = useState<Record<PublicSectionKey, boolean>>(() =>
     normalizePublicSections(theme)
@@ -89,6 +95,7 @@ export function FestivalSettingsModal({ isOpen, onClose }: Props) {
   const [logoPreviewFailed, setLogoPreviewFailed] = useState(false);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [localPreviewUrl, setLocalPreviewUrl] = useState('');
+  const [switchToTextWordmark, setSwitchToTextWordmark] = useState(false);
 
   useEffect(() => {
     if (!logoFile) {
@@ -111,6 +118,7 @@ export function FestivalSettingsModal({ isOpen, onClose }: Props) {
       festivalName: theme.festivalName,
       festivalNameFont: theme.festivalNameFont || DEFAULT_FESTIVAL_NAME_FONT,
       institutionName: theme.institutionName,
+      location: theme.location || '',
       logoUrl: theme.logoUrl || '',
       festivalStartDate: theme.festivalStartDate || '',
       festivalEndDate: theme.festivalEndDate || '',
@@ -136,6 +144,7 @@ export function FestivalSettingsModal({ isOpen, onClose }: Props) {
     );
     setLocalizedContent({ ...(theme.localizedContent || {}) });
     setLogoFile(null);
+    setSwitchToTextWordmark(false);
     setError(themeSyncState === 'error' ? 'Live festival settings could not be loaded. Refresh before editing.' : '');
     setSaved(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -217,6 +226,9 @@ export function FestivalSettingsModal({ isOpen, onClose }: Props) {
         defaultLocale,
         enabledLocales,
         localizedContent,
+        ...(switchToTextWordmark
+          ? { brandWordmarkUrl: '', footerBrandWordmarkUrl: '' }
+          : {}),
       };
 
       setSaving(true);
@@ -224,7 +236,7 @@ export function FestivalSettingsModal({ isOpen, onClose }: Props) {
       setSaved(false);
 
       if (logoFile) {
-        if (!auth?.currentUser) throw new Error('Sign in as Chief Administrator to upload the logo.');
+        if (!auth?.currentUser) throw new Error('Sign in as Festival Admin to upload the logo.');
         if (!storage) throw new Error('Firebase Storage is not configured for this environment.');
         const extensionByType: Record<string, string> = {
           'image/png': 'png',
@@ -293,10 +305,6 @@ export function FestivalSettingsModal({ isOpen, onClose }: Props) {
     }
   };
 
-  if (studioOpen) {
-    return <ThemeCanvasBuilder mode="modal" onClose={() => setStudioOpen(false)} />;
-  }
-
   return (
     <Modal
       isOpen={isOpen}
@@ -304,38 +312,29 @@ export function FestivalSettingsModal({ isOpen, onClose }: Props) {
         if (!saving) onClose();
       }}
       title="Festival & Public Site Settings"
-      description="Chief Administrator · Identity, Global Theme Colors, Sections & Multi-Language Controls"
-      maxWidth="xl"
+      description="Festival Admin · Identity, Location, Theme Container, Mark & Point Systems & Multi-Language Controls"
+      maxWidth={activeTab === 'scoring' ? '4xl' : 'xl'}
       footer={
         <div className="w-full flex justify-end gap-2">
           <Button variant="outline" size="sm" onClick={onClose} disabled={saving}>
             Close
           </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            type="submit"
-            form="festival-settings-form"
-            isLoading={saving}
-            disabled={saving || themeSyncState !== 'ready'}
-          >
-            Save Settings
-          </Button>
+          {activeTab !== 'scoring' && (
+            <Button
+              variant="primary"
+              size="sm"
+              type="submit"
+              form="festival-settings-form"
+              isLoading={saving}
+              disabled={saving || themeSyncState !== 'ready'}
+            >
+              Save Settings
+            </Button>
+          )}
         </div>
       }
     >
-      <form id="festival-settings-form" onSubmit={submit} className="space-y-5">
-        {themeSyncState === 'loading' && (
-          <p role="status" className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-xs text-blue-800">
-            Loading the latest published festival settings…
-          </p>
-        )}
-        {themeSyncState === 'error' && (
-          <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700">
-            Could not load the latest festival settings. Refresh the page before making changes.
-          </p>
-        )}
-
+      <div className="space-y-5">
         <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-3">
           {(
             [
@@ -343,6 +342,7 @@ export function FestivalSettingsModal({ isOpen, onClose }: Props) {
               ['appearance', 'Theme Container & Style'],
               ['sections', 'Public Sections'],
               ['languages', 'Languages (en/ml/ar)'],
+              ['scoring', 'Mark & Point Systems'],
             ] as const
           ).map(([tabId, tabLabel]) => (
             <button
@@ -359,6 +359,21 @@ export function FestivalSettingsModal({ isOpen, onClose }: Props) {
             </button>
           ))}
         </div>
+
+        {activeTab === 'scoring' ? (
+          <ScoringProfileLibrary />
+        ) : (
+        <form id="festival-settings-form" onSubmit={submit} className="space-y-5">
+        {themeSyncState === 'loading' && (
+          <p role="status" className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-xs text-blue-800">
+            Loading the latest published festival settings…
+          </p>
+        )}
+        {themeSyncState === 'error' && (
+          <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700">
+            Could not load the latest festival settings. Refresh the page before making changes.
+          </p>
+        )}
 
         {error && (
           <p role="alert" className="rounded-lg bg-red-50 text-red-700 p-3 text-xs font-semibold">
@@ -386,13 +401,39 @@ export function FestivalSettingsModal({ isOpen, onClose }: Props) {
               previewName={form.festivalName}
               onChange={value => change('festivalNameFont', value)}
             />
+            {theme.brandWordmarkUrl?.trim() && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 space-y-2">
+                <p className="font-semibold">
+                  Public Header &amp; Footer are currently using the uploaded Festival Name PNG from Theme Builder.
+                </p>
+                <label className="inline-flex items-center gap-2 cursor-pointer font-medium">
+                  <input
+                    type="checkbox"
+                    checked={switchToTextWordmark}
+                    onChange={e => {
+                      setSwitchToTextWordmark(e.target.checked);
+                      setSaved(false);
+                    }}
+                    className="accent-amber-600"
+                  />
+                  <span>Clear PNG and display this Festival Name &amp; Font in Header and Footer on Save</span>
+                </label>
+              </div>
+            )}
             <Input
-              label="Institution / Venue Name"
+              label="Institution / Host Name"
               value={form.institutionName}
               required
               maxLength={150}
               onChange={e => change('institutionName', e.target.value)}
-              placeholder="College / Organization Campus"
+              placeholder="College / Organization Name"
+            />
+            <Input
+              label="Location / Venue"
+              value={form.location}
+              maxLength={150}
+              onChange={e => change('location', e.target.value)}
+              placeholder="e.g. Vavoor, Malappuram, Kerala"
             />
             <Input
               label="Hero Tagline"
@@ -500,25 +541,6 @@ export function FestivalSettingsModal({ isOpen, onClose }: Props) {
 
         {activeTab === 'appearance' && (
           <div className="space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50 to-fuchsia-50 p-4">
-              <div>
-                <p className="text-xs font-bold text-indigo-950 flex items-center gap-1.5">
-                  <Sparkles className="h-4 w-4 text-indigo-600" />
-                  <span>Canva-Style Visual Theme Canvas Studio</span>
-                </p>
-                <p className="text-[11px] text-indigo-800 mt-0.5">
-                  Design theme containers, colors, layouts, sections &amp; RTL previews on an interactive visual canvas.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setStudioOpen(true)}
-                className="shrink-0 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-indigo-700 cursor-pointer shadow-xs"
-              >
-                Open Visual Theme Studio
-              </button>
-            </div>
-
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
               <p className="text-xs font-bold text-slate-900">Theme Container Configuration</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -800,6 +822,13 @@ export function FestivalSettingsModal({ isOpen, onClose }: Props) {
                   placeholder={form.institutionName}
                 />
                 <Input
+                  label={`Location (${FESTIVAL_LOCALE_META[editingLocale].label})`}
+                  value={localizedContent[editingLocale]?.location || ''}
+                  maxLength={150}
+                  onChange={e => updateLocalizedField(editingLocale, 'location', e.target.value)}
+                  placeholder={form.location || form.institutionName}
+                />
+                <Input
                   label={`Tagline (${FESTIVAL_LOCALE_META[editingLocale].label})`}
                   value={localizedContent[editingLocale]?.tagline || ''}
                   maxLength={200}
@@ -823,7 +852,9 @@ export function FestivalSettingsModal({ isOpen, onClose }: Props) {
             </div>
           </div>
         )}
-      </form>
+        </form>
+        )}
+      </div>
     </Modal>
   );
 }

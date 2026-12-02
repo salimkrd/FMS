@@ -7,11 +7,10 @@ import { ShieldCheck, KeyRound, CheckCircle2, AlertCircle, ArrowRight, Eye, EyeO
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { useFest } from '@/context/FestContext';
-import { FestivalLogo, FestivalStatusBadge } from '@/components/domain/FestivalBrand';
-import { UNIFIED_STAFF_LOGIN_ROUTE, buildStaffLoginUrl } from '@/lib/authRoutes';
+import { UNIFIED_LOGIN_ROUTE, buildUnifiedLoginUrl } from '@/lib/authRoutes';
 
 function TeamActivateForm() {
-  const { theme, portalUrls, scopedHeaders, festivalScope } = useFest();
+  const { theme, scopedHeaders } = useFest();
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -123,14 +122,9 @@ function TeamActivateForm() {
                   variant="primary"
                   className="w-full justify-center gap-2 py-3 shadow-md shadow-blue-600/20"
                   onClick={() => {
-                    if (festivalScope.isLegacyRoot) {
-                      router.push(buildStaffLoginUrl({ email: activatedTeam.email, onboarding: 'complete' }));
-                      return;
-                    }
-                    const params = new URLSearchParams();
-                    if (activatedTeam.email) params.set('email', activatedTeam.email);
-                    params.set('onboarding', 'complete');
-                    router.push(`${portalUrls.login}?${params.toString()}`);
+                    router.push(
+                      buildUnifiedLoginUrl({ email: activatedTeam.email, onboarding: 'complete' })
+                    );
                   }}
                 >
                   <span>Proceed to Manager Login</span>
@@ -221,7 +215,7 @@ function TeamActivateForm() {
               <div className="pt-4 text-center">
                 <p className="text-xs text-slate-500">
                   Already activated your account?{' '}
-                  <Link href={UNIFIED_STAFF_LOGIN_ROUTE} className="text-blue-600 font-bold hover:underline">
+                  <Link href={UNIFIED_LOGIN_ROUTE} className="text-blue-600 font-bold hover:underline">
                     Sign in here
                   </Link>
                 </p>

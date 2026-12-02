@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -10,6 +10,7 @@ import {
   EyeOff,
   ShieldCheck,
   AlertCircle,
+  CheckCircle2,
   Loader2,
   ArrowLeft,
   LogIn,
@@ -18,7 +19,7 @@ import { useFest } from '@/context/FestContext';
 import { auth } from '@/lib/firebase/client';
 import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
 
-export function PlatformLoginForm({ expectedFestivalSlug }: { expectedFestivalSlug?: string }) {
+export function PlatformLoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { setCurrentTeamUser } = useFest();
@@ -28,6 +29,41 @@ export function PlatformLoginForm({ expectedFestivalSlug }: { expectedFestivalSl
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [needsSuperAdminSetup, setNeedsSuperAdminSetup] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/super-admin/bootstrap', { cache: 'no-store' })
+      .then(res => res.json())
+      .then(data => {
+        if (active && data && data.initialized === false) {
+          setNeedsSuperAdminSetup(true);
+        }
+      })
+      .catch(() => {
+        // ignore check failure on offline login screen
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const emailParam = searchParams.get('email');
+    const onboardingParam = searchParams.get('onboarding');
+    const errorParam = searchParams.get('error');
+
+    if (emailParam && !email) {
+      setEmail(emailParam);
+    }
+    if (onboardingParam === 'true' || onboardingParam === 'complete') {
+      setNotice('Your Team Manager account is active. Sign in with your email and password to open your Team Portal.');
+    }
+    if (errorParam === 'disabled') {
+      setError('Access denied: Your account or team contingent is currently disabled by administration.');
+    }
+  }, [searchParams, email]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -57,7 +93,7 @@ export function PlatformLoginForm({ expectedFestivalSlug }: { expectedFestivalSl
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify(expectedFestivalSlug ? { expectedFestivalSlug } : {}),
+          body: JSON.stringify({}),
         });
 
       let res = await verifyRequest(initialIdToken);
@@ -122,7 +158,7 @@ export function PlatformLoginForm({ expectedFestivalSlug }: { expectedFestivalSl
       <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/90 p-7 shadow-2xl">
         <div className="flex items-center justify-between mb-6">
           <Link
-            href={expectedFestivalSlug ? `/${expectedFestivalSlug}` : '/'}
+            href="/"
             className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-white transition"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
@@ -130,18 +166,42 @@ export function PlatformLoginForm({ expectedFestivalSlug }: { expectedFestivalSl
           </Link>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-500/10 border border-blue-500/30 px-2.5 py-1 text-[11px] font-semibold text-blue-300">
             <ShieldCheck className="h-3.5 w-3.5" />
-            <span>Platform Sign In</span>
+            <span>Unified Portal Login</span>
           </span>
         </div>
 
         <div className="mb-6">
           <h1 className="text-xl font-bold text-white">
-            {expectedFestivalSlug ? `Sign in to /${expectedFestivalSlug}` : 'Festival Platform Sign In'}
+            Festival Platform Sign In
           </h1>
           <p className="mt-1 text-xs text-slate-400">
-            Sign in with your Super Admin, Festival Admin, Team Manager, or Green Room account.
+            One login portal for Super Admin, Festival Admin, Sahithyolsav Admin, Team Manager &amp; Green Room Staff.
           </p>
         </div>
+
+        {needsSuperAdminSetup && (
+          <div className="mb-4 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3.5 text-xs text-amber-200 space-y-2">
+            <p className="font-semibold text-amber-300">
+              No Super Admin account is configured in this database yet.
+            </p>
+            <p className="text-[11px] text-amber-100/80">
+              Initial setup is required (or the local emulator restarted with an empty database). Create your Super Admin login first:
+            </p>
+            <Link
+              href="/super-admin/setup"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 px-3 py-1.5 text-xs font-bold text-slate-950 transition"
+            >
+              <span>Set Up Super Admin Account</span>
+            </Link>
+          </div>
+        )}
+
+        {notice && (
+          <div className="mb-4 flex items-start gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-200">
+            <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-emerald-400" />
+            <span>{notice}</span>
+          </div>
+        )}
 
         {error && (
           <div className="mb-4 flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-200">

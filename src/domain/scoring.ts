@@ -229,6 +229,41 @@ export const SAHITHYOLSAV_LEGACY_SCORING_PROFILE: ScoringProfileSettings = {
   championshipAggregation: 'COMBINED_SOLO_AND_GROUP',
 };
 
+export function buildNeutralBlankScoringProfile(): ScoringProfileSettings {
+  return {
+    schemaVersion: 1,
+    id: 'custom-v1',
+    name: 'Custom Mark System',
+    version: 1,
+    isLegacyPreset: false,
+    useGrades: true,
+    gradeBoundaries: [
+      { grade: 'A+', minPercentage: 90 },
+      { grade: 'A', minPercentage: 70 },
+      { grade: 'B', minPercentage: 60 },
+      { grade: 'C', minPercentage: 50 },
+    ],
+    pointsMatrix: {
+      SOLO: {
+        'A+': { 1: 10, 2: 7, 3: 5, NO_PRIZE: 0 },
+        A: { 1: 8, 2: 5, 3: 3, NO_PRIZE: 0 },
+        B: { 1: 6, 2: 4, 3: 2, NO_PRIZE: 0 },
+        C: { 1: 4, 2: 2, 3: 1, NO_PRIZE: 0 },
+        NO_GRADE: { 1: 5, 2: 3, 3: 1, NO_PRIZE: 0 },
+      },
+      GROUP: {
+        'A+': { 1: 20, 2: 14, 3: 10, NO_PRIZE: 0 },
+        A: { 1: 16, 2: 10, 3: 6, NO_PRIZE: 0 },
+        B: { 1: 12, 2: 8, 3: 4, NO_PRIZE: 0 },
+        C: { 1: 8, 2: 4, 3: 2, NO_PRIZE: 0 },
+        NO_GRADE: { 1: 10, 2: 6, 3: 2, NO_PRIZE: 0 },
+      },
+    },
+    tieBreakerPolicy: 'SHARED_DENSE_RANK',
+    championshipAggregation: 'COMBINED_SOLO_AND_GROUP',
+  };
+}
+
 /**
  * Computes grade from percentage using a validated ScoringProfileSettings object.
  * Defaults to SAHITHYOLSAV_LEGACY_SCORING_PROFILE when omitted.

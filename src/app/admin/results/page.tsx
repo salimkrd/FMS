@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { PosterStudioModal } from '@/components/domain/PosterStudioModal';
 import { db } from '@/lib/firebase/client';
-import { collection, onSnapshot, query, where } from 'firebase/firestore';
+import { onSnapshot, query, where } from 'firebase/firestore';
 import {
   CheckCircle2,
   Clock,
@@ -26,7 +26,7 @@ import {
 import Link from 'next/link';
 
 export default function ResultManagementPage() {
-  const { results, resultsSyncState, publishResult, unpublishResult, confirmResultPositionsAndGrades } = useFest();
+  const { results, resultsSyncState, publishResult, unpublishResult, confirmResultPositionsAndGrades, festCol, portalUrls } = useFest();
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -63,7 +63,7 @@ export default function ResultManagementPage() {
     if (!selectedResult?.competitionId || !db) return;
 
     const assignmentsQuery = query(
-      collection(db, 'greenRoomAssignments'),
+      festCol(db, 'greenRoomAssignments'),
       where('competitionId', '==', selectedResult.competitionId)
     );
 
@@ -86,7 +86,7 @@ export default function ResultManagementPage() {
     );
 
     return () => unsubscribe();
-  }, [selectedResult?.competitionId]);
+  }, [selectedResult?.competitionId, festCol]);
 
   const handleConfirmPublish = async () => {
     if (publishConfirmResult) {
@@ -168,16 +168,23 @@ export default function ResultManagementPage() {
               Audit adjudicated marks, verify rank calculations, and authorize release to the public results website
             </p>
           </div>
-          <Link href="/public" target="_blank">
-            <Button
-              variant="outline"
-              size="md"
-              className="w-full sm:w-auto"
-              leftIcon={<Globe className="w-4 h-4 text-[#2563EB]" />}
-            >
-              View Public Results Feed
-            </Button>
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href={`${portalUrls.adminDashboard}?settings=scoring`}>
+              <Button variant="outline" size="md" className="w-full sm:w-auto">
+                Mark &amp; Point Systems
+              </Button>
+            </Link>
+            <Link href={portalUrls.publicDirectory} target="_blank">
+              <Button
+                variant="outline"
+                size="md"
+                className="w-full sm:w-auto"
+                leftIcon={<Globe className="w-4 h-4 text-[#2563EB]" />}
+              >
+                View Public Results Feed
+              </Button>
+            </Link>
+          </div>
         </div>
 
         {/* Workflow Guide Banner */}

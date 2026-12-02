@@ -75,15 +75,15 @@ function DirectoryContent() {
   return (
     <div className="public-page-stack space-y-6 sm:space-y-8 max-w-7xl mx-auto w-full">
       {/* EDITORIAL HEADER BANNER (MATCHING STITCH) */}
-      <section className="relative w-full rounded-2xl bg-gradient-to-b from-[#230D0F] via-[#1B090B] to-[#120507] p-6 sm:p-10 border border-[#BA1912]/30 shadow-2xl overflow-hidden text-center">
+      <section className="relative w-full rounded-2xl bg-gradient-to-b from-[var(--fest-card,#230D0F)] via-[var(--fest-surface,#1B090B)] to-[var(--fest-footer,#120507)] p-6 sm:p-10 border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)] shadow-2xl overflow-hidden text-center">
         {/* Ambient Ruby & Gold Radial Overlays */}
-        <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[760px] h-[340px] bg-[#BA1912]/20 blur-[120px] rounded-full" />
-        <div className="pointer-events-none absolute top-12 right-12 w-80 h-80 bg-[#FDBF0F]/10 blur-[90px] rounded-full" />
+        <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[760px] h-[340px] bg-[rgba(var(--fest-secondary-rgb,186,25,18),0.2)] blur-[120px] rounded-full" />
+        <div className="pointer-events-none absolute top-12 right-12 w-80 h-80 bg-[rgba(var(--fest-accent-rgb,253,191,15),0.1)] blur-[90px] rounded-full" />
 
         <div className="relative z-10 max-w-4xl mx-auto flex flex-col items-center">
           {/* Eyebrow Badge */}
-          <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#1B090B] border border-[#FDBF0F]/40 text-[#FDBF0F] text-[10px] sm:text-xs font-bold uppercase tracking-[0.2em] shadow-sm mb-4">
-            <PublicIcon name="verified" className="text-[15px] text-[#FDBF0F]" />
+          <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[var(--fest-surface,#1B090B)] border border-[rgba(var(--fest-accent-rgb,253,191,15),0.4)] text-[var(--fest-accent,#FDBF0F)] text-[10px] sm:text-xs font-bold uppercase tracking-[0.2em] shadow-sm mb-4">
+            <PublicIcon name="verified" className="text-[15px] text-[var(--fest-accent,#FDBF0F)]" />
             <span>Ratified Tabulation Directory{festivalYear ? ` • ${festivalYear}` : ""}</span>
           </div>
 
@@ -96,9 +96,9 @@ function DirectoryContent() {
 
           {/* Symmetrical Gold Flourish Divider */}
           <div className="flex items-center justify-center gap-3 w-48 mx-auto my-3 opacity-80">
-            <div className="h-[1px] flex-1 bg-gradient-to-r from-transparent to-[#FDBF0F]" />
-            <span className="text-[#FDBF0F] text-xs">❖</span>
-            <div className="h-[1px] flex-1 bg-gradient-to-l from-transparent to-[#FDBF0F]" />
+            <div className="h-[1px] flex-1 bg-gradient-to-r from-transparent to-[var(--fest-accent,#FDBF0F)]" />
+            <span className="text-[var(--fest-accent,#FDBF0F)] text-xs">❖</span>
+            <div className="h-[1px] flex-1 bg-gradient-to-l from-transparent to-[var(--fest-accent,#FDBF0F)]" />
           </div>
 
           {/* Subtitle Description */}
@@ -108,9 +108,9 @@ function DirectoryContent() {
 
           {/* Live Results Counter & Metadata Ribbon */}
           <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
-            <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-[#230D0F] border border-[#FDBF0F]/40 shadow-xs">
-              <span className="w-2 h-2 rounded-full bg-[#FDBF0F] animate-pulse" />
-              <span className="text-xs font-bold uppercase tracking-wider text-[#FDBF0F] font-mono">
+            <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-[var(--fest-card,#230D0F)] border border-[rgba(var(--fest-accent-rgb,253,191,15),0.4)] shadow-xs">
+              <span className="w-2 h-2 rounded-full bg-[var(--fest-accent,#FDBF0F)] animate-pulse" />
+              <span className="text-xs font-bold uppercase tracking-wider text-[var(--fest-accent,#FDBF0F)] font-mono">
                 {competitionsSyncState === 'loading'
                   ? 'Loading event total…'
                   : competitionsSyncState === 'ready'
@@ -119,13 +119,13 @@ function DirectoryContent() {
               </span>
             </div>
 
-            <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1B090B] border border-[#BA1912]/40 text-[#F2F3E6]/80 text-xs">
-              <PublicIcon name="gavel" className="text-[16px] text-[#FDBF0F]" />
+            <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--fest-surface,#1B090B)] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.4)] text-[#F2F3E6]/80 text-xs">
+              <PublicIcon name="gavel" className="text-[16px] text-[var(--fest-accent,#FDBF0F)]" />
               <span className="uppercase tracking-wider text-[11px] font-medium">Official Published Results</span>
             </div>
 
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1B090B] border border-[#BA1912]/40 text-[#F2F3E6]/80 text-xs">
-              <PublicIcon name="schedule" className="text-[16px] text-[#FDBF0F]" />
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--fest-surface,#1B090B)] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.4)] text-[#F2F3E6]/80 text-xs">
+              <PublicIcon name="schedule" className="text-[16px] text-[var(--fest-accent,#FDBF0F)]" />
               <span className="uppercase tracking-wider text-[11px] font-medium font-mono">
                 {resultsSyncState === 'ready' ? 'Live Sync Active' : resultsSyncState === 'loading' ? 'Syncing...' : 'Official Ledger'}
               </span>
@@ -135,10 +135,10 @@ function DirectoryContent() {
       </section>
 
       {/* SEARCH, DIVISION TABS & ADVANCED FILTER SUITE (MATCHING STITCH) */}
-      <section className="w-full bg-[#230D0F] rounded-2xl border border-[#BA1912]/30 p-4 sm:p-6 shadow-xl">
+      <section className="w-full bg-[var(--fest-card,#230D0F)] rounded-2xl border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)] p-4 sm:p-6 shadow-xl">
         <div className="flex flex-col gap-4 sm:gap-5">
           {/* Instant Lookup Bar */}
-          <div className="relative w-full flex flex-col md:flex-row items-stretch gap-2 bg-[#1B090B] p-1.5 sm:p-2 rounded-xl border border-[#BA1912]/30 shadow-inner">
+          <div className="relative w-full flex flex-col md:flex-row items-stretch gap-2 bg-[var(--fest-surface,#1B090B)] p-1.5 sm:p-2 rounded-xl border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)] shadow-inner">
             <div className="relative flex-1 flex items-center">
               <PublicIcon name="search" className="absolute left-3.5 text-[#F2F3E6]/50 text-[20px] pointer-events-none" />
               <input
@@ -147,13 +147,13 @@ function DirectoryContent() {
                 placeholder="Search candidate name, Bib # (e.g. #112), competition title, or guild..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full h-11 pl-11 pr-10 bg-[#1B090B] text-[#F2F3E6] placeholder:text-[#F2F3E6]/40 text-xs sm:text-sm font-medium rounded-lg focus:outline-none focus:bg-[#281014] transition-all"
+                className="w-full h-11 pl-11 pr-10 bg-[var(--fest-surface,#1B090B)] text-[#F2F3E6] placeholder:text-[#F2F3E6]/40 text-xs sm:text-sm font-medium rounded-lg focus:outline-none focus:bg-[var(--fest-card-hover,#281014)] transition-all"
               />
               {search && (
                 <button
                   type="button"
                   onClick={() => setSearch('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#F2F3E6]/60 hover:text-[#FDBF0F] p-1"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#F2F3E6]/60 hover:text-[var(--fest-accent,#FDBF0F)] p-1"
                   aria-label="Clear search input"
                 >
                   ✕
@@ -163,7 +163,7 @@ function DirectoryContent() {
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                className="w-full md:w-auto h-11 px-5 sm:px-6 bg-[#BA1912] hover:bg-[#A91D3A] text-[#F2F3E6] font-bold text-xs uppercase tracking-wider rounded-lg flex items-center justify-center gap-1.5 shadow-md active:scale-95 transition-all shrink-0"
+                className="w-full md:w-auto h-11 px-5 sm:px-6 bg-[var(--fest-secondary,#BA1912)] hover:bg-[var(--fest-primary,#A91D3A)] text-[#F2F3E6] font-bold text-xs uppercase tracking-wider rounded-lg flex items-center justify-center gap-1.5 shadow-md active:scale-95 transition-all shrink-0"
               >
                 <PublicIcon name="manage_search" className="text-[18px]" />
                 <span className="hidden sm:inline">Lookup Records</span>
@@ -181,12 +181,12 @@ function DirectoryContent() {
                 onClick={() => setSelectedCategory('ALL')}
                 className={`shrink-0 px-3.5 py-2 rounded-lg text-xs font-semibold tracking-wider uppercase transition-all flex items-center gap-1.5 ${
                   selectedCategory === 'ALL'
-                    ? 'bg-[#FDBF0F] text-[#1B090B] font-bold shadow-md'
-                    : 'bg-[#1B090B] border border-[#BA1912]/30 text-[#F2F3E6]/80 hover:text-[#F2F3E6] hover:border-[#FDBF0F]'
+                    ? 'bg-[var(--fest-accent,#FDBF0F)] text-[var(--fest-on-accent,#1B090B)] font-bold shadow-md'
+                    : 'bg-[var(--fest-surface,#1B090B)] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)] text-[#F2F3E6]/80 hover:text-[#F2F3E6] hover:border-[var(--fest-accent,#FDBF0F)]'
                 }`}
               >
                 <span>All Divisions</span>
-                <span className={`px-1.5 py-0.2 rounded text-[10px] font-mono font-bold ${selectedCategory === 'ALL' ? 'bg-[#1B090B] text-[#FDBF0F]' : 'bg-[#230D0F] text-[#F2F3E6]/80'}`}>
+                <span className={`px-1.5 py-0.2 rounded text-[10px] font-mono font-bold ${selectedCategory === 'ALL' ? 'bg-[var(--fest-surface,#1B090B)] text-[var(--fest-accent,#FDBF0F)]' : 'bg-[var(--fest-card,#230D0F)] text-[#F2F3E6]/80'}`}>
                   {categoryCounts['ALL'] || 0}
                 </span>
               </button>
@@ -201,19 +201,19 @@ function DirectoryContent() {
                     onClick={() => setSelectedCategory(cat.name)}
                     className={`shrink-0 px-3.5 py-2 rounded-lg text-xs font-semibold tracking-wider uppercase transition-all flex items-center gap-1.5 ${
                       isSelected
-                        ? 'bg-[#BA1912] text-[#F2F3E6] font-bold shadow-md border border-[#BA1912]'
-                        : 'bg-[#1B090B] border border-[#BA1912]/30 text-[#F2F3E6]/80 hover:text-[#F2F3E6] hover:border-[#FDBF0F]'
+                        ? 'bg-[var(--fest-secondary,#BA1912)] text-[#F2F3E6] font-bold shadow-md border border-[var(--fest-secondary,#BA1912)]'
+                        : 'bg-[var(--fest-surface,#1B090B)] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)] text-[#F2F3E6]/80 hover:text-[#F2F3E6] hover:border-[var(--fest-accent,#FDBF0F)]'
                     }`}
                   >
                     <span>{cat.name}</span>
-                    <span className={`px-1.5 py-0.2 rounded text-[10px] font-mono ${isSelected ? 'bg-[#FDBF0F] text-[#1B090B] font-bold' : 'bg-[#230D0F] text-[#F2F3E6]/80'}`}>
+                    <span className={`px-1.5 py-0.2 rounded text-[10px] font-mono ${isSelected ? 'bg-[var(--fest-accent,#FDBF0F)] text-[var(--fest-on-accent,#1B090B)] font-bold' : 'bg-[var(--fest-card,#230D0F)] text-[#F2F3E6]/80'}`}>
                       {count}
                     </span>
                   </button>
                 );
               })}
 
-              <div className="shrink-0 hidden sm:flex items-center gap-1 h-8 px-2.5 rounded bg-[#BA1912]/20 border border-[#BA1912]/50 text-[#FDBF0F] text-[11px] font-bold uppercase tracking-wider">
+              <div className="shrink-0 hidden sm:flex items-center gap-1 h-8 px-2.5 rounded bg-[rgba(var(--fest-secondary-rgb,186,25,18),0.2)] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.5)] text-[var(--fest-accent,#FDBF0F)] text-[11px] font-bold uppercase tracking-wider">
                 <PublicIcon name="verified" className="text-[15px]" />
                 <span>Ratified</span>
               </div>
@@ -226,20 +226,20 @@ function DirectoryContent() {
                   aria-label="Filter by Competition Format"
                   value={selectedType}
                   onChange={(e) => setSelectedType(e.target.value)}
-                  className="bg-[#1B090B] hover:bg-[#281014] text-[#F2F3E6] text-xs font-medium py-2 pl-3 pr-8 rounded-lg border border-[#BA1912]/40 focus:border-[#FDBF0F] focus:outline-none appearance-none cursor-pointer"
+                  className="bg-[var(--fest-surface,#1B090B)] hover:bg-[var(--fest-card-hover,#281014)] text-[#F2F3E6] text-xs font-medium py-2 pl-3 pr-8 rounded-lg border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.4)] focus:border-[var(--fest-accent,#FDBF0F)] focus:outline-none appearance-none cursor-pointer"
                 >
                   <option value="ALL">All Formats (Stage &amp; Non-Stage)</option>
                   <option value="SOLO">Individual Items (Solo)</option>
                   <option value="GROUP">Group Ensembles</option>
                 </select>
-                <PublicIcon name="expand_more" className="text-[18px] text-[#FDBF0F] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <PublicIcon name="expand_more" className="text-[18px] text-[var(--fest-accent,#FDBF0F)] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
 
               {(search || selectedCategory !== 'ALL' || selectedType !== 'ALL') && (
                 <button
                   type="button"
                   onClick={handleResetFilters}
-                  className="flex items-center gap-1 px-2.5 py-2 rounded-lg bg-[#1B090B] hover:bg-[#281014] text-[#FDBF0F] text-xs font-semibold border border-[#FDBF0F]/30 transition-colors"
+                  className="flex items-center gap-1 px-2.5 py-2 rounded-lg bg-[var(--fest-surface,#1B090B)] hover:bg-[var(--fest-card-hover,#281014)] text-[var(--fest-accent,#FDBF0F)] text-xs font-semibold border border-[rgba(var(--fest-accent-rgb,253,191,15),0.3)] transition-colors"
                 >
                   <PublicIcon name="restart_alt" className="text-[16px]" />
                   <span className="hidden sm:inline">Reset</span>
@@ -249,22 +249,22 @@ function DirectoryContent() {
           </div>
 
           {/* Active Filter Pill Tags */}
-          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#BA1912]/20 text-[11px] text-[#F2F3E6]/70">
-            <span className="uppercase tracking-widest text-[#FDBF0F]/80 font-bold">Active Filters:</span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#1B090B] text-[#F2F3E6] rounded border border-white/5">
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[rgba(var(--fest-secondary-rgb,186,25,18),0.2)] text-[11px] text-[#F2F3E6]/70">
+            <span className="uppercase tracking-widest text-[rgba(var(--fest-accent-rgb,253,191,15),0.8)] font-bold">Active Filters:</span>
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-[var(--fest-surface,#1B090B)] text-[#F2F3E6] rounded border border-white/5">
               Festival Dates: {formatPublicFestivalDates(theme.festivalStartDate, theme.festivalEndDate)}
             </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#1B090B] text-[#F2F3E6] rounded border border-white/5">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-[var(--fest-surface,#1B090B)] text-[#F2F3E6] rounded border border-white/5">
               Status: Ratified Scorecards Only
             </span>
             {selectedCategory !== 'ALL' && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#BA1912]/30 text-[#FDBF0F] rounded border border-[#BA1912]/60 font-semibold">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)] text-[var(--fest-accent,#FDBF0F)] rounded border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.6)] font-semibold">
                 Division: {selectedCategory}
                 <button onClick={() => setSelectedCategory('ALL')} className="hover:text-white ml-0.5" aria-label="Clear division filter">✕</button>
               </span>
             )}
             {search && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#BA1912]/30 text-[#FDBF0F] rounded border border-[#BA1912]/60 font-semibold">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)] text-[var(--fest-accent,#FDBF0F)] rounded border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.6)] font-semibold">
                 Search: &ldquo;{search}&rdquo;
                 <button onClick={() => setSearch('')} className="hover:text-white ml-0.5" aria-label="Clear search query">✕</button>
               </span>
@@ -276,16 +276,16 @@ function DirectoryContent() {
       {/* RESULTS COUNT & STATUS STRIP */}
       <div className="flex items-center justify-between text-xs text-[#F2F3E6]/75 px-1">
         <div className="flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-[#FDBF0F]" />
+          <span className="w-2 h-2 rounded-full bg-[var(--fest-accent,#FDBF0F)]" />
           <span>
-            Showing <strong className="text-[#FDBF0F] font-bold">{filtered.length}</strong> of{' '}
+            Showing <strong className="text-[var(--fest-accent,#FDBF0F)] font-bold">{filtered.length}</strong> of{' '}
             <strong className="text-[#F2F3E6]">{publishedResults.length}</strong> Ratified Events
           </span>
         </div>
         {search && (
           <button
             onClick={() => setSearch('')}
-            className="text-[#FDBF0F] hover:underline font-semibold text-xs"
+            className="text-[var(--fest-accent,#FDBF0F)] hover:underline font-semibold text-xs"
           >
             Clear Search Filter
           </button>
@@ -294,8 +294,8 @@ function DirectoryContent() {
 
       {/* FIRESTORE LOADING STATE */}
       {resultsSyncState === 'loading' && publishedResults.length === 0 && (
-        <div className="p-12 text-center rounded-2xl bg-[#230D0F] border border-[#BA1912]/30">
-          <div className="w-8 h-8 rounded-full border-2 border-[#FDBF0F] border-t-transparent animate-spin mx-auto mb-3" />
+        <div className="p-12 text-center rounded-2xl bg-[var(--fest-card,#230D0F)] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)]">
+          <div className="w-8 h-8 rounded-full border-2 border-[var(--fest-accent,#FDBF0F)] border-t-transparent animate-spin mx-auto mb-3" />
           <h3 className="text-sm font-bold text-[#F2F3E6]">Loading Ratified Results Directory…</h3>
           <p className="text-xs text-[#F2F3E6]/60 mt-1">Connecting to official Firestore event tabulation</p>
         </div>
@@ -303,7 +303,7 @@ function DirectoryContent() {
 
       {/* FIRESTORE ERROR STATE */}
       {resultsSyncState === 'error' && (
-        <div role="alert" className="p-6 rounded-2xl bg-[#2D1217] border border-red-500/40 text-center">
+        <div role="alert" className="p-6 rounded-2xl bg-[var(--fest-card-hover,#2D1217)] border border-red-500/40 text-center">
           <PublicIcon name="error" className="text-[28px] text-red-400 mx-auto mb-2 block" />
           <h3 className="text-sm font-bold text-red-200">Unable to synchronize results live</h3>
           <p className="text-xs text-[#F2F3E6]/70 mt-1">
@@ -315,8 +315,8 @@ function DirectoryContent() {
       {/* OFFICIAL COMPETITION RESULTS GRID (3 COLUMNS DESKTOP, 1 COLUMN MOBILE) */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
         {filtered.length === 0 && resultsSyncState !== 'loading' ? (
-          <div className="col-span-full p-12 text-center rounded-2xl bg-[#230D0F] border border-[#BA1912]/30">
-            <PublicIcon name="search_off" className="text-[36px] text-[#FDBF0F] mx-auto mb-3 block" />
+          <div className="col-span-full p-12 text-center rounded-2xl bg-[var(--fest-card,#230D0F)] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)]">
+            <PublicIcon name="search_off" className="text-[36px] text-[var(--fest-accent,#FDBF0F)] mx-auto mb-3 block" />
             <h3 className="text-base font-bold text-[#F2F3E6]">No Results Found</h3>
             <p className="text-xs text-[#F2F3E6]/70 max-w-md mx-auto mt-1 leading-relaxed">
               {search
@@ -327,7 +327,7 @@ function DirectoryContent() {
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="mt-4 px-4 py-2 rounded-lg bg-[#BA1912] hover:bg-[#A91D3A] text-[#F2F3E6] text-xs font-bold transition-colors"
+                className="mt-4 px-4 py-2 rounded-lg bg-[var(--fest-secondary,#BA1912)] hover:bg-[var(--fest-primary,#A91D3A)] text-[#F2F3E6] text-xs font-bold transition-colors"
               >
                 Reset All Filters
               </button>
@@ -340,35 +340,35 @@ function DirectoryContent() {
             return (
               <article
                 key={res.id}
-                className="flex flex-col bg-[#230D0F] hover:bg-[#281014] rounded-2xl p-4 sm:p-5 border border-[#BA1912]/30 hover:border-[#BA1912]/60 shadow-lg hover:shadow-2xl transition-all justify-between group"
+                className="flex flex-col bg-[var(--fest-card,#230D0F)] hover:bg-[var(--fest-card-hover,#281014)] rounded-2xl p-4 sm:p-5 border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)] hover:border-[rgba(var(--fest-secondary-rgb,186,25,18),0.6)] shadow-lg hover:shadow-2xl transition-all justify-between group"
               >
                 <div>
                   {/* Card Header & Metadata */}
                   <div className="flex items-start justify-between gap-2 mb-3">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="px-2 py-0.5 bg-[#BA1912] text-[#F2F3E6] font-mono text-[11px] font-bold uppercase rounded shadow-xs">
+                      <span className="px-2 py-0.5 bg-[var(--fest-secondary,#BA1912)] text-[#F2F3E6] font-mono text-[11px] font-bold uppercase rounded shadow-xs">
                         #{res.competitionCode}
                       </span>
-                      <span className="px-2 py-0.5 bg-[#1B090B] text-[#F2F3E6]/85 text-[11px] font-medium uppercase rounded border border-white/5">
+                      <span className="px-2 py-0.5 bg-[var(--fest-surface,#1B090B)] text-[#F2F3E6]/85 text-[11px] font-medium uppercase rounded border border-white/5">
                         {res.categoryName} Division
                       </span>
                     </div>
-                    <span className="px-2 py-0.5 bg-[#1B090B] text-[#FDBF0F] text-[10px] font-semibold uppercase rounded flex items-center gap-1 border border-[#FDBF0F]/20 shrink-0">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#FDBF0F] inline-block" />
+                    <span className="px-2 py-0.5 bg-[var(--fest-surface,#1B090B)] text-[var(--fest-accent,#FDBF0F)] text-[10px] font-semibold uppercase rounded flex items-center gap-1 border border-[rgba(var(--fest-accent-rgb,253,191,15),0.2)] shrink-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--fest-accent,#FDBF0F)] inline-block" />
                       Stage: {res.stageName}
                     </span>
                   </div>
 
                   {/* Competition Title */}
                   <h3
-                    className="text-base font-bold text-[#F2F3E6] group-hover:text-[#FDBF0F] uppercase line-clamp-1 transition-colors"
+                    className="text-base font-bold text-[#F2F3E6] group-hover:text-[var(--fest-accent,#FDBF0F)] uppercase line-clamp-1 transition-colors"
                   >
                     {res.competitionName}
                   </h3>
 
                   {/* Grand Jury Certified Strip */}
-                  <div className="flex items-center gap-1.5 text-[#F2F3E6]/75 text-[10px] uppercase tracking-wider my-3 py-1.5 px-2.5 rounded bg-[#1B090B]/60 border border-[#BA1912]/20">
-                    <PublicIcon name="verified_user" className="text-[15px] text-[#FDBF0F] shrink-0" />
+                  <div className="flex items-center gap-1.5 text-[#F2F3E6]/75 text-[10px] uppercase tracking-wider my-3 py-1.5 px-2.5 rounded bg-[rgba(var(--fest-surface-rgb,27,9,11),0.6)] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.2)]">
+                    <PublicIcon name="verified_user" className="text-[15px] text-[var(--fest-accent,#FDBF0F)] shrink-0" />
                     <span className="truncate">Grand Jury Certified • {res.publishedDate}</span>
                   </div>
 
@@ -377,25 +377,25 @@ function DirectoryContent() {
                     {podiumRanks.map(rk => (
                       <div
                         key={rk.registrationId}
-                        className={`flex items-center justify-between p-2.5 rounded-xl ${rk.rank === 1 ? 'bg-[#1B090B] border border-[#FDBF0F]/30 shadow-xs' : 'bg-[#1B090B]/60 border border-white/5'}`}
+                        className={`flex items-center justify-between p-2.5 rounded-xl ${rk.rank === 1 ? 'bg-[var(--fest-surface,#1B090B)] border border-[rgba(var(--fest-accent-rgb,253,191,15),0.3)] shadow-xs' : 'bg-[rgba(var(--fest-surface-rgb,27,9,11),0.6)] border border-white/5'}`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <span
-                            className={`w-6 h-6 rounded font-bold text-xs flex items-center justify-center shrink-0 ${rk.rank === 1 ? 'bg-[#FDBF0F] text-[#1B090B]' : rk.rank === 2 ? 'bg-[#D8C8B7] text-[#1B090B]' : 'bg-[#86152C] text-[#FFF8EE]'}`}
+                            className={`w-6 h-6 rounded font-bold text-xs flex items-center justify-center shrink-0 ${rk.rank === 1 ? 'bg-[var(--fest-accent,#FDBF0F)] text-[var(--fest-on-accent,#1B090B)]' : rk.rank === 2 ? 'bg-[#D8C8B7] text-[var(--fest-on-accent,#1B090B)]' : 'bg-[var(--fest-primary,#86152C)] text-[#FFF8EE]'}`}
                           >
                             {rk.rank}
                           </span>
                           <div className="min-w-0">
                             <h4 className="text-xs font-semibold text-[#F2F3E6] truncate">{rk.candidateName}</h4>
                             <div className="flex items-center gap-1.5 text-[10px] text-[#F2F3E6]/60">
-                              <span className={`font-mono ${rk.rank === 1 ? 'text-[#FDBF0F] font-bold' : rk.rank === 2 ? 'text-[#D8C8B7]' : 'text-[#FDBF0F]/80'}`}>Bib #{rk.bib}</span>
+                              <span className={`font-mono ${rk.rank === 1 ? 'text-[var(--fest-accent,#FDBF0F)] font-bold' : rk.rank === 2 ? 'text-[#D8C8B7]' : 'text-[rgba(var(--fest-accent-rgb,253,191,15),0.8)]'}`}>Bib #{rk.bib}</span>
                               <span>•</span>
                               <span className="truncate">{rk.teamName}</span>
                             </div>
                           </div>
                         </div>
                         <div className="text-right shrink-0">
-                          <span className={`px-2 py-0.5 rounded bg-[#230D0F] text-[10px] font-semibold uppercase block ${rk.rank === 1 ? 'text-[#FDBF0F] border border-[#FDBF0F]/30' : 'text-[#F2F3E6]/80'}`}>
+                          <span className={`px-2 py-0.5 rounded bg-[var(--fest-card,#230D0F)] text-[10px] font-semibold uppercase block ${rk.rank === 1 ? 'text-[var(--fest-accent,#FDBF0F)] border border-[rgba(var(--fest-accent-rgb,253,191,15),0.3)]' : 'text-[#F2F3E6]/80'}`}>
                             Grade {rk.grade || '—'}
                           </span>
                         </div>
@@ -405,11 +405,11 @@ function DirectoryContent() {
                 </div>
 
                 {/* Card Actions Footer matching Stitch (Poster & Tabulation) */}
-                <div className="grid grid-cols-2 gap-2 pt-3 mt-2 border-t border-[#BA1912]/20">
+                <div className="grid grid-cols-2 gap-2 pt-3 mt-2 border-t border-[rgba(var(--fest-secondary-rgb,186,25,18),0.2)]">
                   <PosterDownloadDialog result={res} theme={theme} />
                   <Link
                     href={`${portalUrls.publicCompetition}/${res.competitionId}`}
-                    className="px-3 py-2 bg-[#BA1912] hover:bg-[#A91D3A] text-[#F2F3E6] text-xs font-bold uppercase tracking-wider rounded-lg flex items-center justify-center gap-1.5 transition-colors shadow-sm"
+                    className="px-3 py-2 bg-[var(--fest-secondary,#BA1912)] hover:bg-[var(--fest-primary,#A91D3A)] text-[#F2F3E6] text-xs font-bold uppercase tracking-wider rounded-lg flex items-center justify-center gap-1.5 transition-colors shadow-sm"
                   >
                     <span>Tabulation</span>
                     <PublicIcon name="arrow_forward" className="text-[16px]" />
@@ -430,8 +430,8 @@ export default function PublicResultsDirectoryPage() {
     <PublicLayout>
       <Suspense
         fallback={
-          <div className="p-12 text-center rounded-2xl bg-[#230D0F] border border-[#BA1912]/30 max-w-xl mx-auto text-xs text-[#F2F3E6]/70">
-            <div className="w-6 h-6 rounded-full border-2 border-[#FDBF0F] border-t-transparent animate-spin mx-auto mb-2" />
+          <div className="p-12 text-center rounded-2xl bg-[var(--fest-card,#230D0F)] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)] max-w-xl mx-auto text-xs text-[#F2F3E6]/70">
+            <div className="w-6 h-6 rounded-full border-2 border-[var(--fest-accent,#FDBF0F)] border-t-transparent animate-spin mx-auto mb-2" />
             Loading ratified results directory…
           </div>
         }

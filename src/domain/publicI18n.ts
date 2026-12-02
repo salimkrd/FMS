@@ -1,10 +1,23 @@
+import type { CSSProperties } from 'react';
+import {
+  DEFAULT_FESTIVAL_NAME_FONT,
+  festivalNameFontFamily,
+  resolveGoogleFontFamily,
+} from '@/domain/festivalFonts';
 import {
   DEFAULT_PUBLIC_SECTIONS,
   SUPPORTED_FESTIVAL_LOCALES,
   isValidFestivalLocale,
   isValidHexColor,
 } from '@/domain/platformConfig';
-import type { FestivalLocale, PublicSectionKey, PublicThemeSettings } from '@/types/fest';
+import type {
+  FestivalLocale,
+  PublicSectionKey,
+  PublicThemeSettings,
+  ThemeBuilderWidget,
+  WidgetAnimationConfig,
+  WidgetAnimationPreset,
+} from '@/types/fest';
 
 export interface LocaleMeta {
   code: FestivalLocale;
@@ -25,6 +38,7 @@ export interface ColorThemePreset {
   primaryColor: string;
   secondaryColor: string;
   accentColor: string;
+  surfaceColor: string;
 }
 
 export const CURATED_COLOR_PRESETS: readonly ColorThemePreset[] = [
@@ -34,6 +48,7 @@ export const CURATED_COLOR_PRESETS: readonly ColorThemePreset[] = [
     primaryColor: '#86152C',
     secondaryColor: '#BA1912',
     accentColor: '#FDBF0F',
+    surfaceColor: '#1B090B',
   },
   {
     id: 'sapphire-amber',
@@ -41,6 +56,7 @@ export const CURATED_COLOR_PRESETS: readonly ColorThemePreset[] = [
     primaryColor: '#1E3A8A',
     secondaryColor: '#2563EB',
     accentColor: '#F59E0B',
+    surfaceColor: '#0A1633',
   },
   {
     id: 'emerald-gold',
@@ -48,6 +64,7 @@ export const CURATED_COLOR_PRESETS: readonly ColorThemePreset[] = [
     primaryColor: '#064E3B',
     secondaryColor: '#059669',
     accentColor: '#FBBF24',
+    surfaceColor: '#04261E',
   },
   {
     id: 'plum-rose',
@@ -55,6 +72,7 @@ export const CURATED_COLOR_PRESETS: readonly ColorThemePreset[] = [
     primaryColor: '#4C1D95',
     secondaryColor: '#7C3AED',
     accentColor: '#FB7185',
+    surfaceColor: '#16092B',
   },
   {
     id: 'slate-teal',
@@ -62,6 +80,7 @@ export const CURATED_COLOR_PRESETS: readonly ColorThemePreset[] = [
     primaryColor: '#0F172A',
     secondaryColor: '#0D9488',
     accentColor: '#38BDF8',
+    surfaceColor: '#091322',
   },
 ];
 
@@ -385,6 +404,7 @@ export function resolveLocalizedTheme(
     ...theme,
     festivalName: entry.festivalName?.trim() || theme.festivalName,
     institutionName: entry.institutionName?.trim() || theme.institutionName,
+    location: entry.location?.trim() || theme.location,
     tagline: entry.tagline?.trim() || theme.tagline,
     heroBannerText: entry.heroBannerText?.trim() || theme.heroBannerText,
   };
@@ -413,8 +433,8 @@ export function normalizePublicSections(
   };
 }
 
-function hexToRgbChannels(hex: string, fallbackRgb: string): string {
-  if (!isValidHexColor(hex)) return fallbackRgb;
+function parseHexRgb(hex: string, fallback: [number, number, number]): [number, number, number] {
+  if (!isValidHexColor(hex)) return fallback;
   let clean = hex.trim().slice(1);
   if (clean.length === 3) {
     clean = clean
@@ -425,8 +445,35 @@ function hexToRgbChannels(hex: string, fallbackRgb: string): string {
   const r = parseInt(clean.slice(0, 2), 16);
   const g = parseInt(clean.slice(2, 4), 16);
   const b = parseInt(clean.slice(4, 6), 16);
-  if ([r, g, b].some((n) => Number.isNaN(n))) return fallbackRgb;
+  if ([r, g, b].some((n) => Number.isNaN(n))) return fallback;
+  return [r, g, b];
+}
+
+function hexToRgbChannels(hex: string, fallbackRgb: string): string {
+  const [r, g, b] = parseHexRgb(hex, [-1, -1, -1]);
+  if (r < 0) return fallbackRgb;
   return `${r}, ${g}, ${b}`;
+}
+
+export function mixHexColors(hexA: string, hexB: string, weightB: number): string {
+  const [r1, g1, b1] = parseHexRgb(hexA, [27, 9, 11]);
+  const [r2, g2, b2] = parseHexRgb(hexB, [134, 21, 44]);
+  const w = Math.min(1, Math.max(0, weightB));
+  const toHex = (n: number) => Math.round(n).toString(16).padStart(2, '0');
+  const r = r1 * (1 - w) + r2 * w;
+  const g = g1 * (1 - w) + g2 * w;
+  const b = b1 * (1 - w) + b2 * w;
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+export function deriveSurfaceFromPrimary(primaryHex: string): string {
+  return mixHexColors(primaryHex, '#07090F', 0.72);
+}
+
+function contrastTextColor(bgHex: string): string {
+  const [r, g, b] = parseHexRgb(bgHex, [27, 9, 11]);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return lum > 0.58 ? '#1A080B' : '#FFF8EE';
 }
 
 export interface CanvaThemeTemplate {
@@ -519,14 +566,23 @@ export const CANVA_THEME_TEMPLATES: readonly CanvaThemeTemplate[] = [
   },
 ];
 
-export function buildThemeCssVariables(theme: PublicThemeSettings): Record<string, string> {
+export function buildThemeCssVariables(theme: Partial<PublicThemeSettings>): Record<string, string> {
   const primary = isValidHexColor(theme.primaryColor) ? theme.primaryColor.trim() : '#86152C';
   const secondary = isValidHexColor(theme.secondaryColor) ? theme.secondaryColor.trim() : '#BA1912';
   const accent = isValidHexColor(theme.accentColor) ? theme.accentColor.trim() : '#FDBF0F';
-  const surface = isValidHexColor(theme.surfaceColor) ? theme.surfaceColor.trim() : '#1B090B';
+  const surface = isValidHexColor(theme.surfaceColor)
+    ? theme.surfaceColor.trim()
+    : deriveSurfaceFromPrimary(primary);
   const primaryRgb = hexToRgbChannels(primary, '134, 21, 44');
   const secondaryRgb = hexToRgbChannels(secondary, '186, 25, 18');
   const accentRgb = hexToRgbChannels(accent, '253, 191, 15');
+  const surfaceRgb = hexToRgbChannels(surface, '27, 9, 11');
+  const cardBg = mixHexColors(surface, primary, 0.22);
+  const cardHoverBg = mixHexColors(surface, primary, 0.34);
+  const footerBg = mixHexColors(surface, '#000000', 0.36);
+  const onPrimary = contrastTextColor(primary);
+  const onSecondary = contrastTextColor(secondary);
+  const onAccent = contrastTextColor(accent);
 
   const radius =
     theme.containerRadius === 'sharp'
@@ -542,15 +598,114 @@ export function buildThemeCssVariables(theme: PublicThemeSettings): Record<strin
         ? `rgba(${accentRgb}, 0.5)`
         : 'rgba(255, 255, 255, 0.14)';
 
+  const headingFontCss = resolveGoogleFontFamily(
+    theme.headingFont || theme.festivalNameFont,
+    festivalNameFontFamily(theme.festivalNameFont || DEFAULT_FESTIVAL_NAME_FONT)
+  );
+  const bodyFontCss = resolveGoogleFontFamily(theme.bodyFont || theme.fontFamily, '"Sora", sans-serif');
+  const nameFontCss = festivalNameFontFamily(theme.festivalNameFont || DEFAULT_FESTIVAL_NAME_FONT);
+
+  const desk = theme.responsive?.desktop;
+  const tab = theme.responsive?.tablet;
+  const mob = theme.responsive?.mobile;
+
   return {
     '--fest-primary': primary,
     '--fest-secondary': secondary,
     '--fest-accent': accent,
     '--fest-surface': surface,
+    '--fest-card': cardBg,
+    '--fest-card-hover': cardHoverBg,
+    '--fest-footer': footerBg,
+    '--fest-on-primary': onPrimary,
+    '--fest-on-secondary': onSecondary,
+    '--fest-on-accent': onAccent,
     '--fest-primary-rgb': primaryRgb,
     '--fest-secondary-rgb': secondaryRgb,
     '--fest-accent-rgb': accentRgb,
+    '--fest-surface-rgb': surfaceRgb,
     '--fest-radius': radius,
     '--fest-container-border': borderColor,
+    '--festival-name-font': nameFontCss,
+    '--fest-heading-font': headingFontCss,
+    '--fest-body-font': bodyFontCss,
+    '--fest-desk-hero-title': `${desk?.heroTitleSizePx || 56}px`,
+    '--fest-tab-hero-title': `${tab?.heroTitleSizePx || 42}px`,
+    '--fest-mob-hero-title': `${mob?.heroTitleSizePx || 30}px`,
+    '--fest-desk-hero-body': `${desk?.heroBodySizePx || 16}px`,
+    '--fest-tab-hero-body': `${tab?.heroBodySizePx || 15}px`,
+    '--fest-mob-hero-body': `${mob?.heroBodySizePx || 14}px`,
+    '--fest-desk-sec2-head': `${desk?.section2HeadingSizePx || 34}px`,
+    '--fest-tab-sec2-head': `${tab?.section2HeadingSizePx || 28}px`,
+    '--fest-mob-sec2-head': `${mob?.section2HeadingSizePx || 22}px`,
+    '--fest-desk-sec2-body': `${desk?.section2BodySizePx || 17}px`,
+    '--fest-tab-sec2-body': `${tab?.section2BodySizePx || 16}px`,
+    '--fest-mob-sec2-body': `${mob?.section2BodySizePx || 15}px`,
   };
+}
+
+export const ANIMATION_PRESET_OPTIONS: ReadonlyArray<{
+  id: WidgetAnimationPreset;
+  label: string;
+  keyframe?: string;
+  defaultIteration: 'once' | 'infinite';
+  timingFunction?: string;
+}> = [
+  { id: 'none', label: 'No Animation', defaultIteration: 'once' },
+  { id: 'float-slow', label: 'Floating Stage Art', keyframe: 'fbFloatSlow', defaultIteration: 'infinite' },
+  { id: 'levitate-tilt', label: 'Levitate & Subtle Tilt', keyframe: 'fbLevitateTilt', defaultIteration: 'infinite' },
+  { id: 'swing-pendulum', label: 'Pendulum Swing (Lamp)', keyframe: 'fbSwingPendulum', defaultIteration: 'infinite' },
+  { id: 'spin-360', label: 'Rotate 360° (Clockwise)', keyframe: 'fbSpin360', defaultIteration: 'infinite', timingFunction: 'linear' },
+  { id: 'spin-reverse', label: 'Rotate 360° (Counter-Clockwise)', keyframe: 'fbSpinReverse', defaultIteration: 'infinite', timingFunction: 'linear' },
+  { id: 'spin-tilt', label: 'Rotate & Rock (Tilting Sway)', keyframe: 'fbSpinTilt', defaultIteration: 'infinite' },
+  { id: 'flip-3d', label: '3D Perspective Tilt & Swivel', keyframe: 'fbFlip3D', defaultIteration: 'infinite' },
+  { id: 'coin-spin-y', label: '3D Coin Spin (Y-Axis)', keyframe: 'fbCoinSpinY', defaultIteration: 'infinite', timingFunction: 'linear' },
+  { id: 'orbit-drift', label: 'Circular Orbit Drift', keyframe: 'fbOrbitDrift', defaultIteration: 'infinite', timingFunction: 'linear' },
+  { id: 'ken-burns', label: 'Ken Burns Cinematic Zoom & Pan', keyframe: 'fbKenBurns', defaultIteration: 'infinite' },
+  { id: 'breathe-zoom', label: 'Breathing Scale (Smooth Zoom)', keyframe: 'fbBreatheZoom', defaultIteration: 'infinite' },
+  { id: 'bounce-float', label: 'Elastic Bounce Hover', keyframe: 'fbBounceFloat', defaultIteration: 'infinite' },
+  { id: 'wobble-playful', label: 'Jelly Wobble Sway', keyframe: 'fbWobblePlayful', defaultIteration: 'infinite' },
+  { id: 'heartbeat-pulse', label: 'Heartbeat Double Pulse', keyframe: 'fbHeartbeatPulse', defaultIteration: 'infinite' },
+  { id: 'pulse-glow', label: 'Pulse Glow Halo', keyframe: 'fbPulseGlow', defaultIteration: 'infinite' },
+  { id: 'shimmer-text', label: 'Headline Pulse Shine', keyframe: 'fbShimmerText', defaultIteration: 'infinite' },
+  { id: 'fade-in', label: 'Fade In (Entrance)', keyframe: 'fbFadeIn', defaultIteration: 'once' },
+  { id: 'slide-up', label: 'Slide Up (Entrance)', keyframe: 'fbSlideUp', defaultIteration: 'once' },
+  { id: 'slide-down', label: 'Slide Down (Entrance)', keyframe: 'fbSlideDown', defaultIteration: 'once' },
+  { id: 'slide-left', label: 'Slide In Left (Entrance)', keyframe: 'fbSlideLeft', defaultIteration: 'once' },
+  { id: 'slide-right', label: 'Slide In Right (Entrance)', keyframe: 'fbSlideRight', defaultIteration: 'once' },
+  { id: 'zoom-in', label: 'Zoom Pop In (Entrance)', keyframe: 'fbZoomIn', defaultIteration: 'once' },
+  { id: 'rotate-pop-in', label: 'Rotate & Pop In (Entrance)', keyframe: 'fbRotatePopIn', defaultIteration: 'once', timingFunction: 'cubic-bezier(0.34, 1.56, 0.64, 1)' },
+  { id: 'rubber-snap', label: 'Rubber Band Elastic (Entrance)', keyframe: 'fbRubberSnap', defaultIteration: 'once' },
+  { id: 'flip-in-y', label: '3D Card Flip In (Entrance)', keyframe: 'fbFlipInY', defaultIteration: 'once' },
+  { id: 'blur-focus-in', label: 'Blur-to-Sharp Reveal (Entrance)', keyframe: 'fbBlurFocusIn', defaultIteration: 'once' },
+];
+
+export function buildWidgetAnimationStyle(anim?: WidgetAnimationConfig): CSSProperties {
+  if (!anim || anim.preset === 'none') return {};
+  const meta = ANIMATION_PRESET_OPTIONS.find(o => o.id === anim.preset);
+  if (!meta?.keyframe) return {};
+  const durationMs = Math.min(8000, Math.max(200, anim.durationMs || 900));
+  const delayMs = Math.min(5000, Math.max(0, anim.delayMs || 0));
+  const iter = (anim.iteration || meta.defaultIteration) === 'infinite' ? 'infinite' : '1';
+  const timing =
+    meta.timingFunction ||
+    (iter === 'infinite' ? 'ease-in-out' : 'cubic-bezier(0.22, 1, 0.36, 1)');
+  const fill = 'both';
+  return {
+    animationName: meta.keyframe,
+    animationDuration: `${durationMs}ms`,
+    animationDelay: `${delayMs}ms`,
+    animationIterationCount: iter,
+    animationTimingFunction: timing,
+    animationFillMode: fill,
+  };
+}
+
+export function resolveWidgetLocalizedText(
+  widget: Pick<ThemeBuilderWidget, 'text' | 'localizedText'>,
+  locale: FestivalLocale
+): string {
+  const override = widget.localizedText?.[locale]?.trim();
+  if (override) return override;
+  return widget.text || '';
 }

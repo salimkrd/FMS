@@ -133,8 +133,8 @@ service firebase.storage {
     // Festival Branding & Logos
     match /branding/{fileName} {
       allow read: if true;
-      allow create, update: if isResetMaintenanceInactive() && (isAdmin() && isImageFile());
-      allow delete: if isResetMaintenanceInactive() && (isAdmin());
+      allow create, update: if isResetMaintenanceInactive() && ((isAdmin() || isSuperAdmin()) && isImageFile());
+      allow delete: if isResetMaintenanceInactive() && (isAdmin() || isSuperAdmin());
     }
 
     // Generated Result Posters & Certificates

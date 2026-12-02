@@ -12,10 +12,25 @@ interface Props {
   value: string;
   onChange: (value: string) => void;
   previewName: string;
+  label?: string;
+  placeholder?: string;
+  previewLabel?: string;
+  testId?: string;
+  variant?: 'light' | 'dark';
 }
 
-/** Searchable, keyboard-operable festival name font selector; it never changes body typography. */
-export function FestivalFontPicker({ value, onChange, previewName }: Props) {
+/** Searchable, keyboard-operable font selector with live Google Fonts preview. */
+export function FestivalFontPicker({
+  value,
+  onChange,
+  previewName,
+  label = 'Festival Name Font',
+  placeholder = 'Search fonts (e.g. Poppins, Anton, Outfit)...',
+  previewLabel = 'Festival Name Preview',
+  testId = 'festival-font-picker',
+  variant = 'light',
+}: Props) {
+  const isDark = variant === 'dark';
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -52,23 +67,30 @@ export function FestivalFontPicker({ value, onChange, previewName }: Props) {
     setActive(0);
   };
 
-  return <div ref={root} className="relative" data-testid="festival-font-picker">
-    <label id="festival-font-label" className="block text-xs font-semibold text-[#111111] uppercase tracking-wider mb-1.5">
-      Festival Name Font
+  return <div ref={root} className="relative" data-testid={testId}>
+    <label className={`block text-[11px] font-semibold uppercase tracking-wider mb-1 ${isDark ? 'text-slate-300' : 'text-[#111111]'}`}>
+      {label} <span className="opacity-60 font-normal">({FESTIVAL_NAME_FONTS.length})</span>
     </label>
-    <button type="button" aria-labelledby="festival-font-label" aria-haspopup="listbox"
+    <button type="button" aria-haspopup="listbox"
       aria-expanded={open}
-      className="w-full min-h-[44px] flex items-center justify-between gap-2 px-3.5 rounded-lg bg-white border border-[#E1E7EF] text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+      className={`w-full flex items-center justify-between gap-2 px-3 rounded-lg border text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer ${
+        isDark
+          ? 'min-h-[38px] bg-slate-900 border-slate-700 text-white'
+          : 'min-h-[44px] bg-white border-[#E1E7EF] text-sm text-[#111111]'
+      }`}
       onClick={() => { setOpen(old => !old); setQuery(''); setActive(0); }}>
-      <span style={{ fontFamily: festivalNameFontFamily(value) }} className="font-bold">{value || DEFAULT_FESTIVAL_NAME_FONT}</span>
-      <span aria-hidden="true" className="text-[#526070]">⌄</span>
+      <span style={{ fontFamily: festivalNameFontFamily(value) }} className="font-bold truncate">{value || DEFAULT_FESTIVAL_NAME_FONT}</span>
+      <span aria-hidden="true" className={isDark ? 'text-slate-400' : 'text-[#526070]'}>⌄</span>
     </button>
-    {open && <div className="absolute top-full mt-1 z-[60] w-full bg-white border border-[#E1E7EF] rounded-lg shadow-xl p-2">
-      <input ref={search} type="search" autoComplete="off" aria-label="Search festival name fonts"
-        role="combobox" aria-controls="festival-font-results" aria-expanded="true"
-        aria-activedescendant={matches[active] ? 'font-option-' + FESTIVAL_NAME_FONTS.indexOf(matches[active]) : undefined}
-        placeholder="Search fonts (e.g. Poppins, Anton)..."
-        className="w-full border border-[#E1E7EF] rounded-md px-3 py-2 text-sm mb-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+    {open && <div className={`absolute top-full mt-1 z-[60] w-full border rounded-lg shadow-xl p-2 ${
+      isDark ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-[#E1E7EF] text-[#111111]'
+    }`}>
+      <input ref={search} type="search" autoComplete="off" aria-label={`Search ${label}`}
+        role="combobox" aria-controls={`${testId}-results`} aria-expanded="true"
+        placeholder={placeholder}
+        className={`w-full border rounded-md px-3 py-2 text-xs mb-2 focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+          isDark ? 'bg-slate-950 border-slate-700 text-white placeholder:text-slate-400' : 'bg-white border-[#E1E7EF] text-sm'
+        }`}
         value={query} onChange={e => { setQuery(e.target.value); setActive(0); }}
         onKeyDown={e => {
           if (e.key === 'Escape') { e.preventDefault(); setOpen(false); }
@@ -76,25 +98,31 @@ export function FestivalFontPicker({ value, onChange, previewName }: Props) {
           if (e.key === 'ArrowUp') { e.preventDefault(); setActive(i => Math.max(0, i - 1)); }
           if (e.key === 'Enter' && matches[active]) { e.preventDefault(); choose(matches[active].name); }
         }} />
-      <div id="festival-font-results" role="listbox" aria-label="Festival fonts" className="max-h-56 overflow-y-auto space-y-1">
+      <div id={`${testId}-results`} role="listbox" aria-label={label} className="max-h-56 overflow-y-auto space-y-1">
         {matches.length ? matches.map((font, index) =>
-          <button key={font.name} id={'font-option-' + FESTIVAL_NAME_FONTS.indexOf(font)}
+          <button key={font.name}
             type="button" role="option" aria-selected={value === font.name}
-            className={'w-full text-left px-3 py-2 rounded-md flex justify-between items-center gap-2 text-sm ' +
-              (active === index || value === font.name ? 'bg-blue-50 text-blue-800' : 'hover:bg-slate-50')}
+            className={'w-full text-left px-3 py-1.5 rounded-md flex justify-between items-center gap-2 text-xs cursor-pointer ' +
+              (active === index || value === font.name
+                ? isDark ? 'bg-pink-600/25 text-pink-200' : 'bg-blue-50 text-blue-800'
+                : isDark ? 'hover:bg-slate-800 text-slate-200' : 'hover:bg-slate-50')}
             onMouseEnter={() => setActive(index)}
             onClick={() => choose(font.name)}>
-            <span className="truncate" style={{ fontFamily: font.family, fontSize: 17 }}>{font.name}</span>
-            {value === font.name && <span aria-hidden="true" className="text-blue-600">✓</span>}
+            <span className="truncate" style={{ fontFamily: font.family, fontSize: 16 }}>{font.name}</span>
+            {value === font.name && <span aria-hidden="true" className={isDark ? 'text-pink-400' : 'text-blue-600'}>✓</span>}
           </button>
-        ) : <p className="p-3 text-xs text-[#526070]">No matching fonts.</p>}
+        ) : <p className={`p-3 text-xs ${isDark ? 'text-slate-400' : 'text-[#526070]'}`}>No matching fonts.</p>}
       </div>
     </div>}
-    <div className="rounded-lg bg-[#F8FAFC] border border-[#E1E7EF] px-4 py-3 mt-2">
-      <p className="text-[10px] uppercase font-semibold text-[#526070] mb-1">Festival Name Preview</p>
-      <p className="text-xl font-bold break-words" style={{ fontFamily: festivalNameFontFamily(value) }}>
-        {previewName || 'Festival Name'}
-      </p>
-    </div>
+    {previewLabel && (
+      <div className={`rounded-lg border px-3 py-2 mt-2 ${
+        isDark ? 'bg-slate-950/70 border-slate-800 text-white' : 'bg-[#F8FAFC] border-[#E1E7EF] text-[#111111]'
+      }`}>
+        <p className={`text-[10px] uppercase font-semibold mb-0.5 ${isDark ? 'text-slate-400' : 'text-[#526070]'}`}>{previewLabel}</p>
+        <p className="text-base font-bold break-words" style={{ fontFamily: festivalNameFontFamily(value) }}>
+          {previewName || 'Preview Text'}
+        </p>
+      </div>
+    )}
   </div>;
 }

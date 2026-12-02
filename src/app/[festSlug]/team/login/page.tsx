@@ -1,10 +1,8 @@
 import { redirect } from 'next/navigation';
+import { buildUnifiedLoginUrl } from '@/lib/authRoutes';
 
-export default async function ScopedTeamLoginRedirect({
-  params,
-}: {
-  params: Promise<{ festSlug: string }>;
-}): Promise<never> {
-  const { festSlug } = await params;
-  redirect(`/${encodeURIComponent(festSlug)}/login`);
+export const dynamic = 'force-dynamic';
+
+export default async function ScopedTeamLoginRedirect(): Promise<never> {
+  redirect(buildUnifiedLoginUrl());
 }

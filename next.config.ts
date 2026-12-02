@@ -5,8 +5,6 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ['firebase-admin'],
   async redirects() {
     return [
-      // Keep old shared /public homepage links working without affecting subroutes.
-      { source: '/public', destination: '/', permanent: true },
       // Retire legacy staff login entry points and redirect to the unified staff login route.
       // Next.js preserves query parameters on redirects automatically.
       { source: '/admin/login', destination: UNIFIED_STAFF_LOGIN_ROUTE, permanent: false },

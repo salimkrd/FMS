@@ -2,9 +2,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import { AuthService } from '@/services/authService';
 import { PointsLedgerService } from '@/services/pointsLedgerService';
 import { JudgeService } from '@/services/judgeService';
+import { ScoringProfileService } from '@/services/scoringProfileService';
 import { getAdminDb, syncWorkloadIdentityToken } from '@/lib/firebase/admin';
 import { getAdminFestivalCollection, getAdminFestivalDoc, resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
-import { calculateGrade, getChampionshipPoints, Grade } from '@/domain/scoring';
+import {
+  calculateGradeFromPercentageWithProfile,
+  getChampionshipPointsWithProfile,
+  Grade,
+} from '@/domain/scoring';
 import {
   recoverResultRankIntegrity,
   type RegistrationIdentityRecord,
@@ -141,10 +146,12 @@ export async function POST(
         greenRoomAssignments
       });
 
+      const activeProfile = await ScoringProfileService.getActiveProfile(scope);
       const ranks = recoveredRanks.map(rank => {
-        const grade = calculateGrade(rank.score, maxMarks);
+        const percentage = (rank.score / maxMarks) * 100;
+        const grade = calculateGradeFromPercentageWithProfile(percentage, activeProfile);
         const position = rank.rank;
-        const points = getChampionshipPoints(result.type, grade as Grade, position);
+        const points = getChampionshipPointsWithProfile(result.type, grade as Grade, position, activeProfile);
         return {
           ...rank,
           grade,
@@ -155,6 +162,8 @@ export async function POST(
 
       await resultRef.update({
         ranks,
+        scoringProfileId: activeProfile.id,
+        scoringProfileVersion: activeProfile.version,
         resultStatus: 'READY_TO_PUBLISH',
         marksStatus: 'COMPLETE',
         ...(remappedRegistrations.length > 0 ||
@@ -190,6 +199,8 @@ export async function POST(
           type: result.type
         },
         ranks: resultRanks,
+        scoringProfileId: typeof result.scoringProfileId === 'string' ? result.scoringProfileId : undefined,
+        scoringProfileVersion: typeof result.scoringProfileVersion === 'number' ? result.scoringProfileVersion : undefined,
         adminIdToken,
         scope
       });

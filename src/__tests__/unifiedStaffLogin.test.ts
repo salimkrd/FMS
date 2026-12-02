@@ -44,6 +44,7 @@ const mockAdminDb = {
   collection: (col: string) => ({
     doc: (docId: string) => createDocRef(`${col}/${docId}`, docId),
   }),
+  doc: (docPath: string) => createDocRef(docPath, docPath.split('/').pop() || docPath),
 };
 
 const mockAdminAuth = {

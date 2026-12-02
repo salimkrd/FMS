@@ -56,7 +56,9 @@ export async function POST(req: NextRequest) {
           name: result.competitionName || '',
           type: result.type as CompetitionType
         },
-        ranks: result.ranks as CompetitionRankInput[]
+        ranks: result.ranks as CompetitionRankInput[],
+        scoringProfileId: typeof result.scoringProfileId === 'string' ? result.scoringProfileId : undefined,
+        scoringProfileVersion: typeof result.scoringProfileVersion === 'number' ? result.scoringProfileVersion : undefined,
       };
     });
 

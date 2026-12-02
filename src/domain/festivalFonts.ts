@@ -1,6 +1,6 @@
 /** Approved festival-name-only typefaces. The rest of the application keeps Montserrat. */
 export const FESTIVAL_NAME_FONTS = [
-  { name: 'Montserrat', family: 'var(--font-montserrat), Montserrat, sans-serif', google: '' },
+  { name: 'Montserrat', family: '"Montserrat", var(--font-montserrat, "Montserrat"), sans-serif', google: 'Montserrat:wght@400;600;700;800' },
   { name: 'Poppins', family: '"Poppins", sans-serif', google: 'Poppins:wght@400;700;800' },
   { name: 'Raleway', family: '"Raleway", sans-serif', google: 'Raleway:wght@400;700;800' },
   { name: 'Oswald', family: '"Oswald", sans-serif', google: 'Oswald:wght@400;700' },
@@ -44,7 +44,31 @@ export const FESTIVAL_NAME_FONTS = [
   { name: 'Bodoni Moda', family: '"Bodoni Moda", serif', google: 'Bodoni+Moda:wght@400;700;900' },
   { name: 'Libre Baskerville', family: '"Libre Baskerville", serif', google: 'Libre+Baskerville:wght@400;700' },
   { name: 'Cormorant SC', family: '"Cormorant SC", serif', google: 'Cormorant+SC:wght@400;700' },
-  { name: 'Playfair Display SC', family: '"Playfair Display SC", serif', google: 'Playfair+Display+SC:wght@400;700;900' }
+  { name: 'Playfair Display SC', family: '"Playfair Display SC", serif', google: 'Playfair+Display+SC:wght@400;700;900' },
+  { name: 'Plus Jakarta Sans', family: '"Plus Jakarta Sans", sans-serif', google: 'Plus+Jakarta+Sans:wght@400;600;700;800' },
+  { name: 'Outfit', family: '"Outfit", sans-serif', google: 'Outfit:wght@400;600;700;800' },
+  { name: 'Syne', family: '"Syne", sans-serif', google: 'Syne:wght@400;600;700;800' },
+  { name: 'DM Sans', family: '"DM Sans", sans-serif', google: 'DM+Sans:wght@400;500;700;800' },
+  { name: 'Nunito', family: '"Nunito", sans-serif', google: 'Nunito:wght@400;600;700;800' },
+  { name: 'Work Sans', family: '"Work Sans", sans-serif', google: 'Work+Sans:wght@400;600;700;800' },
+  { name: 'Rubik', family: '"Rubik", sans-serif', google: 'Rubik:wght@400;600;700;800' },
+  { name: 'Quicksand', family: '"Quicksand", sans-serif', google: 'Quicksand:wght@400;600;700' },
+  { name: 'Kanit', family: '"Kanit", sans-serif', google: 'Kanit:wght@400;600;700;800' },
+  { name: 'Figtree', family: '"Figtree", sans-serif', google: 'Figtree:wght@400;600;700;800' },
+  { name: 'Lexend', family: '"Lexend", sans-serif', google: 'Lexend:wght@400;600;700;800' },
+  { name: 'Urbanist', family: '"Urbanist", sans-serif', google: 'Urbanist:wght@400;600;700;800' },
+  { name: 'Bricolage Grotesque', family: '"Bricolage Grotesque", sans-serif', google: 'Bricolage+Grotesque:wght@400;600;700;800' },
+  { name: 'Pacifico', family: '"Pacifico", cursive', google: 'Pacifico' },
+  { name: 'Dancing Script', family: '"Dancing Script", cursive', google: 'Dancing+Script:wght@400;700' },
+  { name: 'Satisfy', family: '"Satisfy", cursive', google: 'Satisfy' },
+  { name: 'Great Vibes', family: '"Great Vibes", cursive', google: 'Great+Vibes' },
+  { name: 'Caveat', family: '"Caveat", cursive', google: 'Caveat:wght@400;700' },
+  { name: 'Anek Malayalam', family: '"Anek Malayalam", sans-serif', google: 'Anek+Malayalam:wght@400;600;700;800' },
+  { name: 'Manjari', family: '"Manjari", sans-serif', google: 'Manjari:wght@400;700' },
+  { name: 'Noto Sans Malayalam', family: '"Noto Sans Malayalam", sans-serif', google: 'Noto+Sans+Malayalam:wght@400;600;700;800' },
+  { name: 'Amiri', family: '"Amiri", serif', google: 'Amiri:wght@400;700' },
+  { name: 'Cairo', family: '"Cairo", sans-serif', google: 'Cairo:wght@400;600;700;800' },
+  { name: 'Tajawal', family: '"Tajawal", sans-serif', google: 'Tajawal:wght@400;500;700;800' }
 ] as const;
 
 export const DEFAULT_FESTIVAL_NAME_FONT = 'Montserrat';
@@ -58,10 +82,40 @@ export function festivalNameFontFamily(value?: string): string {
     || FESTIVAL_NAME_FONTS[0].family;
 }
 
+export function resolveGoogleFontFamily(value?: string, fallback: string = '"Sora", sans-serif'): string {
+  if (!value) return fallback;
+  return FESTIVAL_NAME_FONTS.find(font => font.name.toLowerCase() === value.trim().toLowerCase())?.family || fallback;
+}
+
 /** Only known Google Fonts URLs are loaded; stored user text cannot become a URL. */
 export function festivalFontStylesheet(fontNames: readonly string[]): string | null {
+  const normalized = new Set(fontNames.map(name => String(name || '').trim().toLowerCase()).filter(Boolean));
   const families = FESTIVAL_NAME_FONTS
-    .filter(font => font.google && fontNames.includes(font.name))
+    .filter(font => font.google && normalized.has(font.name.toLowerCase()))
     .map(font => 'family=' + font.google);
   return families.length ? 'https://fonts.googleapis.com/css2?' + families.join('&') + '&display=swap' : null;
+}
+
+export function collectThemeFontNames(theme: {
+  festivalNameFont?: string;
+  headingFont?: string;
+  bodyFont?: string;
+  fontFamily?: string;
+  themeExposition?: { headingFont?: string; bodyFont?: string };
+  builderSections?: ReadonlyArray<{ widgets: ReadonlyArray<{ fontFamily?: string }> }>;
+}): string[] {
+  const names: Array<string | undefined> = [
+    theme.festivalNameFont,
+    theme.headingFont,
+    theme.bodyFont,
+    theme.fontFamily,
+    theme.themeExposition?.headingFont,
+    theme.themeExposition?.bodyFont,
+  ];
+  for (const sec of theme.builderSections || []) {
+    for (const w of sec.widgets || []) {
+      if (w.fontFamily) names.push(w.fontFamily);
+    }
+  }
+  return Array.from(new Set(names.map(n => (n || '').trim()).filter(Boolean)));
 }

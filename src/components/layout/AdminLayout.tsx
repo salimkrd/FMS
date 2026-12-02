@@ -20,7 +20,6 @@ import {
   ExternalLink,
   Menu,
   X,
-  Palette,
   Sparkles,
   LogOut,
   LoaderCircle,
@@ -31,7 +30,7 @@ import { FestivalLogo, FestivalStatusBadge } from '@/components/domain/FestivalB
 import { auth, db } from '@/lib/firebase/client';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
-import { UNIFIED_STAFF_LOGIN_ROUTE } from '@/lib/authRoutes';
+import { UNIFIED_LOGIN_ROUTE, UNIFIED_STAFF_LOGIN_ROUTE } from '@/lib/authRoutes';
 
 interface AdminLayoutProps {
   children: React.ReactNode;
@@ -41,7 +40,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
   const pathname = usePathname();
   const router = useRouter();
   const { theme, themeSyncState, festivalScope, portalUrls } = useFest();
-  const loginRedirectRoute = festivalScope.isLegacyRoot ? UNIFIED_STAFF_LOGIN_ROUTE : portalUrls.login;
+  const loginRedirectRoute = pathname?.startsWith('/x/') ? UNIFIED_STAFF_LOGIN_ROUTE : UNIFIED_LOGIN_ROUTE;
   const adminBase = portalUrls.adminDashboard;
 
   const navGroups = useMemo(() => [
@@ -74,7 +73,6 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
     {
       label: 'Insights & tools',
       items: [
-        { name: 'Theme Builder', href: `${adminBase}/theme-builder`, icon: Palette },
         { name: 'Media', href: `${adminBase}/media`, icon: ImageIcon },
         { name: 'Export', href: `${adminBase}/export`, icon: FileDown },
         { name: 'Top Scorers', href: `${adminBase}/top-scorers`, icon: Trophy },
@@ -161,18 +159,49 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
             router.replace(loginRedirectRoute);
             return;
           }
-          if (
-            !festivalScope.isLegacyRoot &&
-            docRole !== 'SUPER_ADMIN' &&
-            userData?.festivalId !== festivalScope.festivalId
-          ) {
-            console.warn('[AdminLayout] Staff account is not assigned to this festival.');
-            if (auth) await signOut(auth);
-            setAuthorizedUser(null);
-            setUserRole(null);
-            setAuthChecking(false);
-            router.replace(loginRedirectRoute);
-            return;
+          const userFestId = userData?.festivalId as string | undefined;
+          const userFestSlug = userData?.festivalSlug as string | undefined;
+          const userIsLegacyRoot = !userFestId || userFestId === 'default';
+
+          if (docRole !== 'SUPER_ADMIN') {
+            if (festivalScope.isLegacyRoot && !userIsLegacyRoot) {
+              if (userFestSlug && userFestSlug !== 'default') {
+                router.replace(
+                  docRole === 'GREEN_ROOM_STAFF'
+                    ? `/${encodeURIComponent(userFestSlug)}/admin/green-room`
+                    : `/${encodeURIComponent(userFestSlug)}/admin`
+                );
+                return;
+              }
+              console.warn('[AdminLayout] Scoped staff account cannot access primary festival admin.');
+              if (auth) await signOut(auth);
+              setAuthorizedUser(null);
+              setUserRole(null);
+              setAuthChecking(false);
+              router.replace(loginRedirectRoute);
+              return;
+            }
+            if (!festivalScope.isLegacyRoot && userFestId !== festivalScope.festivalId) {
+              if (userIsLegacyRoot) {
+                router.replace(docRole === 'GREEN_ROOM_STAFF' ? '/admin/green-room' : '/admin');
+                return;
+              }
+              if (userFestSlug && userFestSlug !== 'default') {
+                router.replace(
+                  docRole === 'GREEN_ROOM_STAFF'
+                    ? `/${encodeURIComponent(userFestSlug)}/admin/green-room`
+                    : `/${encodeURIComponent(userFestSlug)}/admin`
+                );
+                return;
+              }
+              console.warn('[AdminLayout] Staff account is not assigned to this festival.');
+              if (auth) await signOut(auth);
+              setAuthorizedUser(null);
+              setUserRole(null);
+              setAuthChecking(false);
+              router.replace(loginRedirectRoute);
+              return;
+            }
           }
         }
 
@@ -255,7 +284,12 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
   const userInitials = authorizedUser?.email
     ? authorizedUser.email.slice(0, 2).toUpperCase()
     : 'AD';
-  const roleLabel = userRole === 'GREEN_ROOM_STAFF' ? 'Green Room Staff' : 'Chief Administrator';
+  const roleLabel =
+    userRole === 'GREEN_ROOM_STAFF'
+      ? 'Green Room Staff'
+      : userRole === 'SUPER_ADMIN'
+        ? 'Chief Administrator'
+        : 'Festival Admin';
 
   const renderNavigation = (mobile = false) => (
     <nav aria-label="Admin navigation" className={mobile ? 'min-h-0 flex-1 overflow-y-auto px-3 py-4' : 'min-h-0 flex-1 overflow-y-auto px-3 py-5'}>
@@ -389,7 +423,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <FestivalStatusBadge className="hidden md:inline-flex" />
             <Link
-              href={portalUrls.publicHome}
+              href={festivalScope.isLegacyRoot ? '/public' : portalUrls.publicHome}
               target="_blank"
               rel="noreferrer"
               className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 sm:px-3.5"

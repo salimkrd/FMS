@@ -1,19 +1,25 @@
 'use client';
 
 import React from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, usePathname } from 'next/navigation';
 import { FestProvider } from '@/context/FestContext';
 
 /**
- * Root client shell that avoids mounting a redundant default FestProvider
- * on dynamic `/[festSlug]/*` routes, where `[festSlug]/layout.tsx` mounts a
- * festival-scoped `<FestProvider initialFestival={festival}>`.
+ * Root client shell that avoids mounting a redundant unhydrated FestProvider
+ * on `/[festSlug]/*`, `/public/*`, and `/gallery/*` routes, where their own
+ * dynamic server layouts mount `<FestProvider initialTheme={...}>` with SSR theme.
  */
 export function RootFestShell({ children }: { children: React.ReactNode }) {
   const params = useParams<{ festSlug?: string | string[] }>();
+  const pathname = usePathname() || '';
   const hasFestSlug = typeof params?.festSlug === 'string' && params.festSlug.trim().length > 0;
+  const hasDedicatedPublicProvider =
+    pathname === '/public' ||
+    pathname.startsWith('/public/') ||
+    pathname === '/gallery' ||
+    pathname.startsWith('/gallery/');
 
-  if (hasFestSlug) {
+  if (hasFestSlug || hasDedicatedPublicProvider) {
     return <>{children}</>;
   }
 

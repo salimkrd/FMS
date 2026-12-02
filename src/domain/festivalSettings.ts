@@ -12,6 +12,7 @@ export function createUnloadedFestivalTheme(defaults: PublicThemeSettings): Publ
     ...defaults,
     festivalName: '',
     institutionName: '',
+    location: '',
     tagline: '',
     year: '',
     heroBannerText: '',
@@ -29,6 +30,7 @@ export function mergePublishedFestivalTheme(
     ...merged,
     festivalName: typeof published?.festivalName === 'string' ? published.festivalName.trim() : '',
     institutionName: typeof published?.institutionName === 'string' ? published.institutionName.trim() : '',
+    location: typeof published?.location === 'string' ? published.location.trim() : '',
     tagline: typeof published?.tagline === 'string' ? published.tagline : '',
     year: typeof published?.year === 'string' ? published.year : '',
     heroBannerText: typeof published?.heroBannerText === 'string' ? published.heroBannerText : '',
@@ -89,17 +91,19 @@ export function getFestivalStatus(
 }
 
 export function normalizeFestivalSettings(form: {
-  festivalName: string; institutionName: string; logoUrl: string;
+  festivalName: string; institutionName: string; location?: string; logoUrl: string;
   festivalStartDate: string; festivalEndDate: string;
   festivalNameFont?: string;
-}): { festivalName: string; festivalNameFont: string; institutionName: string; logoUrl: string; festivalStartDate: string; festivalEndDate: string; year: string } {
+}): { festivalName: string; festivalNameFont: string; institutionName: string; location?: string; logoUrl: string; festivalStartDate: string; festivalEndDate: string; year: string } {
   const festivalName = form.festivalName.trim();
   const institutionName = form.institutionName.trim();
+  const location = form.location !== undefined ? form.location.trim() : undefined;
   const logoUrl = form.logoUrl.trim();
   const festivalNameFont = form.festivalNameFont || DEFAULT_FESTIVAL_NAME_FONT;
   if (!isFestivalNameFont(festivalNameFont)) throw new Error('Choose a font from the available Festival Name fonts.');
   if (!festivalName || festivalName.length > 100) throw new Error('Festival Name is required (maximum 100 characters).');
   if (!institutionName || institutionName.length > 150) throw new Error('Institution Name is required (maximum 150 characters).');
+  if (location !== undefined && location.length > 150) throw new Error('Location / Venue must be 150 characters or fewer.');
   if (logoUrl) {
     let url: URL;
     try { url = new URL(logoUrl); } catch { throw new Error('Enter a valid direct image URL for the festival logo.'); }
@@ -110,7 +114,9 @@ export function normalizeFestivalSettings(form: {
   }
   validateFestivalDates(form.festivalStartDate, form.festivalEndDate);
   return {
-    festivalName, festivalNameFont, institutionName, logoUrl,
+    festivalName, festivalNameFont, institutionName,
+    ...(location !== undefined ? { location } : {}),
+    logoUrl,
     festivalStartDate: form.festivalStartDate,
     festivalEndDate: form.festivalEndDate,
     year: form.festivalStartDate.slice(0, 4)
