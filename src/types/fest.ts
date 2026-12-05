@@ -331,6 +331,7 @@ export type PublicSectionKey =
   | 'topScorers'
   | 'posters'
   | 'gallery'
+  | 'stages'
   | 'directory';
 
 export type WidgetAnimationPreset =
@@ -369,14 +370,24 @@ export interface WidgetAnimationConfig {
   iteration?: 'once' | 'infinite';
 }
 
-export type ThemeBuilderWidgetType = 'heading' | 'text' | 'image' | 'button' | 'spacer';
+export type ThemeBuilderWidgetType =
+  | 'heading'
+  | 'text'
+  | 'image'
+  | 'button'
+  | 'spacer'
+  | 'video'
+  | 'feature-card'
+  | 'countdown'
+  | 'badge'
+  | 'divider';
 
 export interface ThemeBuilderWidget {
   id: string;
   type: ThemeBuilderWidgetType;
   visible?: boolean;
   align?: 'left' | 'center' | 'right';
-  // Text / Heading / Button content + localized variants
+  // Text / Heading / Button / Card content + localized variants
   text?: string;
   localizedText?: Partial<Record<FestivalLocale, string>>;
   headingTag?: 'h1' | 'h2' | 'h3';
@@ -385,25 +396,45 @@ export interface ThemeBuilderWidget {
   fontWeight?: '400' | '600' | '700' | '800';
   textColor?: string;
   backgroundColor?: string;
+  borderColor?: string;
+  textGradient?: boolean;
   padding?: 'none' | 'sm' | 'md' | 'lg';
   // Image properties
   imageUrl?: string;
   imageAlt?: string;
-  imageWidthPct?: number; // 20 - 100
-  imageMaxHeightPx?: number; // 80 - 900
+  imageWidthPct?: number; // 15 - 100
+  imageMaxHeightPx?: number; // 40 - 900
   objectFit?: 'contain' | 'cover';
   borderRadius?: 'none' | 'md' | 'xl' | 'full';
   dropShadow?: boolean;
-  // Button properties
+  // Button / Card link properties
   href?: string;
   buttonVariant?: 'solid' | 'outline' | 'glow';
+  // Video / Replay card properties
+  videoUrl?: string;
+  videoTitle?: string;
+  videoBadge?: string;
+  isLiveBadge?: boolean;
+  // Feature / Stage / Bulletin card properties
+  eyebrow?: string;
+  subtitle?: string;
+  ctaLabel?: string;
+  cardLayout?: 'vertical' | 'horizontal';
+  // Countdown widget properties
+  targetDate?: string;
+  countdownLabel?: string;
   // Spacer height
   spacerHeightPx?: number;
   // Animation config
   animation?: WidgetAnimationConfig;
 }
 
-export type ThemeBuilderSectionPlacement = 'above-hero' | 'hero-right' | 'after-hero' | 'before-footer';
+export type ThemeBuilderSectionPlacement =
+  | 'above-hero'
+  | 'hero-right'
+  | 'after-hero'
+  | 'after-results'
+  | 'before-footer';
 
 export interface ThemeBuilderSection {
   id: string;
@@ -412,10 +443,35 @@ export interface ThemeBuilderSection {
   columns: 1 | 2 | 3;
   visible?: boolean;
   backgroundColor?: string;
+  gradientEndColor?: string;
+  textColor?: string;
+  borderColor?: string;
+  backgroundImageUrl?: string;
+  maxWidth?: 'narrow' | 'medium' | 'wide' | 'full';
   borderRadius?: 'none' | 'md' | 'xl' | '2xl';
   padding?: 'sm' | 'md' | 'lg';
   gap?: 'sm' | 'md' | 'lg';
+  animateOnScroll?: boolean;
   widgets: ThemeBuilderWidget[];
+}
+
+export interface BuiltInSectionStyleConfig {
+  backgroundColor?: string;
+  gradientEndColor?: string;
+  textColor?: string;
+  mutedTextColor?: string;
+  cardBgColor?: string;
+  cardTextColor?: string;
+  cardBorderColor?: string;
+  accentColor?: string;
+  eyebrow?: string;
+  heading?: string;
+  subtitle?: string;
+}
+
+export interface StageEditorialDetail {
+  subtitle?: string;
+  description?: string;
 }
 
 export interface LocalizedThemeContent {
@@ -594,6 +650,46 @@ export interface PublicThemeSettings {
   surfaceColor?: string;
   showHeroBadge?: boolean;
   showHeroStats?: boolean;
+  /** Comprehensive Text & Surface Color Overrides (all optional hex colors). */
+  textColor?: string;
+  mutedTextColor?: string;
+  navStyle?: 'solid' | 'transparent-overlay' | 'glass';
+  navBgColor?: string;
+  navTextColor?: string;
+  navActiveColor?: string;
+  navCtaBgColor?: string;
+  navCtaTextColor?: string;
+  heroTitleColor?: string;
+  heroTaglineColor?: string;
+  heroBodyColor?: string;
+  heroAccentLine?: string;
+  heroAccentGradientFrom?: string;
+  heroAccentGradientTo?: string;
+  heroOverlayColor?: string;
+  heroOverlayOpacity?: number;
+  heroHeightMode?: 'standard' | 'compact' | 'fullscreen';
+  heroNoiseTexture?: boolean;
+  heroBadgeBgColor?: string;
+  heroBadgeTextColor?: string;
+  heroPrimaryCtaBgColor?: string;
+  heroPrimaryCtaTextColor?: string;
+  heroPrimaryCtaHref?: string;
+  heroSecondaryCtaTextColor?: string;
+  heroSecondaryCtaHref?: string;
+  heroSecondaryCtaVariant?: 'outline' | 'hand-drawn';
+  sectionHeadingColor?: string;
+  sectionBodyColor?: string;
+  cardBgColor?: string;
+  cardTextColor?: string;
+  cardBorderColor?: string;
+  footerBgColor?: string;
+  footerTextColor?: string;
+  footerAccentColor?: string;
+  footerOrganizerNote?: string;
+  galleryLayout?: 'grid' | 'masonry';
+  sectionOrder?: PublicSectionKey[];
+  sectionStyles?: Partial<Record<PublicSectionKey, BuiltInSectionStyleConfig>>;
+  stageDescriptions?: Record<string, StageEditorialDetail>;
   /** Visual /public-grade Hero backdrop, title artwork, halo, marquee ribbon, and exposition band. */
   heroBackdropStyle?: 'gradient' | 'halftone' | 'custom-image';
   heroBackgroundImageUrl?: string;

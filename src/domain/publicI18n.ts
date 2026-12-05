@@ -101,6 +101,10 @@ export const PUBLIC_SECTION_LABELS: Record<PublicSectionKey, { title: string; de
     title: 'Live & Upcoming Schedule',
     description: 'Stage schedule cards synced from the festival timetable',
   },
+  stages: {
+    title: 'Festival Stages Showcase',
+    description: 'Numbered editorial stage cards with theme descriptions and subtitles',
+  },
   topScorers: {
     title: 'Individual Top Scorers',
     description: 'Top-performing participants ranked across ratified results',
@@ -400,6 +404,7 @@ export function resolveLocalizedTheme(
 ): PublicThemeSettings {
   const entry = theme.localizedContent?.[locale];
   if (!entry) return theme;
+
   return {
     ...theme,
     festivalName: entry.festivalName?.trim() || theme.festivalName,
@@ -420,7 +425,8 @@ export function isPublicSectionVisible(
       theme.publicSections?.championship !== false
     );
   }
-  return theme.publicSections?.[section] !== false;
+  const override = theme.publicSections?.[section];
+  return typeof override === 'boolean' ? override : DEFAULT_PUBLIC_SECTIONS[section];
 }
 
 export function normalizePublicSections(
@@ -492,10 +498,111 @@ export interface CanvaThemeTemplate {
     | 'heroLayout'
     | 'containerRadius'
     | 'containerBorderStyle'
-  >;
+  > &
+    Partial<Omit<PublicThemeSettings, 'publicSections'>>;
 }
 
 export const CANVA_THEME_TEMPLATES: readonly CanvaThemeTemplate[] = [
+  {
+    id: 'editorial-sahityotsav',
+    name: 'Editorial Dark Heritage',
+    description: 'Sahityotsav-style charcoal hero, transparent nav, gold/emerald tones & masonry gallery',
+    patch: {
+      primaryColor: '#B93829',
+      secondaryColor: '#D97706',
+      accentColor: '#FDBC5C',
+      surfaceColor: '#1E1B19',
+      textColor: '#F5EFE6',
+      mutedTextColor: '#C5BBAE',
+      navStyle: 'transparent-overlay',
+      navTextColor: '#EFE7DA',
+      navActiveColor: '#FDBC5C',
+      navCtaBgColor: '#B93829',
+      navCtaTextColor: '#FFF8EE',
+      heroTitleColor: '#FFFDF8',
+      heroTaglineColor: '#FDBC5C',
+      heroBodyColor: '#E5DDD1',
+      heroPrimaryCtaBgColor: '#B93829',
+      heroPrimaryCtaTextColor: '#FFFDF8',
+      heroSecondaryCtaTextColor: '#F5EFE6',
+      heroSecondaryCtaVariant: 'hand-drawn',
+      heroHeightMode: 'fullscreen',
+      heroNoiseTexture: true,
+      heroBackdropStyle: 'gradient',
+      heroOverlayColor: '#1C1917',
+      heroOverlayOpacity: 72,
+      backgroundStyle: 'festive-aurora',
+      cardStyle: 'bordered',
+      containerMode: 'full-bleed',
+      heroLayout: 'split',
+      containerRadius: 'sharp',
+      containerBorderStyle: 'subtle',
+      galleryLayout: 'masonry',
+      footerBgColor: '#141210',
+      footerTextColor: '#EDE6DB',
+      footerAccentColor: '#FDBC5C',
+      sectionStyles: {
+        championship: {
+          backgroundColor: '#1B223C',
+          gradientEndColor: '#111629',
+          cardBgColor: '#161D34',
+          cardBorderColor: '#2E3B63',
+        },
+        stages: {
+          backgroundColor: '#3B1818',
+          gradientEndColor: '#210D0E',
+          cardBgColor: '#2E1213',
+          cardBorderColor: '#69342B',
+        },
+        gallery: {
+          backgroundColor: '#27211B',
+          gradientEndColor: '#1A1714',
+        },
+      },
+    },
+  },
+  {
+    id: 'crisp-light-festival',
+    name: 'Crisp Light Modern',
+    description: 'Bright editorial paper backdrop with high-contrast dark ink typography',
+    patch: {
+      primaryColor: '#1D4ED8',
+      secondaryColor: '#E11D48',
+      accentColor: '#F59E0B',
+      surfaceColor: '#F8FAFC',
+      textColor: '#0F172A',
+      mutedTextColor: '#475569',
+      navStyle: 'solid',
+      navBgColor: '#FFFFFF',
+      navTextColor: '#1E293B',
+      navActiveColor: '#1D4ED8',
+      navCtaBgColor: '#1D4ED8',
+      navCtaTextColor: '#FFFFFF',
+      heroTitleColor: '#FFFFFF',
+      heroTaglineColor: '#FDE68A',
+      heroBodyColor: '#F1F5F9',
+      heroBackdropStyle: 'gradient',
+      heroOverlayColor: '#0F172A',
+      heroOverlayOpacity: 50,
+      heroHeightMode: 'standard',
+      heroNoiseTexture: false,
+      sectionHeadingColor: '#0F172A',
+      sectionBodyColor: '#475569',
+      cardBgColor: '#FFFFFF',
+      cardTextColor: '#0F172A',
+      cardBorderColor: '#CBD5E1',
+      footerBgColor: '#0F172A',
+      footerTextColor: '#F8FAFC',
+      footerAccentColor: '#FBBF24',
+      backgroundStyle: 'clean-white',
+      cardStyle: 'elevated',
+      containerMode: 'boxed',
+      heroLayout: 'split',
+      containerRadius: 'rounded',
+      containerBorderStyle: 'subtle',
+      galleryLayout: 'grid',
+    },
+  },
   {
     id: 'royal-stage',
     name: 'Royal Crimson Stage',
@@ -577,12 +684,78 @@ export function buildThemeCssVariables(theme: Partial<PublicThemeSettings>): Rec
   const secondaryRgb = hexToRgbChannels(secondary, '186, 25, 18');
   const accentRgb = hexToRgbChannels(accent, '253, 191, 15');
   const surfaceRgb = hexToRgbChannels(surface, '27, 9, 11');
-  const cardBg = mixHexColors(surface, primary, 0.22);
-  const cardHoverBg = mixHexColors(surface, primary, 0.34);
-  const footerBg = mixHexColors(surface, '#000000', 0.36);
+
+  const isLightSurface = contrastTextColor(surface) === '#1A080B';
+  const defaultCardBg = isLightSurface ? mixHexColors(surface, '#FFFFFF', 0.8) : mixHexColors(surface, primary, 0.22);
+  const cardBg = isValidHexColor(theme.cardBgColor) ? theme.cardBgColor.trim() : defaultCardBg;
+  const cardHoverBg = isLightSurface
+    ? mixHexColors(cardBg, primary, 0.08)
+    : mixHexColors(surface, primary, 0.34);
+  const defaultFooterBg = isLightSurface ? '#0F172A' : mixHexColors(surface, '#000000', 0.36);
+  const footerBg = isValidHexColor(theme.footerBgColor) ? theme.footerBgColor.trim() : defaultFooterBg;
+
   const onPrimary = contrastTextColor(primary);
   const onSecondary = contrastTextColor(secondary);
   const onAccent = contrastTextColor(accent);
+
+  const globalText = isValidHexColor(theme.textColor)
+    ? theme.textColor.trim()
+    : isLightSurface
+      ? '#0F172A'
+      : '#FFF8EE';
+  const globalMutedText = isValidHexColor(theme.mutedTextColor)
+    ? theme.mutedTextColor.trim()
+    : isLightSurface
+      ? '#475569'
+      : '#D6CEC2';
+  const globalTextRgb = hexToRgbChannels(globalText, isLightSurface ? '15, 23, 42' : '255, 248, 238');
+
+  const heroTitleColor = isValidHexColor(theme.heroTitleColor) ? theme.heroTitleColor.trim() : '#FFFFFF';
+  const heroTaglineColor = isValidHexColor(theme.heroTaglineColor) ? theme.heroTaglineColor.trim() : accent;
+  const heroBodyColor = isValidHexColor(theme.heroBodyColor) ? theme.heroBodyColor.trim() : '#EDE7DC';
+  const heroBadgeBg = isValidHexColor(theme.heroBadgeBgColor) ? theme.heroBadgeBgColor.trim() : '';
+  const heroBadgeText = isValidHexColor(theme.heroBadgeTextColor) ? theme.heroBadgeTextColor.trim() : '#FFF8EE';
+  const heroPrimaryCtaBg = isValidHexColor(theme.heroPrimaryCtaBgColor) ? theme.heroPrimaryCtaBgColor.trim() : accent;
+  const heroPrimaryCtaText = isValidHexColor(theme.heroPrimaryCtaTextColor)
+    ? theme.heroPrimaryCtaTextColor.trim()
+    : contrastTextColor(heroPrimaryCtaBg);
+  const heroSecondaryCtaText = isValidHexColor(theme.heroSecondaryCtaTextColor)
+    ? theme.heroSecondaryCtaTextColor.trim()
+    : '#FFF8EE';
+
+  const navBg = isValidHexColor(theme.navBgColor) ? theme.navBgColor.trim() : surface;
+  const navBgRgb = hexToRgbChannels(navBg, surfaceRgb);
+  const navIsLight = contrastTextColor(navBg) === '#1A080B';
+  const navText = isValidHexColor(theme.navTextColor)
+    ? theme.navTextColor.trim()
+    : theme.navStyle === 'transparent-overlay'
+      ? '#F2F3E6'
+      : navIsLight
+        ? '#0F172A'
+        : '#F2F3E6';
+  const navActiveColor = isValidHexColor(theme.navActiveColor)
+    ? theme.navActiveColor.trim()
+    : theme.navStyle === 'transparent-overlay'
+      ? accent
+      : accent;
+  const navCtaBg = isValidHexColor(theme.navCtaBgColor) ? theme.navCtaBgColor.trim() : secondary;
+  const navCtaText = isValidHexColor(theme.navCtaTextColor)
+    ? theme.navCtaTextColor.trim()
+    : contrastTextColor(navCtaBg);
+
+  const sectionHeadingColor = isValidHexColor(theme.sectionHeadingColor)
+    ? theme.sectionHeadingColor.trim()
+    : globalText;
+  const sectionBodyColor = isValidHexColor(theme.sectionBodyColor)
+    ? theme.sectionBodyColor.trim()
+    : globalMutedText;
+  const cardTextColor = isValidHexColor(theme.cardTextColor)
+    ? theme.cardTextColor.trim()
+    : contrastTextColor(cardBg);
+
+  const footerText = isValidHexColor(theme.footerTextColor) ? theme.footerTextColor.trim() : '#F2F3E6';
+  const footerTextRgb = hexToRgbChannels(footerText, '242, 243, 230');
+  const footerAccent = isValidHexColor(theme.footerAccentColor) ? theme.footerAccentColor.trim() : accent;
 
   const radius =
     theme.containerRadius === 'sharp'
@@ -591,12 +764,15 @@ export function buildThemeCssVariables(theme: Partial<PublicThemeSettings>): Rec
         ? '1.5rem'
         : '0.875rem';
 
-  const borderColor =
-    theme.containerBorderStyle === 'none'
+  const defaultBorder =
+    isLightSurface ? 'rgba(15, 23, 42, 0.14)' : 'rgba(255, 255, 255, 0.14)';
+  const borderColor = isValidHexColor(theme.cardBorderColor)
+    ? theme.cardBorderColor.trim()
+    : theme.containerBorderStyle === 'none'
       ? 'transparent'
       : theme.containerBorderStyle === 'accent'
         ? `rgba(${accentRgb}, 0.5)`
-        : 'rgba(255, 255, 255, 0.14)';
+        : defaultBorder;
 
   const headingFontCss = resolveGoogleFontFamily(
     theme.headingFont || theme.festivalNameFont,
@@ -609,6 +785,9 @@ export function buildThemeCssVariables(theme: Partial<PublicThemeSettings>): Rec
   const tab = theme.responsive?.tablet;
   const mob = theme.responsive?.mobile;
 
+  const heroPadToRem = (pad?: 'compact' | 'normal' | 'spacious', fallback: string = '3.5rem') =>
+    pad === 'compact' ? '2rem' : pad === 'spacious' ? '6rem' : fallback;
+
   return {
     '--fest-primary': primary,
     '--fest-secondary': secondary,
@@ -620,6 +799,29 @@ export function buildThemeCssVariables(theme: Partial<PublicThemeSettings>): Rec
     '--fest-on-primary': onPrimary,
     '--fest-on-secondary': onSecondary,
     '--fest-on-accent': onAccent,
+    '--fest-text': globalText,
+    '--fest-text-muted': globalMutedText,
+    '--fest-text-rgb': globalTextRgb,
+    '--fest-hero-title-color': heroTitleColor,
+    '--fest-hero-tagline-color': heroTaglineColor,
+    '--fest-hero-body-color': heroBodyColor,
+    ...(heroBadgeBg ? { '--fest-hero-badge-bg': heroBadgeBg } : {}),
+    '--fest-hero-badge-color': heroBadgeText,
+    '--fest-hero-cta-bg': heroPrimaryCtaBg,
+    '--fest-hero-cta-text': heroPrimaryCtaText,
+    '--fest-hero-secondary-cta-color': heroSecondaryCtaText,
+    '--fest-nav-bg': navBg,
+    '--fest-nav-bg-rgb': navBgRgb,
+    '--fest-nav-text': navText,
+    '--fest-nav-active': navActiveColor,
+    '--fest-nav-cta-bg': navCtaBg,
+    '--fest-nav-cta-text': navCtaText,
+    '--fest-section-heading': sectionHeadingColor,
+    '--fest-section-body': sectionBodyColor,
+    '--fest-card-text': cardTextColor,
+    '--fest-footer-text': footerText,
+    '--fest-footer-text-rgb': footerTextRgb,
+    '--fest-footer-accent': footerAccent,
     '--fest-primary-rgb': primaryRgb,
     '--fest-secondary-rgb': secondaryRgb,
     '--fest-accent-rgb': accentRgb,
@@ -641,6 +843,9 @@ export function buildThemeCssVariables(theme: Partial<PublicThemeSettings>): Rec
     '--fest-desk-sec2-body': `${desk?.section2BodySizePx || 17}px`,
     '--fest-tab-sec2-body': `${tab?.section2BodySizePx || 16}px`,
     '--fest-mob-sec2-body': `${mob?.section2BodySizePx || 15}px`,
+    '--fest-desk-hero-pad': heroPadToRem(desk?.heroPadding, theme.heroLayout === 'compact' ? '2.5rem' : '4.5rem'),
+    '--fest-tab-hero-pad': heroPadToRem(tab?.heroPadding, '3.5rem'),
+    '--fest-mob-hero-pad': heroPadToRem(mob?.heroPadding, '2.5rem'),
   };
 }
 
@@ -691,6 +896,7 @@ export function buildWidgetAnimationStyle(anim?: WidgetAnimationConfig): CSSProp
     meta.timingFunction ||
     (iter === 'infinite' ? 'ease-in-out' : 'cubic-bezier(0.22, 1, 0.36, 1)');
   const fill = 'both';
+
   return {
     animationName: meta.keyframe,
     animationDuration: `${durationMs}ms`,

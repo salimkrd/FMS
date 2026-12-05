@@ -1,19 +1,20 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   buildWidgetAnimationStyle,
   resolveWidgetLocalizedText,
 } from '@/domain/publicI18n';
 import { resolveGoogleFontFamily } from '@/domain/festivalFonts';
+import { parseSafeVideoEmbedUrl } from '@/domain/platformConfig';
 import type {
   FestivalLocale,
   ThemeBuilderSection,
   ThemeBuilderSectionPlacement,
   ThemeBuilderWidget,
 } from '@/types/fest';
-import { ArrowDown, ArrowUp, Copy, ImagePlus, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUp, Copy, ImagePlus, Play, Plus, Trash2 } from 'lucide-react';
 
 interface ElementorSectionRendererProps {
   sections?: ThemeBuilderSection[];
@@ -89,6 +90,145 @@ const SECTION_GAP_CLASS: Record<NonNullable<ThemeBuilderSection['gap']>, string>
   lg: 'gap-8',
 };
 
+const SECTION_MAX_WIDTH_CLASS: Record<NonNullable<ThemeBuilderSection['maxWidth']>, string> = {
+  narrow: 'max-w-3xl',
+  medium: 'max-w-5xl',
+  wide: 'max-w-[1440px]',
+  full: 'max-w-none',
+};
+
+function CountdownWidget({
+  targetDate,
+  label,
+  textColor,
+  borderColor,
+  backgroundColor,
+  fontFamily,
+  borderRadiusClass,
+}: {
+  targetDate?: string;
+  label?: string;
+  textColor?: string;
+  borderColor?: string;
+  backgroundColor?: string;
+  fontFamily?: string;
+  borderRadiusClass: string;
+}) {
+  const [nowMs, setNowMs] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!targetDate) return;
+    const initial = window.setTimeout(() => setNowMs(Date.now()), 0);
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => {
+      window.clearTimeout(initial);
+      window.clearInterval(timer);
+    };
+  }, [targetDate]);
+
+  const targetMs = targetDate
+    ? Date.parse(targetDate.includes('T') ? targetDate : `${targetDate}T09:00:00`)
+    : NaN;
+  const diff = nowMs !== null && Number.isFinite(targetMs) ? Math.max(0, targetMs - nowMs) : 0;
+  const boxes = [
+    ['Days', Math.floor(diff / 86400000)],
+    ['Hours', Math.floor((diff % 86400000) / 3600000)],
+    ['Mins', Math.floor((diff % 3600000) / 60000)],
+    ['Secs', Math.floor((diff % 60000) / 1000)],
+  ];
+
+  return (
+    <div
+      className={`w-full max-w-md border p-4 text-center ${borderRadiusClass}`}
+      style={{
+        backgroundColor: backgroundColor || 'rgba(0,0,0,0.28)',
+        borderColor: borderColor || 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35)',
+        color: textColor || 'var(--fest-text, #FFF8EE)',
+        ...(fontFamily ? { fontFamily } : {}),
+      }}
+    >
+      {label && (
+        <p className="text-[11px] font-bold uppercase tracking-[0.2em] opacity-80 mb-3">
+          {label}
+        </p>
+      )}
+      <div className="grid grid-cols-4 gap-2 tabular-nums">
+        {boxes.map(([unit, val]) => (
+          <div key={String(unit)} className="rounded-lg border border-current/15 bg-black/25 py-2.5 px-1">
+            <span className="block text-xl sm:text-2xl font-extrabold leading-none" style={{ color: 'var(--fest-accent, #FDBF0F)' }}>
+              {String(val).padStart(2, '0')}
+            </span>
+            <span className="mt-1 block text-[10px] uppercase tracking-wider opacity-70">{unit}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function RevealSectionWrapper({
+  id,
+  animateOnScroll,
+  isEditMode,
+  className,
+  onClick,
+  children,
+}: {
+  id?: string;
+  animateOnScroll?: boolean;
+  isEditMode: boolean;
+  className: string;
+  onClick?: (e: React.MouseEvent<HTMLDivElement>) => void;
+  children: React.ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [revealed, setRevealed] = useState(false);
+
+  useEffect(() => {
+    if (!animateOnScroll || isEditMode || revealed) return;
+    if (
+      typeof window === 'undefined' ||
+      typeof IntersectionObserver === 'undefined' ||
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      const id = globalThis.setTimeout(() => setRevealed(true), 0);
+      return () => globalThis.clearTimeout(id);
+    }
+    const el = ref.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      entries => {
+        if (entries.some(entry => entry.isIntersecting)) {
+          setRevealed(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.12 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [animateOnScroll, isEditMode, revealed]);
+
+  const shouldHideBeforeReveal = Boolean(animateOnScroll && !isEditMode && !revealed);
+
+  return (
+    <div
+      id={id}
+      ref={ref}
+      onClick={onClick}
+      className={`${className} ${
+        animateOnScroll && !isEditMode
+          ? `transition-all duration-700 ease-out ${
+              shouldHideBeforeReveal ? 'opacity-0 translate-y-6' : 'opacity-100 translate-y-0'
+            }`
+          : ''
+      }`}
+    >
+      {children}
+    </div>
+  );
+}
+
 export function ElementorSectionRenderer({
   sections,
   placement,
@@ -127,10 +267,15 @@ export function ElementorSectionRenderer({
                 : 'grid-cols-1';
 
         return (
-          <div
+          <RevealSectionWrapper
             key={`${section.id}-${animationEpoch}`}
+            id={`builder-sec-${section.id}`}
+            animateOnScroll={section.animateOnScroll}
+            isEditMode={isEditMode}
             className={`relative group ${
-              isHeroSlot ? 'w-full' : 'max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8'
+              isHeroSlot
+                ? 'w-full'
+                : `${SECTION_MAX_WIDTH_CLASS[section.maxWidth || 'wide']} mx-auto px-4 sm:px-6 lg:px-8`
             } ${section.visible === false && isEditMode ? 'opacity-45' : ''}`}
             onClick={(e) => {
               if (!isEditMode) return;
@@ -199,7 +344,7 @@ export function ElementorSectionRenderer({
             <div
               className={`grid ${colClass} ${SECTION_PAD_CLASS[section.padding || 'md']} ${
                 SECTION_RADIUS_CLASS[section.borderRadius || 'xl']
-              } ${SECTION_GAP_CLASS[section.gap || 'md']} ${
+              } ${SECTION_GAP_CLASS[section.gap || 'md']} ${section.borderColor ? 'border' : ''} ${
                 isEditMode
                   ? isSectionSelected
                     ? 'ring-2 ring-sky-400 cursor-pointer'
@@ -207,7 +352,22 @@ export function ElementorSectionRenderer({
                   : ''
               }`}
               style={{
-                backgroundColor: section.backgroundColor || 'transparent',
+                color: section.textColor || undefined,
+                borderColor: section.borderColor || undefined,
+                ...(section.backgroundColor && section.gradientEndColor
+                  ? {
+                      backgroundImage: `linear-gradient(155deg, ${section.backgroundColor} 0%, ${section.gradientEndColor} 100%)`,
+                    }
+                  : section.backgroundImageUrl
+                    ? {
+                        backgroundColor: section.backgroundColor || 'transparent',
+                        backgroundImage: `url("${section.backgroundImageUrl}")`,
+                        backgroundSize: 'cover',
+                        backgroundPosition: 'center',
+                      }
+                    : {
+                        backgroundColor: section.backgroundColor || 'transparent',
+                      }),
               }}
             >
               {section.widgets.length === 0 && isEditMode ? (
@@ -255,7 +415,10 @@ export function ElementorSectionRenderer({
                         }}
                         style={{
                           ...animStyle,
-                          backgroundColor: widget.backgroundColor || undefined,
+                          backgroundColor:
+                            widget.type === 'heading' || widget.type === 'text'
+                              ? widget.backgroundColor || undefined
+                              : undefined,
                         }}
                         className={`relative min-w-0 max-w-full flex flex-col ${alignCls} ${padCls} ${
                           RADIUS_CLASS[widget.borderRadius || 'md']
@@ -278,13 +441,23 @@ export function ElementorSectionRenderer({
                           const widgetFont = widget.fontFamily
                             ? resolveGoogleFontFamily(widget.fontFamily, '')
                             : '';
+                          const baseColor = widget.textColor || section.textColor || 'var(--fest-section-heading, #FFFFFF)';
+                          const gradientStyle: React.CSSProperties = widget.textGradient
+                            ? {
+                                backgroundImage: `linear-gradient(90deg, ${baseColor}, ${widget.borderColor || 'var(--fest-accent, #FDBF0F)'})`,
+                                WebkitBackgroundClip: 'text',
+                                WebkitTextFillColor: 'transparent',
+                                color: 'transparent',
+                              }
+                            : { color: baseColor };
                           return (
                             <Tag
+                              data-builder-text="true"
                               className={`${FONT_SIZE_CLASS[widget.fontSize || '2xl']} ${
                                 FONT_WEIGHT_CLASS[widget.fontWeight || '800']
                               } max-w-full break-words [overflow-wrap:anywhere] leading-tight tracking-tight`}
                               style={{
-                                color: widget.textColor || '#FFFFFF',
+                                ...gradientStyle,
                                 ...(widgetFont ? { fontFamily: widgetFont } : {}),
                               }}
                             >
@@ -293,21 +466,33 @@ export function ElementorSectionRenderer({
                           );
                         })()}
 
-                        {widget.type === 'text' && (
-                          <p
-                            className={`${FONT_SIZE_CLASS[widget.fontSize || 'base']} ${
-                              FONT_WEIGHT_CLASS[widget.fontWeight || '400']
-                            } max-w-full break-words [overflow-wrap:anywhere] leading-relaxed whitespace-pre-line`}
-                            style={{
-                              color: widget.textColor || '#F2F3E6',
-                              ...(widget.fontFamily
-                                ? { fontFamily: resolveGoogleFontFamily(widget.fontFamily, '') || undefined }
-                                : {}),
-                            }}
-                          >
-                            {contentText || 'Extra festival text block'}
-                          </p>
-                        )}
+                        {widget.type === 'text' && (() => {
+                          const baseColor = widget.textColor || section.textColor || 'var(--fest-section-body, #F2F3E6)';
+                          const gradientStyle: React.CSSProperties = widget.textGradient
+                            ? {
+                                backgroundImage: `linear-gradient(90deg, ${baseColor}, ${widget.borderColor || 'var(--fest-accent, #FDBF0F)'})`,
+                                WebkitBackgroundClip: 'text',
+                                WebkitTextFillColor: 'transparent',
+                                color: 'transparent',
+                              }
+                            : { color: baseColor };
+                          return (
+                            <p
+                              data-builder-text="true"
+                              className={`${FONT_SIZE_CLASS[widget.fontSize || 'base']} ${
+                                FONT_WEIGHT_CLASS[widget.fontWeight || '400']
+                              } max-w-full break-words [overflow-wrap:anywhere] leading-relaxed whitespace-pre-line`}
+                              style={{
+                                ...gradientStyle,
+                                ...(widget.fontFamily
+                                  ? { fontFamily: resolveGoogleFontFamily(widget.fontFamily, '') || undefined }
+                                  : {}),
+                              }}
+                            >
+                              {contentText || 'Extra festival text block'}
+                            </p>
+                          );
+                        })()}
 
                         {widget.type === 'image' && (
                           widget.imageUrl ? (
@@ -338,12 +523,13 @@ export function ElementorSectionRenderer({
                           const btnStyle: React.CSSProperties =
                             variant === 'outline'
                               ? {
-                                  borderColor: widget.backgroundColor || 'var(--fest-accent, #FDBF0F)',
-                                  color: widget.textColor || '#FFFFFF',
+                                  borderColor: widget.borderColor || widget.backgroundColor || 'var(--fest-accent, #FDBF0F)',
+                                  color: widget.textColor || section.textColor || '#FFFFFF',
                                   ...(widgetFont ? { fontFamily: widgetFont } : {}),
                                 }
                               : {
                                   backgroundColor: widget.backgroundColor || 'var(--fest-accent, #FDBF0F)',
+                                  borderColor: widget.borderColor || widget.backgroundColor || 'var(--fest-accent, #FDBF0F)',
                                   color: widget.textColor || '#1A080B',
                                   boxShadow:
                                     variant === 'glow'
@@ -353,14 +539,14 @@ export function ElementorSectionRenderer({
                                 };
                           const label = contentText || 'Explore Now';
                           const targetHref = widget.href || '#results-directory';
+                          const btnCls = `inline-flex items-center justify-center border-2 px-5 py-2.5 ${
+                            FONT_SIZE_CLASS[widget.fontSize === 'base' ? 'sm' : widget.fontSize || 'sm']
+                          } ${FONT_WEIGHT_CLASS[widget.fontWeight || '700']} uppercase tracking-wider ${
+                            RADIUS_CLASS[widget.borderRadius || 'md']
+                          }`;
                           if (isEditMode) {
                             return (
-                              <span
-                                style={btnStyle}
-                                className={`inline-flex items-center justify-center border-2 px-5 py-2.5 text-xs sm:text-sm font-bold uppercase tracking-wider ${
-                                  RADIUS_CLASS[widget.borderRadius || 'md']
-                                }`}
-                              >
+                              <span style={btnStyle} className={btnCls}>
                                 {label}
                               </span>
                             );
@@ -369,9 +555,7 @@ export function ElementorSectionRenderer({
                             <Link
                               href={targetHref}
                               style={btnStyle}
-                              className={`inline-flex items-center justify-center border-2 px-5 py-2.5 text-xs sm:text-sm font-bold uppercase tracking-wider transition-transform hover:scale-[1.02] ${
-                                RADIUS_CLASS[widget.borderRadius || 'md']
-                              }`}
+                              className={`${btnCls} transition-transform hover:scale-[1.02]`}
                             >
                               {label}
                             </Link>
@@ -381,12 +565,184 @@ export function ElementorSectionRenderer({
                         {widget.type === 'spacer' && (
                           <div style={{ height: `${widget.spacerHeightPx ?? 32}px`, width: '100%' }} />
                         )}
+
+                        {widget.type === 'divider' && (
+                          <div className="w-full py-2 flex items-center justify-center">
+                            <div
+                              className="h-px w-full opacity-45"
+                              style={{
+                                background: widget.textColor
+                                  ? `linear-gradient(90deg, transparent, ${widget.textColor}, transparent)`
+                                  : 'linear-gradient(90deg, transparent, var(--fest-accent, #FDBF0F), transparent)',
+                              }}
+                            />
+                          </div>
+                        )}
+
+                        {widget.type === 'badge' && (
+                          <span
+                            className={`inline-flex items-center gap-2 border px-3.5 py-1.5 text-[11px] uppercase tracking-[0.18em] ${
+                              FONT_WEIGHT_CLASS[widget.fontWeight || '700']
+                            } ${RADIUS_CLASS[widget.borderRadius || 'full']}`}
+                            style={{
+                              backgroundColor: widget.backgroundColor || 'rgba(0,0,0,0.28)',
+                              borderColor: widget.borderColor || 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.5)',
+                              color: widget.textColor || 'var(--fest-accent, #FDBF0F)',
+                              ...(widget.fontFamily
+                                ? { fontFamily: resolveGoogleFontFamily(widget.fontFamily, '') || undefined }
+                                : {}),
+                            }}
+                          >
+                            <span
+                              className="w-1.5 h-1.5 rounded-full shrink-0"
+                              style={{ backgroundColor: widget.textColor || 'var(--fest-accent, #FDBF0F)' }}
+                            />
+                            <span>{contentText || widget.eyebrow || 'Featured Highlight'}</span>
+                          </span>
+                        )}
+
+                        {widget.type === 'video' && (() => {
+                          const parsedVideo = widget.videoUrl ? parseSafeVideoEmbedUrl(widget.videoUrl) : null;
+                          return (
+                            <div
+                              className={`w-full overflow-hidden border ${RADIUS_CLASS[widget.borderRadius || 'xl']}`}
+                              style={{
+                                backgroundColor: widget.backgroundColor || 'rgba(0,0,0,0.32)',
+                                borderColor: widget.borderColor || 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35)',
+                                color: widget.textColor || section.textColor || '#FFF8EE',
+                              }}
+                            >
+                              {parsedVideo ? (
+                                <div className="relative aspect-video w-full bg-black">
+                                  <iframe
+                                    src={parsedVideo.embedUrl}
+                                    title={widget.videoTitle || contentText || 'Festival Video'}
+                                    loading="lazy"
+                                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                    allowFullScreen
+                                    className="h-full w-full border-0"
+                                  />
+                                </div>
+                              ) : (
+                                <div className="flex aspect-video w-full flex-col items-center justify-center gap-2 bg-black/40 p-4 text-center text-xs opacity-70">
+                                  <Play className="h-7 w-7 opacity-80" />
+                                  <span>Paste a YouTube or Vimeo link in the Inspector</span>
+                                </div>
+                              )}
+                              {(widget.videoTitle || widget.videoBadge || widget.isLiveBadge || contentText) && (
+                                <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-t border-white/10">
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    {widget.isLiveBadge && (
+                                      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/50 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">
+                                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                                        LIVE
+                                      </span>
+                                    )}
+                                    <span className="truncate text-sm font-bold">
+                                      {widget.videoTitle || contentText || 'Stage Stream'}
+                                    </span>
+                                  </div>
+                                  {widget.videoBadge && (
+                                    <span className="text-[11px] font-semibold uppercase tracking-wider opacity-75">
+                                      {widget.videoBadge}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
+
+                        {widget.type === 'feature-card' && (() => {
+                          const isHorizontal = widget.cardLayout === 'horizontal';
+                          const cardFont = widget.fontFamily ? resolveGoogleFontFamily(widget.fontFamily, '') : '';
+                          const titleColor = widget.textColor || section.textColor || 'var(--fest-card-text, #FFF8EE)';
+                          return (
+                            <article
+                              className={`w-full overflow-hidden border transition-colors ${
+                                RADIUS_CLASS[widget.borderRadius || 'xl']
+                              } ${isHorizontal ? 'grid grid-cols-1 sm:grid-cols-[200px_1fr]' : 'flex flex-col'} ${
+                                widget.dropShadow ? 'shadow-xl' : ''
+                              }`}
+                              style={{
+                                backgroundColor: widget.backgroundColor || 'var(--fest-card, rgba(255,255,255,0.04))',
+                                borderColor: widget.borderColor || 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35)',
+                                color: titleColor,
+                                ...(cardFont ? { fontFamily: cardFont } : {}),
+                              }}
+                            >
+                              {widget.imageUrl && (
+                                <div className={isHorizontal ? 'h-44 sm:h-full w-full overflow-hidden bg-black/30' : 'aspect-video w-full overflow-hidden bg-black/30'}>
+                                  <img
+                                    src={widget.imageUrl}
+                                    alt={widget.imageAlt || contentText || 'Feature media'}
+                                    className="h-full w-full object-cover"
+                                  />
+                                </div>
+                              )}
+                              <div className="flex flex-col justify-between gap-3 p-4 sm:p-5 text-left">
+                                <div className="space-y-1.5">
+                                  {widget.eyebrow && (
+                                    <span
+                                      className="inline-block text-[11px] font-extrabold uppercase tracking-[0.18em]"
+                                      style={{ color: 'var(--fest-accent, #FDBF0F)' }}
+                                    >
+                                      {widget.eyebrow}
+                                    </span>
+                                  )}
+                                  <h3 data-builder-text="true" className="text-base sm:text-lg font-extrabold leading-snug">
+                                    {widget.subtitle || widget.videoTitle || 'Featured Stage / Bulletin Title'}
+                                  </h3>
+                                  {contentText && (
+                                    <p className="text-xs sm:text-sm opacity-80 leading-relaxed whitespace-pre-line">
+                                      {contentText}
+                                    </p>
+                                  )}
+                                </div>
+                                {widget.href && (
+                                  <div className="pt-1">
+                                    {isEditMode ? (
+                                      <span
+                                        className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider"
+                                        style={{ color: 'var(--fest-accent, #FDBF0F)' }}
+                                      >
+                                        <span>{widget.ctaLabel || 'Read More'}</span>
+                                        <ArrowRight className="h-3.5 w-3.5" />
+                                      </span>
+                                    ) : (
+                                      <Link
+                                        href={widget.href}
+                                        className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider hover:underline"
+                                        style={{ color: 'var(--fest-accent, #FDBF0F)' }}
+                                      >
+                                        <span>{widget.ctaLabel || 'Read More'}</span>
+                                        <ArrowRight className="h-3.5 w-3.5" />
+                                      </Link>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            </article>
+                          );
+                        })()}
+
+                        {widget.type === 'countdown' && (
+                          <CountdownWidget
+                            targetDate={widget.targetDate}
+                            label={widget.countdownLabel || contentText}
+                            textColor={widget.textColor || section.textColor}
+                            borderColor={widget.borderColor}
+                            backgroundColor={widget.backgroundColor}
+                            fontFamily={widget.fontFamily ? resolveGoogleFontFamily(widget.fontFamily, '') : undefined}
+                            borderRadiusClass={RADIUS_CLASS[widget.borderRadius || 'xl']}
+                          />
+                        )}
                       </div>
                     );
                   })
               )}
             </div>
-          </div>
+          </RevealSectionWrapper>
         );
       })}
     </div>

@@ -60,6 +60,7 @@ import {
   ArrowUp,
   Box,
   Check,
+  Clock,
   Columns,
   Copy,
   ExternalLink,
@@ -67,7 +68,9 @@ import {
   EyeOff,
   Heading,
   ImagePlus,
+  LayoutGrid,
   Loader2,
+  Minus,
   Monitor,
   MousePointerClick,
   Palette,
@@ -77,10 +80,12 @@ import {
   Smartphone,
   Sparkles,
   Tablet,
+  Tag,
   Trash2,
   Type,
   Undo2,
   Upload,
+  Video,
 } from 'lucide-react';
 
 type BuilderTab = 'hero' | 'content' | 'extra' | 'global';
@@ -91,6 +96,7 @@ const PLACEMENT_LABELS: Record<ThemeBuilderSectionPlacement, string> = {
   'above-hero': 'Above Hero Banner',
   'hero-right': 'Hero Visual Stage (Right Column)',
   'after-hero': 'Below Hero Banner',
+  'after-results': 'After Results & Standings',
   'before-footer': 'Above Footer',
 };
 
@@ -197,6 +203,58 @@ function buildStarterWidget(type: ThemeBuilderWidgetType): ThemeBuilderWidget {
         padding: 'sm',
         animation: { preset: 'zoom-in', durationMs: 700, delayMs: 150, iteration: 'once' },
       };
+    case 'video':
+      return {
+        id,
+        type: 'video',
+        videoUrl: '',
+        videoTitle: 'Festival Stage Live Stream',
+        videoBadge: 'Stage 01',
+        isLiveBadge: true,
+        borderRadius: 'xl',
+        align: 'center',
+        padding: 'sm',
+      };
+    case 'feature-card':
+      return {
+        id,
+        type: 'feature-card',
+        eyebrow: '01 · FEATURED',
+        subtitle: 'Headline or Stage Name',
+        text: 'Add curated editorial details, stage theme story, or bulletin summary.',
+        ctaLabel: 'Explore',
+        href: '#results-directory',
+        cardLayout: 'vertical',
+        borderRadius: 'xl',
+        dropShadow: true,
+        align: 'left',
+        padding: 'sm',
+      };
+    case 'countdown':
+      return {
+        id,
+        type: 'countdown',
+        countdownLabel: 'Festival Countdown',
+        targetDate: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
+        borderRadius: 'xl',
+        align: 'center',
+        padding: 'sm',
+      };
+    case 'badge':
+      return {
+        id,
+        type: 'badge',
+        text: 'Official Edition',
+        borderRadius: 'full',
+        align: 'center',
+        padding: 'sm',
+      };
+    case 'divider':
+      return {
+        id,
+        type: 'divider',
+        padding: 'sm',
+      };
     case 'spacer':
     default:
       return {
@@ -234,6 +292,10 @@ export function ElementorThemeBuilder({
   const [targetPlacement, setTargetPlacement] = useState<ThemeBuilderSectionPlacement>('after-hero');
   const [selectedSectionId, setSelectedSectionId] = useState<string | null>(null);
   const [selectedWidgetId, setSelectedWidgetId] = useState<string | null>(null);
+  const [selectedSectionStyleKey, setSelectedSectionStyleKey] = useState<
+    'championship' | 'results' | 'stages' | 'schedule' | 'topScorers' | 'gallery' | 'directory'
+  >('championship');
+  const [festivalStages, setFestivalStages] = useState<Array<{ id: string; code: string; name: string; venue: string }>>([]);
   const [animationEpoch, setAnimationEpoch] = useState(0);
 
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -306,6 +368,7 @@ export function ElementorThemeBuilder({
           builderSections: Array.isArray(data.theme?.builderSections) ? data.theme.builderSections : [],
         };
         setFestival(fest);
+        setFestivalStages(Array.isArray(data.stages) ? data.stages : []);
         setThemeState(merged);
         setSavedSnapshot(merged);
         setCanvasLocale(merged.defaultLocale || 'en');
@@ -452,6 +515,16 @@ export function ElementorThemeBuilder({
     }));
   };
 
+  const scrollToPreviewSection = (sectionId: string) => {
+    if (typeof window === 'undefined' || !sectionId) return;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const el = document.getElementById(`builder-sec-${sectionId}`);
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+    });
+  };
+
   const handleAddSection = (
     columns: 1 | 2 | 3,
     placement: ThemeBuilderSectionPlacement = targetPlacement,
@@ -473,6 +546,7 @@ export function ElementorThemeBuilder({
     setSelectedWidgetId(initialWidgets[0]?.id || null);
     setActiveTab('extra');
     setExtraSubTab('inspect');
+    scrollToPreviewSection(newSec.id);
   };
 
   const handleAddWidget = (type: ThemeBuilderWidgetType, explicitSectionId?: string) => {
@@ -487,6 +561,7 @@ export function ElementorThemeBuilder({
       setSelectedWidgetId(newWidget.id);
       setActiveTab('extra');
       setExtraSubTab('inspect');
+      scrollToPreviewSection(targetSecId);
       return;
     }
 
@@ -614,7 +689,15 @@ export function ElementorThemeBuilder({
     });
   };
 
-  const handleApplyStarterBlock = (preset: 'hero-art' | 'announcement' | 'feature-duo') => {
+  const handleApplyStarterBlock = (
+    preset:
+      | 'hero-art'
+      | 'announcement'
+      | 'feature-duo'
+      | 'live-stream'
+      | 'news-bulletin'
+      | 'countdown-banner'
+  ) => {
     if (preset === 'hero-art') {
       const img = buildStarterWidget('image');
       img.animation = { preset: 'float-slow', durationMs: 3600, delayMs: 0, iteration: 'infinite' };
@@ -630,6 +713,36 @@ export function ElementorThemeBuilder({
       p.text = 'Check live stage scores, competition highlights, and team standings.';
       const btn = buildStarterWidget('button');
       handleAddSection(1, 'after-hero', [h, p, btn]);
+    } else if (preset === 'live-stream') {
+      const s1 = buildStarterWidget('video');
+      s1.videoTitle = 'Day 01 — Main Stage Live';
+      s1.videoBadge = 'Stage 01';
+      s1.isLiveBadge = true;
+      const s2 = buildStarterWidget('video');
+      s2.videoTitle = 'Day 01 — Stage 02 Live';
+      s2.videoBadge = 'Stage 02';
+      s2.isLiveBadge = true;
+      handleAddSection(2, 'after-hero', [s1, s2]);
+    } else if (preset === 'news-bulletin') {
+      const n1 = buildStarterWidget('feature-card');
+      n1.cardLayout = 'horizontal';
+      n1.eyebrow = 'BULLETIN · UPDATE';
+      n1.subtitle = 'Festival Inauguration & Key Highlights';
+      n1.text = 'Share keynote speeches, awards, and official organizing committee notes.';
+      const n2 = buildStarterWidget('feature-card');
+      n2.cardLayout = 'horizontal';
+      n2.eyebrow = 'PROGRAMME NOTE';
+      n2.subtitle = 'Cultural Evening & Literary Sessions';
+      n2.text = 'View daily schedules, stage timings, and venue maps.';
+      handleAddSection(1, 'before-footer', [n1, n2]);
+    } else if (preset === 'countdown-banner') {
+      const h = buildStarterWidget('heading');
+      h.text = 'Countdown to Grand Inauguration';
+      h.fontSize = '2xl';
+      const cd = buildStarterWidget('countdown');
+      cd.targetDate = themeState.festivalStartDate || new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+      cd.countdownLabel = 'Festival Kickoff';
+      handleAddSection(1, 'above-hero', [h, cd]);
     } else {
       const img = buildStarterWidget('image');
       const txt = buildStarterWidget('text');
@@ -642,6 +755,9 @@ export function ElementorThemeBuilder({
   const updateSelectedSection = (patch: Partial<ThemeBuilderSection>) => {
     if (!selectedSection) return;
     updateSections(prev => prev.map(s => (s.id === selectedSection.id ? { ...s, ...patch } : s)));
+    if (patch.placement && patch.placement !== selectedSection.placement) {
+      scrollToPreviewSection(selectedSection.id);
+    }
   };
 
   const updateSelectedWidget = (patch: Partial<ThemeBuilderWidget>) => {
@@ -682,6 +798,7 @@ export function ElementorThemeBuilder({
     updateSections(prev => [...prev, cloned]);
     setSelectedSectionId(cloned.id);
     setSelectedWidgetId(null);
+    scrollToPreviewSection(cloned.id);
   };
 
   const handleDeleteSection = (sectionId: string) => {
@@ -1002,6 +1119,296 @@ export function ElementorThemeBuilder({
     </div>
   );
 
+  type BuiltInSectionStyleKey =
+    | 'championship'
+    | 'results'
+    | 'stages'
+    | 'schedule'
+    | 'topScorers'
+    | 'gallery'
+    | 'directory';
+
+  const renderCanvasPlacement = (placement: ThemeBuilderSectionPlacement) => {
+    if (!sections.some(s => s.placement === placement)) return null;
+    return (
+      <ElementorSectionRenderer
+        sections={sections}
+        placement={placement}
+        locale={canvasLocale}
+        animationEpoch={animationEpoch}
+        previewDevice={device}
+        isEditMode
+        selectedSectionId={selectedSectionId}
+        selectedWidgetId={selectedWidgetId}
+        onSelectSection={id => {
+          setSelectedSectionId(id);
+          setSelectedWidgetId(null);
+          setActiveTab('extra');
+          setExtraSubTab('inspect');
+          scrollToPreviewSection(id);
+        }}
+        onSelectWidget={(sId, wId) => {
+          setSelectedSectionId(sId);
+          setSelectedWidgetId(wId);
+          setActiveTab('extra');
+          setExtraSubTab('inspect');
+        }}
+        onMoveSection={handleMoveSection}
+        onDuplicateSection={handleDuplicateSection}
+        onDeleteSection={handleDeleteSection}
+        onQuickAddWidget={(sId, wType) => handleAddWidget(wType, sId)}
+      />
+    );
+  };
+
+  const renderBuiltInCanvasSection = (key: BuiltInSectionStyleKey) => {
+    const isEnabled = publicSections[key];
+    const secStyle = themeState.sectionStyles?.[key] || {};
+    const isSelected = activeTab === 'global' && selectedSectionStyleKey === key;
+    const labelMeta = PUBLIC_SECTION_LABELS[key];
+
+    const openBuiltInInspector = (e: React.MouseEvent) => {
+      e.stopPropagation();
+      setSelectedSectionId(null);
+      setSelectedWidgetId(null);
+      setSelectedSectionStyleKey(key);
+      setActiveTab('global');
+    };
+
+    if (!isEnabled) {
+      return (
+        <div
+          key={`canvas-builtin-${key}`}
+          onClick={openBuiltInInspector}
+          className={`border-t border-white/10 bg-slate-900/55 px-5 py-3 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-900/80 transition ${
+            isSelected ? 'ring-2 ring-inset ring-sky-400' : ''
+          }`}
+        >
+          <span className="text-[11px] font-semibold text-slate-400">
+            {labelMeta.title} — Hidden in Visible Dynamic Sections (Click to edit in Theme)
+          </span>
+          <span className="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-300">
+            OFF
+          </span>
+        </div>
+      );
+    }
+
+    const baseCanvasTextColor = themeState.textColor || '#FFF8EE';
+    const defaultsBySection: Record<
+      BuiltInSectionStyleKey,
+      { bg: string; text: string; accent: string; eyebrow: string; heading: string }
+    > = {
+      championship: {
+        bg: '#131728',
+        text: baseCanvasTextColor,
+        accent: themeState.accentColor || '#FDBF0F',
+        eyebrow: 'LIVE SCOREBOARD',
+        heading: 'Standings & Results Console',
+      },
+      results: {
+        bg: '#18101C',
+        text: baseCanvasTextColor,
+        accent: themeState.accentColor || '#FDBF0F',
+        eyebrow: 'OFFICIAL GAZETTE',
+        heading: 'Latest Announced Results',
+      },
+      stages: {
+        bg: '#141B2D',
+        text: baseCanvasTextColor,
+        accent: themeState.accentColor || '#FDBF0F',
+        eyebrow: 'THEMED STAGES',
+        heading: 'Festival Stages & Venues',
+      },
+      schedule: {
+        bg: '#121826',
+        text: baseCanvasTextColor,
+        accent: themeState.accentColor || '#FDBF0F',
+        eyebrow: 'TIMETABLE',
+        heading: 'Upcoming Programme Schedule',
+      },
+      topScorers: {
+        bg: '#1D1120',
+        text: baseCanvasTextColor,
+        accent: themeState.accentColor || '#FDBF0F',
+        eyebrow: 'INDIVIDUAL HONOURS',
+        heading: 'Category Top Scorers',
+      },
+      gallery: {
+        bg: '#111824',
+        text: baseCanvasTextColor,
+        accent: themeState.accentColor || '#FDBF0F',
+        eyebrow: 'MEDIA SHOWCASE',
+        heading: 'Gallery & Official Posters',
+      },
+      directory: {
+        bg: '#160D12',
+        text: baseCanvasTextColor,
+        accent: themeState.accentColor || '#FDBF0F',
+        eyebrow: 'PROGRAMME INDEX',
+        heading: 'Explore Competitions & Teams',
+      },
+    };
+
+    const defs = defaultsBySection[key];
+    const bgStart = secStyle.backgroundColor?.trim() || defs.bg;
+    const bgEnd = secStyle.gradientEndColor?.trim();
+    const txtColor = secStyle.textColor?.trim() || defs.text;
+    const accColor = secStyle.accentColor?.trim() || defs.accent;
+    const eyebrowText = secStyle.eyebrow?.trim() || defs.eyebrow;
+    const headingText = secStyle.heading?.trim() || defs.heading;
+    const stagesList =
+      festivalStages.length > 0
+        ? festivalStages.slice(0, 4)
+        : [
+            { id: 'preview-1', code: 'S1', name: 'Main Stage 01', venue: 'Central Auditorium' },
+            { id: 'preview-2', code: 'S2', name: 'Stage 02 · Literary Hall', venue: 'North Wing' },
+          ];
+    const isMasonry = key === 'gallery' && themeState.galleryLayout === 'masonry';
+
+    return (
+      <section
+        key={`canvas-builtin-${key}`}
+        onClick={openBuiltInInspector}
+        style={{
+          ...(bgEnd
+            ? { backgroundImage: `linear-gradient(135deg, ${bgStart}, ${bgEnd})` }
+            : { backgroundColor: bgStart }),
+          color: txtColor,
+        }}
+        className={`relative border-t border-white/10 px-5 sm:px-7 py-7 cursor-pointer transition ${
+          isSelected ? 'ring-2 ring-inset ring-sky-400' : 'hover:ring-1 hover:ring-inset hover:ring-white/25'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div className="space-y-0.5 min-w-0">
+            <span
+              className="inline-block text-[10px] font-bold uppercase tracking-[0.2em]"
+              style={{ color: accColor }}
+            >
+              {eyebrowText}
+            </span>
+            <h3
+              className="text-base sm:text-lg font-extrabold tracking-tight break-words [overflow-wrap:anywhere]"
+              style={{ fontFamily: 'var(--fest-heading-font)' }}
+            >
+              {headingText}
+            </h3>
+          </div>
+          <span className="rounded-md bg-black/45 border border-white/15 px-2.5 py-0.5 text-[10px] font-bold text-slate-200">
+            {labelMeta.title} · Click to style
+          </span>
+        </div>
+
+        {key === 'championship' && (
+          <div className={`grid gap-2.5 ${device === 'mobile' ? 'grid-cols-1' : 'grid-cols-3'}`}>
+            {['Overall Standings', 'Group Points', 'Live Filter Bar'].map((cardTitle, idx) => (
+              <div key={cardTitle} className="rounded-xl border border-white/15 bg-black/25 p-3 space-y-1">
+                <p className="text-[10px] font-bold uppercase opacity-75">0{idx + 1}</p>
+                <p className="text-xs font-bold">{cardTitle}</p>
+                <p className="text-[11px] opacity-70">Live team scores &amp; category standings</p>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {key === 'results' && (
+          <div className={`grid gap-2.5 ${device === 'mobile' ? 'grid-cols-1' : 'grid-cols-2'}`}>
+            {['Competition Result Card #1', 'Competition Result Card #2'].map(item => (
+              <div key={item} className="rounded-xl border border-white/15 bg-black/25 p-3 flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold">{item}</p>
+                  <p className="text-[11px] opacity-70">1st · 2nd · 3rd prizes &amp; points published live</p>
+                </div>
+                <span
+                  className="rounded px-2 py-0.5 text-[10px] font-bold text-slate-950 shrink-0"
+                  style={{ backgroundColor: accColor }}
+                >
+                  Published
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {key === 'stages' && (
+          <div className={`grid gap-2.5 ${device === 'mobile' ? 'grid-cols-1' : 'grid-cols-2'}`}>
+            {stagesList.map((stage, idx) => {
+              const detail = themeState.stageDescriptions?.[stage.id];
+              return (
+                <div key={stage.id} className="rounded-xl border border-white/15 bg-black/25 p-3 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-extrabold uppercase" style={{ color: accColor }}>
+                      {String(idx + 1).padStart(2, '0')} · {stage.code || 'STAGE'}
+                    </span>
+                    <span className="text-[10px] opacity-70 truncate">{stage.venue}</span>
+                  </div>
+                  <p className="text-xs font-bold">{detail?.subtitle?.trim() || stage.name}</p>
+                  <p className="text-[11px] opacity-75 line-clamp-2">
+                    {detail?.description?.trim() || `${stage.name} live schedule, programmes & stage announcements.`}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {key === 'schedule' && (
+          <div className="rounded-xl border border-white/15 bg-black/25 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold">Stage &amp; Day Timeline Preview</span>
+            <span className="opacity-75">Shows live upcoming festival sessions in chronological order</span>
+          </div>
+        )}
+
+        {key === 'topScorers' && (
+          <div className={`grid gap-2.5 ${device === 'mobile' ? 'grid-cols-1' : 'grid-cols-3'}`}>
+            {['Kalathilakam / Top Star', 'Sargaprathibha', 'Category Leader'].map(title => (
+              <div key={title} className="rounded-xl border border-white/15 bg-black/25 p-3">
+                <p className="text-xs font-bold" style={{ color: accColor }}>{title}</p>
+                <p className="text-[11px] opacity-70 mt-0.5">Individual point leaders synced from results</p>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {key === 'gallery' && (
+          <div className={isMasonry ? 'columns-2 sm:columns-3 gap-2.5 space-y-2.5' : `grid gap-2.5 ${device === 'mobile' ? 'grid-cols-2' : 'grid-cols-4'}`}>
+            {[1, 2, 3, 4].map(n => (
+              <div
+                key={n}
+                className={`rounded-xl border border-white/15 bg-black/30 flex items-center justify-center text-[11px] font-semibold opacity-80 ${
+                  isMasonry ? (n % 2 === 0 ? 'h-24 break-inside-avoid' : 'h-16 break-inside-avoid') : 'h-20'
+                }`}
+              >
+                {isMasonry ? `Masonry Poster ${n}` : `Poster ${n}`}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {key === 'directory' && (
+          <div className="rounded-xl border border-white/15 bg-black/25 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold">Competition, Student &amp; Team Search Directory</span>
+            <span
+              className="rounded px-2.5 py-1 text-[10px] font-bold text-slate-950"
+              style={{ backgroundColor: accColor }}
+            >
+              Browse All Events
+            </span>
+          </div>
+        )}
+      </section>
+    );
+  };
+
+  const orderedMiddleSections = (() => {
+    const baseOrder = ['schedule', 'stages', 'topScorers', 'gallery'] as const;
+    const savedOrder = (themeState.sectionOrder || []).filter(
+      (k): k is (typeof baseOrder)[number] => (baseOrder as readonly string[]).includes(k)
+    );
+    return [...savedOrder, ...baseOrder.filter(k => !savedOrder.includes(k))];
+  })();
+
   return (
     <div dir="ltr" className="h-screen w-screen flex flex-col bg-slate-950 text-slate-100 overflow-hidden">
       {/* Top Elementor Studio Toolbar (No Sidebar) */}
@@ -1137,7 +1544,7 @@ export function ElementorThemeBuilder({
       )}
 
       {/* Elementor Two-Column Studio Workspace */}
-      <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
+      <div className="flex-1 min-h-0 overflow-hidden flex flex-col lg:flex-row">
         {/* Left Elementor Drawer (340px) */}
         <aside className="w-full lg:w-[340px] shrink-0 border-b lg:border-b-0 lg:border-r border-slate-800 bg-slate-900 flex flex-col min-h-0 max-h-[44vh] lg:max-h-none">
           {/* Drawer Tabs */}
@@ -1280,6 +1687,70 @@ export function ElementorThemeBuilder({
                       )}
                     </div>
                   </div>
+
+                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800/80">
+                    <label className="block space-y-1">
+                      <span className="text-[10px] text-slate-400">Hero Height</span>
+                      <select
+                        value={themeState.heroHeightMode || 'standard'}
+                        onChange={e =>
+                          commitChange(prev => ({
+                            ...prev,
+                            heroHeightMode: e.target.value as PublicThemeSettings['heroHeightMode'],
+                          }))
+                        }
+                        className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-white"
+                      >
+                        <option value="standard">Standard</option>
+                        <option value="fullscreen">Full Screen Showcase</option>
+                        <option value="compact">Compact</option>
+                      </select>
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[10px] text-slate-400">Scrim Overlay Tint</span>
+                      <div className="flex gap-1">
+                        <input
+                          type="color"
+                          value={isValidHexColor(themeState.heroOverlayColor) ? themeState.heroOverlayColor : '#140A0C'}
+                          onChange={e => commitChange(prev => ({ ...prev, heroOverlayColor: e.target.value }))}
+                          className="h-7 w-full rounded border border-slate-700 bg-slate-900 cursor-pointer"
+                        />
+                        {themeState.heroOverlayColor && (
+                          <button
+                            type="button"
+                            onClick={() => commitChange(prev => ({ ...prev, heroOverlayColor: '' }))}
+                            className="rounded border border-slate-700 px-1.5 text-[10px] text-slate-300"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                    </label>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[10px] text-slate-400">
+                      <span>Hero Overlay Dark Scrim ({themeState.heroOverlayOpacity ?? (themeState.heroBackdropStyle === 'custom-image' ? 55 : 0)}%)</span>
+                      <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(themeState.heroNoiseTexture)}
+                          onChange={e => commitChange(prev => ({ ...prev, heroNoiseTexture: e.target.checked }))}
+                          className="accent-pink-500"
+                        />
+                        Grain Texture
+                      </label>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={95}
+                      step={5}
+                      value={themeState.heroOverlayOpacity ?? (themeState.heroBackdropStyle === 'custom-image' ? 55 : 0)}
+                      onChange={e => commitChange(prev => ({ ...prev, heroOverlayOpacity: Number(e.target.value) }))}
+                      className="w-full accent-pink-500"
+                    />
+                  </div>
                 </div>
 
                 {/* 1B. Hero Texts & Title Artwork */}
@@ -1411,6 +1882,16 @@ export function ElementorThemeBuilder({
                       />
                     </label>
                     <label className="block space-y-1">
+                      <span className="text-[10px] text-slate-400">Primary CTA Link</span>
+                      <input
+                        type="text"
+                        value={themeState.heroPrimaryCtaHref || ''}
+                        onChange={e => commitChange(prev => ({ ...prev, heroPrimaryCtaHref: e.target.value }))}
+                        placeholder="#results-directory"
+                        className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-white"
+                      />
+                    </label>
+                    <label className="block space-y-1">
                       <span className="text-[10px] text-slate-400">Secondary CTA Text</span>
                       <input
                         type="text"
@@ -1421,6 +1902,113 @@ export function ElementorThemeBuilder({
                         className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-white"
                       />
                     </label>
+                    <label className="block space-y-1">
+                      <span className="text-[10px] text-slate-400">Secondary CTA Link</span>
+                      <input
+                        type="text"
+                        value={themeState.heroSecondaryCtaHref || ''}
+                        onChange={e => commitChange(prev => ({ ...prev, heroSecondaryCtaHref: e.target.value }))}
+                        placeholder="#team-championship"
+                        className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-white"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <label className="block space-y-1">
+                      <span className="text-[10px] text-slate-400">Secondary CTA Style</span>
+                      <select
+                        value={themeState.heroSecondaryCtaVariant || 'outline'}
+                        onChange={e =>
+                          commitChange(prev => ({
+                            ...prev,
+                            heroSecondaryCtaVariant: e.target.value as 'outline' | 'hand-drawn',
+                          }))
+                        }
+                        className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-white"
+                      >
+                        <option value="outline">Crisp Outline</option>
+                        <option value="hand-drawn">Editorial Organic Frame</option>
+                      </select>
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[10px] text-slate-400">Hero Accent / Malayalam Line</span>
+                      <input
+                        type="text"
+                        maxLength={140}
+                        value={themeState.heroAccentLine || ''}
+                        onChange={e => commitChange(prev => ({ ...prev, heroAccentLine: e.target.value }))}
+                        placeholder="e.g. കോശം മുതൽ ആകാശം വരെ"
+                        className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-white"
+                      />
+                    </label>
+                  </div>
+
+                  {themeState.heroAccentLine?.trim() && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="block space-y-1">
+                        <span className="text-[10px] text-slate-400">Accent Line Gradient Start</span>
+                        <input
+                          type="color"
+                          value={isValidHexColor(themeState.heroAccentGradientFrom) ? themeState.heroAccentGradientFrom : '#6EC27C'}
+                          onChange={e => commitChange(prev => ({ ...prev, heroAccentGradientFrom: e.target.value }))}
+                          className="h-7 w-full rounded border border-slate-700 bg-slate-900 cursor-pointer"
+                        />
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="text-[10px] text-slate-400">Accent Line Gradient End</span>
+                        <input
+                          type="color"
+                          value={isValidHexColor(themeState.heroAccentGradientTo) ? themeState.heroAccentGradientTo : '#FDBC5C'}
+                          onChange={e => commitChange(prev => ({ ...prev, heroAccentGradientTo: e.target.value }))}
+                          className="h-7 w-full rounded border border-slate-700 bg-slate-900 cursor-pointer"
+                        />
+                      </label>
+                    </div>
+                  )}
+
+                  <div className="space-y-1.5 pt-2 border-t border-slate-800/80">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                      Hero Text &amp; Button Colors
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {(
+                        [
+                          ['heroTitleColor', 'Main Title Color', '#FFFFFF'],
+                          ['heroTaglineColor', 'Tagline Color', themeState.accentColor || '#FDBF0F'],
+                          ['heroBodyColor', 'Description / Chip Text', '#FFF8EE'],
+                          ['heroBadgeTextColor', 'Host Badge Text', '#FFF8EE'],
+                          ['heroPrimaryCtaBgColor', 'Primary Button Fill', themeState.accentColor || '#FDBF0F'],
+                          ['heroPrimaryCtaTextColor', 'Primary Button Text', '#1A080B'],
+                          ['heroSecondaryCtaTextColor', 'Secondary Button Text', '#FFF8EE'],
+                          ['heroBadgeBgColor', 'Host Badge Fill', themeState.primaryColor || '#4A0A1C'],
+                        ] as const
+                      ).map(([field, label, fallbackHex]) => {
+                        const val = themeState[field];
+                        return (
+                          <div key={field} className="space-y-0.5">
+                            <div className="flex items-center justify-between text-[10px] text-slate-400">
+                              <span className="truncate">{label}</span>
+                              {val && (
+                                <button
+                                  type="button"
+                                  onClick={() => commitChange(prev => ({ ...prev, [field]: '' }))}
+                                  className="text-rose-400 hover:underline cursor-pointer"
+                                >
+                                  Auto
+                                </button>
+                              )}
+                            </div>
+                            <input
+                              type="color"
+                              value={isValidHexColor(val) ? val : fallbackHex}
+                              onChange={e => commitChange(prev => ({ ...prev, [field]: e.target.value }))}
+                              className="h-7 w-full rounded border border-slate-700 bg-slate-900 cursor-pointer"
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
 
@@ -2552,6 +3140,11 @@ export function ElementorThemeBuilder({
                         ['heading', Heading, 'Heading'],
                         ['text', Type, 'Extra Text'],
                         ['button', MousePointerClick, 'CTA Button'],
+                        ['feature-card', LayoutGrid, 'Stage / Card'],
+                        ['video', Video, 'Video / Live'],
+                        ['countdown', Clock, 'Countdown'],
+                        ['badge', Tag, 'Badge Pill'],
+                        ['divider', Minus, 'Divider'],
                         ['spacer', Box, 'Spacer'],
                       ] as const
                     ).map(([wType, Icon, label]) => (
@@ -2623,6 +3216,40 @@ export function ElementorThemeBuilder({
                       Side-by-side uploaded image &amp; extra description text block
                     </p>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => handleApplyStarterBlock('live-stream')}
+                    className="w-full rounded-xl border border-slate-700 bg-slate-950/80 p-3 text-left hover:border-emerald-400 cursor-pointer"
+                  >
+                    <p className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
+                      <Video className="h-3.5 w-3.5" /> Live Stage Streams (2-Col)
+                    </p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Side-by-side YouTube / Vimeo embeds with pulsing LIVE stage badges
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleApplyStarterBlock('news-bulletin')}
+                    className="w-full rounded-xl border border-slate-700 bg-slate-950/80 p-3 text-left hover:border-sky-400 cursor-pointer"
+                  >
+                    <p className="text-xs font-bold text-sky-300">News &amp; Bulletin Editorial Cards</p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Horizontal update cards with eyebrow date, headline, summary &amp; link
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleApplyStarterBlock('countdown-banner')}
+                    className="w-full rounded-xl border border-slate-700 bg-slate-950/80 p-3 text-left hover:border-pink-400 cursor-pointer"
+                  >
+                    <p className="text-xs font-bold text-pink-300 flex items-center gap-1.5">
+                      <Clock className="h-3.5 w-3.5" /> Live Countdown Banner
+                    </p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Live days/hours/mins timer counting down to your festival date
+                    </p>
+                  </button>
                 </div>
               </>
             )}
@@ -2649,7 +3276,8 @@ export function ElementorThemeBuilder({
 
                     {(selectedWidget.type === 'heading' ||
                       selectedWidget.type === 'text' ||
-                      selectedWidget.type === 'button') && (
+                      selectedWidget.type === 'button' ||
+                      selectedWidget.type === 'badge') && (
                       <div className="space-y-3">
                         <div className="flex items-center justify-between">
                           <span className="text-[11px] font-semibold text-slate-300">
@@ -2681,27 +3309,30 @@ export function ElementorThemeBuilder({
                         />
 
                         {selectedWidget.type === 'heading' && (
+                          <label className="block space-y-1">
+                            <span className="text-[11px] text-slate-400">HTML Tag</span>
+                            <select
+                              value={selectedWidget.headingTag || 'h2'}
+                              onChange={e =>
+                                updateSelectedWidget({
+                                  headingTag: e.target.value as 'h1' | 'h2' | 'h3',
+                                })
+                              }
+                              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white"
+                            >
+                              <option value="h1">H1</option>
+                              <option value="h2">H2</option>
+                              <option value="h3">H3</option>
+                            </select>
+                          </label>
+                        )}
+
+                        {selectedWidget.type !== 'badge' && (
                           <div className="grid grid-cols-2 gap-2">
-                            <label className="block space-y-1">
-                              <span className="text-[11px] text-slate-400">HTML Tag</span>
-                              <select
-                                value={selectedWidget.headingTag || 'h2'}
-                                onChange={e =>
-                                  updateSelectedWidget({
-                                    headingTag: e.target.value as 'h1' | 'h2' | 'h3',
-                                  })
-                                }
-                                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white"
-                              >
-                                <option value="h1">H1</option>
-                                <option value="h2">H2</option>
-                                <option value="h3">H3</option>
-                              </select>
-                            </label>
                             <label className="block space-y-1">
                               <span className="text-[11px] text-slate-400">Font Size</span>
                               <select
-                                value={selectedWidget.fontSize || '2xl'}
+                                value={selectedWidget.fontSize || (selectedWidget.type === 'heading' ? '2xl' : 'base')}
                                 onChange={e =>
                                   updateSelectedWidget({
                                     fontSize: e.target.value as ThemeBuilderWidget['fontSize'],
@@ -2709,9 +3340,26 @@ export function ElementorThemeBuilder({
                                 }
                                 className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white"
                               >
-                                {(['sm', 'base', 'lg', 'xl', '2xl', '3xl', '4xl'] as const).map(s => (
+                                {(['xs', 'sm', 'base', 'lg', 'xl', '2xl', '3xl', '4xl'] as const).map(s => (
                                   <option key={s} value={s}>{s.toUpperCase()}</option>
                                 ))}
+                              </select>
+                            </label>
+                            <label className="block space-y-1">
+                              <span className="text-[11px] text-slate-400">Font Weight</span>
+                              <select
+                                value={selectedWidget.fontWeight || (selectedWidget.type === 'text' ? '400' : '700')}
+                                onChange={e =>
+                                  updateSelectedWidget({
+                                    fontWeight: e.target.value as ThemeBuilderWidget['fontWeight'],
+                                  })
+                                }
+                                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white"
+                              >
+                                <option value="400">Regular (400)</option>
+                                <option value="600">Semibold (600)</option>
+                                <option value="700">Bold (700)</option>
+                                <option value="800">ExtraBold (800)</option>
                               </select>
                             </label>
                           </div>
@@ -2757,6 +3405,46 @@ export function ElementorThemeBuilder({
                               className="h-8 w-full rounded border border-slate-700 bg-slate-950 cursor-pointer"
                             />
                           </label>
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-[11px] text-slate-400">
+                              <span>{selectedWidget.type === 'button' ? 'Button Fill' : 'Background'}</span>
+                              {selectedWidget.backgroundColor && (
+                                <button
+                                  type="button"
+                                  onClick={() => updateSelectedWidget({ backgroundColor: '' })}
+                                  className="text-[10px] text-rose-400 hover:underline cursor-pointer"
+                                >
+                                  Clear
+                                </button>
+                              )}
+                            </div>
+                            <input
+                              type="color"
+                              value={isValidHexColor(selectedWidget.backgroundColor) ? selectedWidget.backgroundColor : '#1B090B'}
+                              onChange={e => updateSelectedWidget({ backgroundColor: e.target.value })}
+                              className="h-8 w-full rounded border border-slate-700 bg-slate-950 cursor-pointer"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-[11px] text-slate-400">
+                              <span>{selectedWidget.textGradient ? 'Gradient End' : 'Border Color'}</span>
+                              {selectedWidget.borderColor && (
+                                <button
+                                  type="button"
+                                  onClick={() => updateSelectedWidget({ borderColor: '' })}
+                                  className="text-[10px] text-rose-400 hover:underline cursor-pointer"
+                                >
+                                  Clear
+                                </button>
+                              )}
+                            </div>
+                            <input
+                              type="color"
+                              value={isValidHexColor(selectedWidget.borderColor) ? selectedWidget.borderColor : '#FDBF0F'}
+                              onChange={e => updateSelectedWidget({ borderColor: e.target.value })}
+                              className="h-8 w-full rounded border border-slate-700 bg-slate-950 cursor-pointer"
+                            />
+                          </div>
                           <label className="block space-y-1">
                             <span className="text-[11px] text-slate-400">Alignment</span>
                             <select
@@ -2771,6 +3459,55 @@ export function ElementorThemeBuilder({
                               <option value="left">Left</option>
                               <option value="center">Center</option>
                               <option value="right">Right</option>
+                            </select>
+                          </label>
+                        </div>
+
+                        {(selectedWidget.type === 'heading' || selectedWidget.type === 'text') && (
+                          <label className="flex items-center justify-between text-xs text-slate-200 cursor-pointer">
+                            <span>2-Color Gradient Text Effect</span>
+                            <input
+                              type="checkbox"
+                              checked={Boolean(selectedWidget.textGradient)}
+                              onChange={e => updateSelectedWidget({ textGradient: e.target.checked })}
+                              className="h-4 w-4 accent-pink-500"
+                            />
+                          </label>
+                        )}
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="block space-y-1">
+                            <span className="text-[11px] text-slate-400">Padding</span>
+                            <select
+                              value={selectedWidget.padding || 'sm'}
+                              onChange={e =>
+                                updateSelectedWidget({
+                                  padding: e.target.value as ThemeBuilderWidget['padding'],
+                                })
+                              }
+                              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white"
+                            >
+                              <option value="none">None</option>
+                              <option value="sm">Compact</option>
+                              <option value="md">Medium</option>
+                              <option value="lg">Spacious</option>
+                            </select>
+                          </label>
+                          <label className="block space-y-1">
+                            <span className="text-[11px] text-slate-400">Corner Radius</span>
+                            <select
+                              value={selectedWidget.borderRadius || 'md'}
+                              onChange={e =>
+                                updateSelectedWidget({
+                                  borderRadius: e.target.value as ThemeBuilderWidget['borderRadius'],
+                                })
+                              }
+                              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white"
+                            >
+                              <option value="none">Sharp</option>
+                              <option value="md">Soft</option>
+                              <option value="xl">Rounded</option>
+                              <option value="full">Pill</option>
                             </select>
                           </label>
                         </div>
@@ -2812,6 +3549,239 @@ export function ElementorThemeBuilder({
                       </div>
                     )}
 
+                    {selectedWidget.type === 'video' && (
+                      <div className="space-y-3">
+                        <label className="block space-y-1">
+                          <span className="text-[11px] text-slate-400">YouTube / Vimeo URL</span>
+                          <input
+                            type="url"
+                            value={selectedWidget.videoUrl || ''}
+                            onChange={e => updateSelectedWidget({ videoUrl: e.target.value })}
+                            placeholder="https://youtube.com/watch?v=... or https://youtu.be/..."
+                            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                          />
+                        </label>
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="block space-y-1">
+                            <span className="text-[11px] text-slate-400">Video Title</span>
+                            <input
+                              type="text"
+                              value={selectedWidget.videoTitle || ''}
+                              onChange={e => updateSelectedWidget({ videoTitle: e.target.value })}
+                              placeholder="Day 01 Main Stage"
+                              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white"
+                            />
+                          </label>
+                          <label className="block space-y-1">
+                            <span className="text-[11px] text-slate-400">Stage / Tag Label</span>
+                            <input
+                              type="text"
+                              value={selectedWidget.videoBadge || ''}
+                              onChange={e => updateSelectedWidget({ videoBadge: e.target.value })}
+                              placeholder="Stage 01"
+                              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white"
+                            />
+                          </label>
+                        </div>
+                        <label className="flex items-center justify-between text-xs text-slate-200 cursor-pointer">
+                          <span>Show Pulsing LIVE Indicator</span>
+                          <input
+                            type="checkbox"
+                            checked={Boolean(selectedWidget.isLiveBadge)}
+                            onChange={e => updateSelectedWidget({ isLiveBadge: e.target.checked })}
+                            className="h-4 w-4 accent-emerald-500"
+                          />
+                        </label>
+                      </div>
+                    )}
+
+                    {selectedWidget.type === 'feature-card' && (
+                      <div className="space-y-3">
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="block space-y-1">
+                            <span className="text-[11px] text-slate-400">Eyebrow / Number</span>
+                            <input
+                              type="text"
+                              value={selectedWidget.eyebrow || ''}
+                              onChange={e => updateSelectedWidget({ eyebrow: e.target.value })}
+                              placeholder="01 · STAGE / DATE"
+                              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white"
+                            />
+                          </label>
+                          <label className="block space-y-1">
+                            <span className="text-[11px] text-slate-400">Card Layout</span>
+                            <select
+                              value={selectedWidget.cardLayout || 'vertical'}
+                              onChange={e =>
+                                updateSelectedWidget({ cardLayout: e.target.value as 'vertical' | 'horizontal' })
+                              }
+                              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white"
+                            >
+                              <option value="vertical">Vertical Card</option>
+                              <option value="horizontal">Horizontal Bulletin</option>
+                            </select>
+                          </label>
+                        </div>
+                        <label className="block space-y-1">
+                          <span className="text-[11px] text-slate-400">Card Headline</span>
+                          <input
+                            type="text"
+                            value={selectedWidget.subtitle || ''}
+                            onChange={e => updateSelectedWidget({ subtitle: e.target.value })}
+                            placeholder="Stage Name or News Headline"
+                            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                          />
+                        </label>
+                        <label className="block space-y-1">
+                          <span className="text-[11px] text-slate-400">
+                            Description ({FESTIVAL_LOCALE_META[canvasLocale].nativeLabel})
+                          </span>
+                          <textarea
+                            dir={dir}
+                            rows={3}
+                            value={selectedWidget.localizedText?.[canvasLocale] ?? selectedWidget.text ?? ''}
+                            onChange={e => {
+                              const val = e.target.value;
+                              updateSelectedWidget({
+                                ...(canvasLocale === 'en' ? { text: val } : {}),
+                                localizedText: { ...(selectedWidget.localizedText || {}), [canvasLocale]: val },
+                              });
+                            }}
+                            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                          />
+                        </label>
+                        <div className="space-y-1.5 rounded-lg border border-slate-800 bg-slate-950 p-2.5">
+                          <label className="block text-[10px] font-bold uppercase text-sky-300">
+                            Optional Card Thumbnail
+                          </label>
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                            disabled={uploadingImage}
+                            onChange={e => {
+                              const file = e.target.files?.[0];
+                              if (file) handleUploadImageForWidget(file);
+                            }}
+                            className="block w-full text-[10px] text-slate-300 file:mr-2 file:rounded file:border-0 file:bg-sky-500 file:px-2 file:py-0.5 file:font-bold file:text-slate-950"
+                          />
+                          <input
+                            type="text"
+                            value={selectedWidget.imageUrl || ''}
+                            onChange={e => updateSelectedWidget({ imageUrl: e.target.value })}
+                            placeholder="Or paste thumbnail URL..."
+                            className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-white"
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="block space-y-1">
+                            <span className="text-[11px] text-slate-400">Link Label</span>
+                            <input
+                              type="text"
+                              value={selectedWidget.ctaLabel || ''}
+                              onChange={e => updateSelectedWidget({ ctaLabel: e.target.value })}
+                              placeholder="Read More"
+                              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white"
+                            />
+                          </label>
+                          <label className="block space-y-1">
+                            <span className="text-[11px] text-slate-400">Link URL</span>
+                            <input
+                              type="text"
+                              value={selectedWidget.href || ''}
+                              onChange={e => updateSelectedWidget({ href: e.target.value })}
+                              placeholder="#results-directory"
+                              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white"
+                            />
+                          </label>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2">
+                          <label className="block space-y-1">
+                            <span className="text-[10px] text-slate-400">Text</span>
+                            <input
+                              type="color"
+                              value={isValidHexColor(selectedWidget.textColor) ? selectedWidget.textColor : '#FFF8EE'}
+                              onChange={e => updateSelectedWidget({ textColor: e.target.value })}
+                              className="h-7 w-full rounded border border-slate-700 bg-slate-950 cursor-pointer"
+                            />
+                          </label>
+                          <label className="block space-y-1">
+                            <span className="text-[10px] text-slate-400">Card Fill</span>
+                            <input
+                              type="color"
+                              value={isValidHexColor(selectedWidget.backgroundColor) ? selectedWidget.backgroundColor : '#1E1B19'}
+                              onChange={e => updateSelectedWidget({ backgroundColor: e.target.value })}
+                              className="h-7 w-full rounded border border-slate-700 bg-slate-950 cursor-pointer"
+                            />
+                          </label>
+                          <label className="block space-y-1">
+                            <span className="text-[10px] text-slate-400">Border</span>
+                            <input
+                              type="color"
+                              value={isValidHexColor(selectedWidget.borderColor) ? selectedWidget.borderColor : '#FDBF0F'}
+                              onChange={e => updateSelectedWidget({ borderColor: e.target.value })}
+                              className="h-7 w-full rounded border border-slate-700 bg-slate-950 cursor-pointer"
+                            />
+                          </label>
+                        </div>
+                      </div>
+                    )}
+
+                    {selectedWidget.type === 'countdown' && (
+                      <div className="space-y-3">
+                        <label className="block space-y-1">
+                          <span className="text-[11px] text-slate-400">Countdown Title</span>
+                          <input
+                            type="text"
+                            value={selectedWidget.countdownLabel || ''}
+                            onChange={e => updateSelectedWidget({ countdownLabel: e.target.value })}
+                            placeholder="Festival Countdown"
+                            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                          />
+                        </label>
+                        <label className="block space-y-1">
+                          <span className="text-[11px] text-slate-400">Target Date</span>
+                          <input
+                            type="date"
+                            value={selectedWidget.targetDate || ''}
+                            onChange={e => updateSelectedWidget({ targetDate: e.target.value })}
+                            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                          />
+                        </label>
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="block space-y-1">
+                            <span className="text-[10px] text-slate-400">Text Color</span>
+                            <input
+                              type="color"
+                              value={isValidHexColor(selectedWidget.textColor) ? selectedWidget.textColor : '#FFF8EE'}
+                              onChange={e => updateSelectedWidget({ textColor: e.target.value })}
+                              className="h-7 w-full rounded border border-slate-700 bg-slate-950 cursor-pointer"
+                            />
+                          </label>
+                          <label className="block space-y-1">
+                            <span className="text-[10px] text-slate-400">Box Fill</span>
+                            <input
+                              type="color"
+                              value={isValidHexColor(selectedWidget.backgroundColor) ? selectedWidget.backgroundColor : '#1B090B'}
+                              onChange={e => updateSelectedWidget({ backgroundColor: e.target.value })}
+                              className="h-7 w-full rounded border border-slate-700 bg-slate-950 cursor-pointer"
+                            />
+                          </label>
+                        </div>
+                      </div>
+                    )}
+
+                    {selectedWidget.type === 'divider' && (
+                      <label className="block space-y-1">
+                        <span className="text-[11px] text-slate-400">Divider Line Color</span>
+                        <input
+                          type="color"
+                          value={isValidHexColor(selectedWidget.textColor) ? selectedWidget.textColor : '#FDBF0F'}
+                          onChange={e => updateSelectedWidget({ textColor: e.target.value })}
+                          className="h-8 w-full rounded border border-slate-700 bg-slate-950 cursor-pointer"
+                        />
+                      </label>
+                    )}
+
                     {selectedWidget.type === 'image' && (
                       <div className="space-y-3">
                         <div className="rounded-xl border border-slate-700 bg-slate-950 p-3 space-y-2">
@@ -2841,6 +3811,17 @@ export function ElementorThemeBuilder({
                             value={selectedWidget.imageUrl || ''}
                             onChange={e => updateSelectedWidget({ imageUrl: e.target.value })}
                             placeholder="https://... or /images/lamp.png"
+                            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                          />
+                        </label>
+                        <label className="block space-y-1">
+                          <span className="text-[11px] text-slate-400">Image Alt Text</span>
+                          <input
+                            type="text"
+                            maxLength={150}
+                            value={selectedWidget.imageAlt || ''}
+                            onChange={e => updateSelectedWidget({ imageAlt: e.target.value })}
+                            placeholder="Descriptive artwork label"
                             className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
                           />
                         </label>
@@ -2940,8 +3921,8 @@ export function ElementorThemeBuilder({
                       </label>
                     )}
 
-                    {/* Per-Widget Animation Settings (Images, Text, Headings, Buttons) */}
-                    {selectedWidget.type !== 'spacer' && (
+                    {/* Per-Widget Animation Settings */}
+                    {selectedWidget.type !== 'spacer' && selectedWidget.type !== 'divider' && (
                       <div className="rounded-xl border border-slate-700 bg-slate-950/80 p-3 space-y-3">
                         <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
                           <Sparkles className="h-3.5 w-3.5" /> Motion &amp; Animation
@@ -3114,7 +4095,79 @@ export function ElementorThemeBuilder({
                           {selectedSection.backgroundColor && (
                             <button
                               type="button"
-                              onClick={() => updateSelectedSection({ backgroundColor: undefined })}
+                              onClick={() => updateSelectedSection({ backgroundColor: undefined, gradientEndColor: undefined })}
+                              className="rounded border border-slate-700 px-2 text-[10px] text-slate-300"
+                            >
+                              Clear
+                            </button>
+                          )}
+                        </div>
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="text-[11px] text-slate-400">Gradient End</span>
+                        <div className="flex gap-1">
+                          <input
+                            type="color"
+                            value={
+                              isValidHexColor(selectedSection.gradientEndColor)
+                                ? selectedSection.gradientEndColor
+                                : '#0F172A'
+                            }
+                            onChange={e => updateSelectedSection({ gradientEndColor: e.target.value })}
+                            className="h-8 w-full rounded border border-slate-700 bg-slate-950 cursor-pointer"
+                          />
+                          {selectedSection.gradientEndColor && (
+                            <button
+                              type="button"
+                              onClick={() => updateSelectedSection({ gradientEndColor: undefined })}
+                              className="rounded border border-slate-700 px-2 text-[10px] text-slate-300"
+                            >
+                              Clear
+                            </button>
+                          )}
+                        </div>
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="text-[11px] text-slate-400">Section Text Color</span>
+                        <div className="flex gap-1">
+                          <input
+                            type="color"
+                            value={
+                              isValidHexColor(selectedSection.textColor)
+                                ? selectedSection.textColor
+                                : '#FFF8EE'
+                            }
+                            onChange={e => updateSelectedSection({ textColor: e.target.value })}
+                            className="h-8 w-full rounded border border-slate-700 bg-slate-950 cursor-pointer"
+                          />
+                          {selectedSection.textColor && (
+                            <button
+                              type="button"
+                              onClick={() => updateSelectedSection({ textColor: undefined })}
+                              className="rounded border border-slate-700 px-2 text-[10px] text-slate-300"
+                            >
+                              Clear
+                            </button>
+                          )}
+                        </div>
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="text-[11px] text-slate-400">Border Color</span>
+                        <div className="flex gap-1">
+                          <input
+                            type="color"
+                            value={
+                              isValidHexColor(selectedSection.borderColor)
+                                ? selectedSection.borderColor
+                                : '#FDBF0F'
+                            }
+                            onChange={e => updateSelectedSection({ borderColor: e.target.value })}
+                            className="h-8 w-full rounded border border-slate-700 bg-slate-950 cursor-pointer"
+                          />
+                          {selectedSection.borderColor && (
+                            <button
+                              type="button"
+                              onClick={() => updateSelectedSection({ borderColor: undefined })}
                               className="rounded border border-slate-700 px-2 text-[10px] text-slate-300"
                             >
                               Clear
@@ -3124,10 +4177,89 @@ export function ElementorThemeBuilder({
                       </label>
                     </div>
 
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="block space-y-1">
+                        <span className="text-[11px] text-slate-400">Width</span>
+                        <select
+                          value={selectedSection.maxWidth || 'wide'}
+                          onChange={e =>
+                            updateSelectedSection({
+                              maxWidth: e.target.value as NonNullable<ThemeBuilderSection['maxWidth']>,
+                            })
+                          }
+                          className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white"
+                        >
+                          <option value="narrow">Narrow</option>
+                          <option value="medium">Medium</option>
+                          <option value="wide">Wide (Default)</option>
+                          <option value="full">Full Bleed</option>
+                        </select>
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="text-[11px] text-slate-400">Padding</span>
+                        <select
+                          value={selectedSection.padding || 'md'}
+                          onChange={e =>
+                            updateSelectedSection({
+                              padding: e.target.value as NonNullable<ThemeBuilderSection['padding']>,
+                            })
+                          }
+                          className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white"
+                        >
+                          <option value="sm">Compact</option>
+                          <option value="md">Normal</option>
+                          <option value="lg">Spacious</option>
+                        </select>
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="text-[11px] text-slate-400">Corners</span>
+                        <select
+                          value={selectedSection.borderRadius || 'xl'}
+                          onChange={e =>
+                            updateSelectedSection({
+                              borderRadius: e.target.value as NonNullable<ThemeBuilderSection['borderRadius']>,
+                            })
+                          }
+                          className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white"
+                        >
+                          <option value="none">Square</option>
+                          <option value="md">Soft</option>
+                          <option value="xl">Rounded</option>
+                          <option value="2xl">Large</option>
+                        </select>
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="text-[11px] text-slate-400">Grid Gap</span>
+                        <select
+                          value={selectedSection.gap || 'md'}
+                          onChange={e =>
+                            updateSelectedSection({
+                              gap: e.target.value as NonNullable<ThemeBuilderSection['gap']>,
+                            })
+                          }
+                          className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white"
+                        >
+                          <option value="sm">Tight</option>
+                          <option value="md">Normal</option>
+                          <option value="lg">Wide</option>
+                        </select>
+                      </label>
+                    </div>
+
+                    <label className="flex items-center justify-between text-xs text-slate-200 cursor-pointer">
+                      <span>Animate Section on Scroll (Fade &amp; Slide)</span>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(selectedSection.animateOnScroll)}
+                        onChange={e => updateSelectedSection({ animateOnScroll: e.target.checked })}
+                        className="h-4 w-4 accent-pink-500"
+                      />
+                    </label>
+
                     <div className="pt-2 border-t border-slate-800 space-y-2">
                       <p className="text-[11px] font-bold text-slate-300">Add Widget Inside Container</p>
                       <div className="flex flex-wrap gap-1.5">
-                        {(['image', 'heading', 'text', 'button'] as const).map(wType => (
+                        {(['image', 'heading', 'text', 'button', 'feature-card', 'video', 'countdown', 'badge', 'divider'] as const).map(wType => (
                           <button
                             key={wType}
                             type="button"
@@ -3168,6 +4300,7 @@ export function ElementorThemeBuilder({
                             setSelectedWidgetId(null);
                             setActiveTab('extra');
                             setExtraSubTab('inspect');
+                            scrollToPreviewSection(sec.id);
                           }}
                           className="text-left text-xs font-bold text-sky-300 truncate cursor-pointer"
                         >
@@ -3211,6 +4344,7 @@ export function ElementorThemeBuilder({
                                 setSelectedWidgetId(w.id);
                                 setActiveTab('extra');
                                 setExtraSubTab('inspect');
+                                scrollToPreviewSection(sec.id);
                               }}
                               className={`truncate text-left cursor-pointer ${
                                 selectedWidgetId === w.id ? 'text-pink-400 font-bold' : 'text-slate-300'
@@ -3346,6 +4480,52 @@ export function ElementorThemeBuilder({
                   </div>
                 </div>
 
+                <div className="space-y-2.5 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                    Text, Header &amp; Card Colors
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        ['textColor', 'Global Text', '#FFF8EE'],
+                        ['mutedTextColor', 'Muted Text', '#C5BBAE'],
+                        ['sectionHeadingColor', 'Section Headings', '#FFF8EE'],
+                        ['sectionBodyColor', 'Section Body', '#D6CEC2'],
+                        ['cardBgColor', 'Card Fill', '#230D0F'],
+                        ['cardTextColor', 'Card Text', '#FFF8EE'],
+                        ['cardBorderColor', 'Card Border', '#FDBF0F'],
+                        ['navBgColor', 'Header Bar Fill', themeState.surfaceColor || '#1B090B'],
+                        ['navTextColor', 'Header Link Text', '#F2F3E6'],
+                        ['navActiveColor', 'Header Active / Date', themeState.accentColor || '#FDBF0F'],
+                      ] as const
+                    ).map(([field, label, fallbackHex]) => {
+                      const val = themeState[field];
+                      return (
+                        <div key={field} className="space-y-0.5">
+                          <div className="flex items-center justify-between text-[10px] text-slate-400">
+                            <span className="truncate">{label}</span>
+                            {val && (
+                              <button
+                                type="button"
+                                onClick={() => commitChange(prev => ({ ...prev, [field]: '' }))}
+                                className="text-rose-400 hover:underline cursor-pointer"
+                              >
+                                Auto
+                              </button>
+                            )}
+                          </div>
+                          <input
+                            type="color"
+                            value={isValidHexColor(val) ? val : fallbackHex}
+                            onChange={e => commitChange(prev => ({ ...prev, [field]: e.target.value }))}
+                            className="h-7 w-full rounded border border-slate-700 bg-slate-900 cursor-pointer"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-sky-300">
                     Global Font Family &amp; Typography
@@ -3473,6 +4653,351 @@ export function ElementorThemeBuilder({
                       <option value="compact">Compact</option>
                     </select>
                   </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] text-slate-400">Header / Nav Style</span>
+                    <select
+                      value={themeState.navStyle || 'solid'}
+                      onChange={e =>
+                        commitChange(prev => ({
+                          ...prev,
+                          navStyle: e.target.value as PublicThemeSettings['navStyle'],
+                        }))
+                      }
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white"
+                    >
+                      <option value="solid">Sticky Solid Bar</option>
+                      <option value="transparent-overlay">Transparent Hero Overlay</option>
+                      <option value="glass">Frosted Glass Sticky</option>
+                    </select>
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] text-slate-400">Gallery Layout</span>
+                    <select
+                      value={themeState.galleryLayout || 'grid'}
+                      onChange={e =>
+                        commitChange(prev => ({
+                          ...prev,
+                          galleryLayout: e.target.value as 'grid' | 'masonry',
+                        }))
+                      }
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white"
+                    >
+                      <option value="grid">Standard Showcase Card</option>
+                      <option value="masonry">Masonry Photo Strip</option>
+                    </select>
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] text-slate-400">Background Style</span>
+                    <select
+                      value={themeState.backgroundStyle || 'clean-white'}
+                      onChange={e =>
+                        commitChange(prev => ({
+                          ...prev,
+                          backgroundStyle: e.target.value as PublicThemeSettings['backgroundStyle'],
+                        }))
+                      }
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white"
+                    >
+                      <option value="clean-white">Crisp Classic</option>
+                      <option value="subtle-pattern">Subtle Halftone Dots</option>
+                      <option value="festive-aurora">Festive Aurora</option>
+                      <option value="gradient-mesh">Gradient Mesh</option>
+                    </select>
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] text-slate-400">Card Style</span>
+                    <select
+                      value={themeState.cardStyle || 'elevated'}
+                      onChange={e =>
+                        commitChange(prev => ({
+                          ...prev,
+                          cardStyle: e.target.value as PublicThemeSettings['cardStyle'],
+                        }))
+                      }
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white"
+                    >
+                      <option value="elevated">Elevated</option>
+                      <option value="glassmorphism">Glassmorphism</option>
+                      <option value="bordered">Sharp Bordered</option>
+                      <option value="minimal">Minimal Flat</option>
+                    </select>
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] text-slate-400">Corner Radius</span>
+                    <select
+                      value={themeState.containerRadius || 'rounded'}
+                      onChange={e =>
+                        commitChange(prev => ({
+                          ...prev,
+                          containerRadius: e.target.value as PublicThemeSettings['containerRadius'],
+                        }))
+                      }
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white"
+                    >
+                      <option value="sharp">Sharp</option>
+                      <option value="rounded">Rounded</option>
+                      <option value="pill">Pill</option>
+                    </select>
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] text-slate-400">Border Style</span>
+                    <select
+                      value={themeState.containerBorderStyle || 'accent'}
+                      onChange={e =>
+                        commitChange(prev => ({
+                          ...prev,
+                          containerBorderStyle: e.target.value as PublicThemeSettings['containerBorderStyle'],
+                        }))
+                      }
+                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-white"
+                    >
+                      <option value="accent">Accent Highlight</option>
+                      <option value="subtle">Subtle Neutral</option>
+                      <option value="none">Borderless</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div className="space-y-2.5 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-sky-300">
+                      Per-Section Atmosphere &amp; Labels
+                    </p>
+                    <select
+                      value={selectedSectionStyleKey}
+                      onChange={e =>
+                        setSelectedSectionStyleKey(
+                          e.target.value as typeof selectedSectionStyleKey
+                        )
+                      }
+                      className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[10px] text-white"
+                    >
+                      <option value="championship">Standings Console</option>
+                      <option value="results">Results Gazette</option>
+                      <option value="stages">Stages Showcase</option>
+                      <option value="schedule">Schedule</option>
+                      <option value="topScorers">Top Scorers</option>
+                      <option value="gallery">Gallery &amp; Posters</option>
+                      <option value="directory">Directory Banner</option>
+                    </select>
+                  </div>
+                  {(() => {
+                    const secStyle = themeState.sectionStyles?.[selectedSectionStyleKey] || {};
+                    const updateSecStyle = (patch: Record<string, string>) =>
+                      commitChange(prev => ({
+                        ...prev,
+                        sectionStyles: {
+                          ...(prev.sectionStyles || {}),
+                          [selectedSectionStyleKey]: {
+                            ...(prev.sectionStyles?.[selectedSectionStyleKey] || {}),
+                            ...patch,
+                          },
+                        },
+                      }));
+                    return (
+                      <div className="space-y-2">
+                        <div className="grid grid-cols-2 gap-2">
+                          {(
+                            [
+                              ['backgroundColor', 'BG Start', '#1B223C'],
+                              ['gradientEndColor', 'BG Gradient End', '#111629'],
+                              ['textColor', 'Heading / Text', '#FFF8EE'],
+                              ['accentColor', 'Accent Highlight', themeState.accentColor || '#FDBF0F'],
+                            ] as const
+                          ).map(([f, lbl, defHex]) => (
+                            <div key={f} className="space-y-0.5">
+                              <div className="flex items-center justify-between text-[10px] text-slate-400">
+                                <span>{lbl}</span>
+                                {secStyle[f] && (
+                                  <button
+                                    type="button"
+                                    onClick={() => updateSecStyle({ [f]: '' })}
+                                    className="text-rose-400 hover:underline cursor-pointer"
+                                  >
+                                    Reset
+                                  </button>
+                                )}
+                              </div>
+                              <input
+                                type="color"
+                                value={isValidHexColor(secStyle[f]) ? secStyle[f] : defHex}
+                                onChange={e => updateSecStyle({ [f]: e.target.value })}
+                                className="h-7 w-full rounded border border-slate-700 bg-slate-900 cursor-pointer"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            maxLength={80}
+                            value={secStyle.eyebrow || ''}
+                            onChange={e => updateSecStyle({ eyebrow: e.target.value })}
+                            placeholder="Custom eyebrow..."
+                            className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-white"
+                          />
+                          <input
+                            type="text"
+                            maxLength={120}
+                            value={secStyle.heading || ''}
+                            onChange={e => updateSecStyle({ heading: e.target.value })}
+                            placeholder="Custom heading..."
+                            className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-white"
+                          />
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-sky-300">
+                    Section Display Order
+                  </p>
+                  {(() => {
+                    const baseOrder = ['schedule', 'stages', 'topScorers', 'gallery'] as const;
+                    const savedOrder = (themeState.sectionOrder || []).filter(
+                      (k): k is (typeof baseOrder)[number] => (baseOrder as readonly string[]).includes(k)
+                    );
+                    const ordered = [...savedOrder, ...baseOrder.filter(k => !savedOrder.includes(k))];
+                    const moveOrder = (idx: number, dir: -1 | 1) => {
+                      const nextIdx = idx + dir;
+                      if (nextIdx < 0 || nextIdx >= ordered.length) return;
+                      const copy = [...ordered];
+                      [copy[idx], copy[nextIdx]] = [copy[nextIdx], copy[idx]];
+                      commitChange(prev => ({ ...prev, sectionOrder: copy }));
+                    };
+                    return (
+                      <div className="space-y-1.5">
+                        {ordered.map((key, idx) => (
+                          <div
+                            key={key}
+                            className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900/70 px-2.5 py-1.5 text-[11px]"
+                          >
+                            <span className="font-semibold text-slate-200">{PUBLIC_SECTION_LABELS[key].title}</span>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() => moveOrder(idx, -1)}
+                                className="rounded p-0.5 text-slate-400 hover:text-white disabled:opacity-30 cursor-pointer"
+                                title="Move Up"
+                              >
+                                <ArrowUp className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === ordered.length - 1}
+                                onClick={() => moveOrder(idx, 1)}
+                                className="rounded p-0.5 text-slate-400 hover:text-white disabled:opacity-30 cursor-pointer"
+                                title="Move Down"
+                              >
+                                <ArrowDown className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                      Themed Stages Copy
+                    </p>
+                    <span className="text-[10px] text-slate-400">{festivalStages.length} Stages</span>
+                  </div>
+                  {festivalStages.length === 0 ? (
+                    <p className="text-[10px] text-slate-400 leading-relaxed">
+                      Add stages under Admin &rarr; Schedule/Stages to set custom editorial subtitles &amp; descriptions here.
+                    </p>
+                  ) : (
+                    <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                      {festivalStages.map((stage, idx) => {
+                        const detail = themeState.stageDescriptions?.[stage.id] || {};
+                        const updateStageDetail = (patch: { subtitle?: string; description?: string }) =>
+                          commitChange(prev => ({
+                            ...prev,
+                            stageDescriptions: {
+                              ...(prev.stageDescriptions || {}),
+                              [stage.id]: {
+                                ...(prev.stageDescriptions?.[stage.id] || {}),
+                                ...patch,
+                              },
+                            },
+                          }));
+                        return (
+                          <div key={stage.id} className="rounded-lg border border-slate-800 bg-slate-900/70 p-2 space-y-1.5">
+                            <p className="text-[11px] font-bold text-amber-300">
+                              {String(idx + 1).padStart(2, '0')} · {stage.name}
+                            </p>
+                            <input
+                              type="text"
+                              maxLength={100}
+                              value={detail.subtitle || ''}
+                              onChange={e => updateStageDetail({ subtitle: e.target.value })}
+                              placeholder="Stage subtitle (e.g. The Origin)"
+                              className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-white"
+                            />
+                            <textarea
+                              rows={2}
+                              maxLength={400}
+                              value={detail.description || ''}
+                              onChange={e => updateStageDetail({ description: e.target.value })}
+                              placeholder="Editorial description for this stage..."
+                              className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-white"
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                    Footer Colors &amp; Organizer Note
+                  </p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        ['footerBgColor', 'Footer BG', '#120507'],
+                        ['footerTextColor', 'Footer Text', '#F2F3E6'],
+                        ['footerAccentColor', 'Footer Accent', themeState.accentColor || '#FDBF0F'],
+                      ] as const
+                    ).map(([field, label, defHex]) => (
+                      <div key={field} className="space-y-0.5">
+                        <div className="flex items-center justify-between text-[10px] text-slate-400">
+                          <span className="truncate">{label}</span>
+                          {themeState[field] && (
+                            <button
+                              type="button"
+                              onClick={() => commitChange(prev => ({ ...prev, [field]: '' }))}
+                              className="text-rose-400 hover:underline cursor-pointer"
+                            >
+                              Auto
+                            </button>
+                          )}
+                        </div>
+                        <input
+                          type="color"
+                          value={isValidHexColor(themeState[field]) ? themeState[field] : defHex}
+                          onChange={e => commitChange(prev => ({ ...prev, [field]: e.target.value }))}
+                          className="h-7 w-full rounded border border-slate-700 bg-slate-900 cursor-pointer"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <input
+                    type="text"
+                    maxLength={240}
+                    value={themeState.footerOrganizerNote || ''}
+                    onChange={e => commitChange(prev => ({ ...prev, footerOrganizerNote: e.target.value }))}
+                    placeholder="Organizer bio / venue address shown in footer..."
+                    className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-[11px] text-white"
+                  />
                 </div>
 
                 <div className="space-y-2 border-t border-slate-800 pt-3">
@@ -3654,7 +5179,7 @@ export function ElementorThemeBuilder({
 
         {/* Right/Center Elementor Interactive Live Stage */}
         <main
-          className="flex-1 overflow-auto bg-[#070B14] p-4 sm:p-6 flex flex-col items-center"
+          className="flex-1 min-h-0 overflow-y-auto overflow-x-auto bg-[#070B14] p-4 sm:p-6"
           onClick={() => {
             setSelectedSectionId(null);
             setSelectedWidgetId(null);
@@ -3672,6 +5197,7 @@ export function ElementorThemeBuilder({
               width: device === 'mobile' ? '375px' : device === 'tablet' ? '768px' : '100%',
               maxWidth: '1120px',
               backgroundColor: themeState.surfaceColor || '#1B090B',
+              color: themeState.textColor || '#FFF8EE',
               '--festival-name-font': festivalNameFontFamily(
                 themeState.festivalNameFont || DEFAULT_FESTIVAL_NAME_FONT
               ),
@@ -3682,10 +5208,26 @@ export function ElementorThemeBuilder({
               '--fest-body-font': resolveGoogleFontFamily(themeState.bodyFont || themeState.fontFamily, '"Sora", sans-serif'),
               fontFamily: resolveGoogleFontFamily(themeState.bodyFont || themeState.fontFamily, '"Sora", sans-serif'),
             } as React.CSSProperties}
-            className="public-experience rounded-2xl border border-slate-700/80 shadow-2xl overflow-hidden text-white"
+            className="public-experience mx-auto rounded-2xl border border-slate-700/80 shadow-2xl overflow-x-clip text-white"
           >
             {/* Header Bar Preview */}
-            <div className="border-b border-white/15 bg-black/40 px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3">
+            <div
+              className={`border-b border-white/15 px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 ${
+                themeState.navStyle === 'glass' || themeState.navStyle === 'transparent-overlay'
+                  ? 'backdrop-blur-md'
+                  : ''
+              }`}
+              style={{
+                backgroundColor:
+                  themeState.navBgColor?.trim() ||
+                  (themeState.navStyle === 'transparent-overlay'
+                    ? 'rgba(0,0,0,0.28)'
+                    : themeState.navStyle === 'glass'
+                      ? 'rgba(15, 23, 42, 0.55)'
+                      : 'rgba(0, 0, 0, 0.45)'),
+                color: themeState.navTextColor?.trim() || '#FFF8EE',
+              }}
+            >
               {headerBrandWordmarkUrl ? (
                 <img
                   src={headerBrandWordmarkUrl}
@@ -3699,12 +5241,12 @@ export function ElementorThemeBuilder({
                 </span>
               )}
               <div className="flex items-center gap-2 text-[11px] shrink-0">
-                <span className="hidden sm:inline rounded border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] uppercase text-slate-300">
+                <span className="hidden sm:inline rounded border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] uppercase opacity-80">
                   {device}
                 </span>
                 <span
                   className="rounded px-2.5 py-1 font-bold text-[#1A080B]"
-                  style={{ backgroundColor: themeState.accentColor }}
+                  style={{ backgroundColor: themeState.navActiveColor?.trim() || themeState.accentColor }}
                 >
                   {t.navHome}
                 </span>
@@ -3712,34 +5254,7 @@ export function ElementorThemeBuilder({
             </div>
 
             {/* ABOVE-HERO PLACEMENT (Only shown when extra above-hero sections exist) */}
-            {sections.some(s => s.placement === 'above-hero') && (
-              <ElementorSectionRenderer
-                sections={sections}
-                placement="above-hero"
-                locale={canvasLocale}
-                animationEpoch={animationEpoch}
-                previewDevice={device}
-                isEditMode
-                selectedSectionId={selectedSectionId}
-                selectedWidgetId={selectedWidgetId}
-                onSelectSection={id => {
-                  setSelectedSectionId(id);
-                  setSelectedWidgetId(null);
-                  setActiveTab('extra');
-                  setExtraSubTab('inspect');
-                }}
-                onSelectWidget={(sId, wId) => {
-                  setSelectedSectionId(sId);
-                  setSelectedWidgetId(wId);
-                  setActiveTab('extra');
-                  setExtraSubTab('inspect');
-                }}
-                onMoveSection={handleMoveSection}
-                onDuplicateSection={handleDuplicateSection}
-                onDeleteSection={handleDeleteSection}
-                onQuickAddWidget={(sId, wType) => handleAddWidget(wType, sId)}
-              />
-            )}
+            {renderCanvasPlacement('above-hero')}
 
             {/* SECTION 1: HERO STAGE */}
             {publicSections.hero && (() => {
@@ -3766,6 +5281,16 @@ export function ElementorThemeBuilder({
                   : activeResp?.heroPadding === 'spacious'
                     ? showRibbonOnDevice ? 'pt-14 pb-28' : 'py-16'
                     : showRibbonOnDevice ? 'pt-10 pb-22' : 'py-12';
+              const heroOverlayOpacityPct =
+                typeof themeState.heroOverlayOpacity === 'number'
+                  ? Math.min(95, Math.max(0, themeState.heroOverlayOpacity))
+                  : isCustomBg
+                    ? 55
+                    : 0;
+              const heroOverlayHex = themeState.heroOverlayColor?.trim() || '#140A0C';
+              const heroOverlayRgb = /^#([0-9a-fA-F]{6})$/.test(heroOverlayHex)
+                ? `${parseInt(heroOverlayHex.slice(1, 3), 16)}, ${parseInt(heroOverlayHex.slice(3, 5), 16)}, ${parseInt(heroOverlayHex.slice(5, 7), 16)}`
+                : '20, 10, 12';
 
               return (
               <section
@@ -3778,11 +5303,14 @@ export function ElementorThemeBuilder({
                 }}
                 className={`group relative z-20 overflow-x-clip overflow-y-visible border-b border-white/10 cursor-pointer transition ${
                   isHalftone ? 'inspirath-halftone-hero' : 'client-hero-bg'
-                } ${isMobilePreview ? 'px-4' : 'px-6 sm:px-8'} ${padY} ${
+                } ${themeState.heroHeightMode === 'fullscreen' ? 'min-h-[460px] flex flex-col justify-center' : ''} ${
+                  isMobilePreview ? 'px-4' : 'px-6 sm:px-8'
+                } ${padY} ${
                   activeTab === 'hero' ? 'ring-2 ring-inset ring-amber-400/90' : 'hover:ring-2 hover:ring-inset hover:ring-white/30'
                 }`}
-                style={
-                  isCustomBg
+                style={{
+                  color: 'var(--fest-hero-body-color, #FFF8EE)',
+                  ...(isCustomBg
                     ? {
                         backgroundColor: themeState.primaryColor || '#1B090B',
                         backgroundImage: `url("${themeState.heroBackgroundImageUrl}")`,
@@ -3790,9 +5318,21 @@ export function ElementorThemeBuilder({
                         backgroundPosition: 'center',
                         backgroundRepeat: 'no-repeat',
                       }
-                    : undefined
-                }
+                    : {}),
+                }}
               >
+                {heroOverlayOpacityPct > 0 && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 z-[1]"
+                    style={{
+                      background: `linear-gradient(105deg, rgba(${heroOverlayRgb}, ${(heroOverlayOpacityPct / 100).toFixed(2)}) 0%, rgba(${heroOverlayRgb}, ${((heroOverlayOpacityPct * 0.6) / 100).toFixed(2)}) 45%, rgba(${heroOverlayRgb}, ${((heroOverlayOpacityPct * 0.25) / 100).toFixed(2)}) 100%)`,
+                    }}
+                  />
+                )}
+                {themeState.heroNoiseTexture && (
+                  <div aria-hidden="true" className="fest-hero-noise pointer-events-none absolute inset-0 z-[2] opacity-55" />
+                )}
                 <span className="absolute top-2.5 left-3 z-30 rounded-md bg-slate-950/80 border border-amber-400/50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-300">
                   Section 1 · Hero ({device})
                 </span>
@@ -3810,8 +5350,9 @@ export function ElementorThemeBuilder({
                       <span
                         className="inline-flex items-center gap-2 max-w-full rounded border px-3 py-1 text-xs font-semibold"
                         style={{
-                          backgroundColor: 'rgba(var(--fest-primary-rgb, 74, 10, 28), 0.92)',
+                          backgroundColor: 'var(--fest-hero-badge-bg, rgba(var(--fest-primary-rgb, 74, 10, 28), 0.92))',
                           borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.55)',
+                          color: 'var(--fest-hero-badge-color, #FFF8EE)',
                         }}
                       >
                         <span
@@ -3830,7 +5371,7 @@ export function ElementorThemeBuilder({
                     ) : (
                       <h1
                         className="font-brand festival-name font-extrabold uppercase leading-tight max-w-full break-words [overflow-wrap:anywhere]"
-                        style={{ fontSize: `${heroTitlePx}px` }}
+                        style={{ fontSize: `${heroTitlePx}px`, color: 'var(--fest-hero-title-color, #FFFFFF)' }}
                       >
                         {localized.festivalName || 'Festival Title'}
                       </h1>
@@ -3838,15 +5379,15 @@ export function ElementorThemeBuilder({
                     {localized.tagline && (
                       <p
                         className="text-sm sm:text-base font-bold max-w-full break-words [overflow-wrap:anywhere]"
-                        style={{ color: themeState.accentColor }}
+                        style={{ color: 'var(--fest-hero-tagline-color, var(--fest-accent, #FDBF0F))' }}
                       >
                         {localized.tagline}
                       </p>
                     )}
                     {localized.heroBannerText && (
                       <p
-                        className="text-white/85 leading-relaxed max-w-full whitespace-pre-line break-words [overflow-wrap:anywhere]"
-                        style={{ fontSize: `${heroBodyPx}px` }}
+                        className="opacity-90 leading-relaxed max-w-full whitespace-pre-line break-words [overflow-wrap:anywhere]"
+                        style={{ fontSize: `${heroBodyPx}px`, color: 'var(--fest-hero-body-color, rgba(255,255,255,0.88))' }}
                       >
                         {localized.heroBannerText}
                       </p>
@@ -3856,14 +5397,14 @@ export function ElementorThemeBuilder({
                     <div className={`grid gap-2.5 pt-1 w-full ${isMobilePreview ? 'grid-cols-1' : 'grid-cols-2'}`}>
                       <div
                         className="flex items-center gap-2.5 rounded-xl bg-[#1A080B]/75 border px-3 py-2 text-[11px] font-bold min-w-0"
-                        style={{ borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35)' }}
+                        style={{ borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35)', color: 'var(--fest-hero-body-color, #FFF8EE)' }}
                       >
                         <span className="shrink-0">📅</span>
                         <span className="truncate">{previewDates}</span>
                       </div>
                       <div
                         className="flex items-center gap-2.5 rounded-xl bg-[#1A080B]/75 border px-3 py-2 text-[11px] font-bold min-w-0"
-                        style={{ borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35)' }}
+                        style={{ borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35)', color: 'var(--fest-hero-body-color, #FFF8EE)' }}
                       >
                         <span className="shrink-0">📍</span>
                         <span className="truncate">{localized.location || localized.institutionName || t.venuePending}</span>
@@ -3872,18 +5413,39 @@ export function ElementorThemeBuilder({
 
                     <div className={`flex flex-wrap gap-2.5 pt-1 ${heroAlign === 'center' ? 'justify-center' : ''}`}>
                       <span
-                        className="rounded px-4 py-2 text-xs font-extrabold uppercase tracking-wider text-[#1A080B]"
-                        style={{ backgroundColor: themeState.accentColor }}
+                        className="rounded px-4 py-2 text-xs font-extrabold uppercase tracking-wider"
+                        style={{
+                          backgroundColor: 'var(--fest-hero-cta-bg, var(--fest-accent, #FDBF0F))',
+                          color: 'var(--fest-hero-cta-text, var(--fest-on-accent, #1A080B))',
+                        }}
                       >
                         {themeState.heroPrimaryCtaLabel?.trim() || t.exploreResults}
                       </span>
                       <span
-                        className="rounded px-4 py-2 text-xs font-extrabold uppercase tracking-wider border-2 text-white bg-black/30"
-                        style={{ borderColor: themeState.accentColor }}
+                        className={`px-4 py-2 text-xs font-extrabold uppercase tracking-wider border-2 bg-black/30 ${
+                          themeState.heroSecondaryCtaVariant === 'hand-drawn'
+                            ? 'rounded-tl-xl rounded-br-xl border-dashed'
+                            : 'rounded'
+                        }`}
+                        style={{
+                          borderColor: themeState.accentColor,
+                          color: 'var(--fest-hero-secondary-cta-color, #FFF8EE)',
+                        }}
                       >
                         {themeState.heroSecondaryCtaLabel?.trim() || t.teamChampionship}
                       </span>
                     </div>
+
+                    {themeState.heroAccentLine?.trim() && (
+                      <p
+                        className="pt-1 text-base sm:text-lg font-extrabold bg-clip-text text-transparent"
+                        style={{
+                          backgroundImage: `linear-gradient(90deg, ${themeState.heroAccentGradientFrom || '#6EC27C'}, ${themeState.heroAccentGradientTo || themeState.accentColor || '#FDBC5C'})`,
+                        }}
+                      >
+                        {themeState.heroAccentLine.trim()}
+                      </p>
+                    )}
                   </div>
 
                   {/* Hero Right Visual Stage */}
@@ -3897,32 +5459,7 @@ export function ElementorThemeBuilder({
                     )}
                     <div className="relative z-10">
                       {hasHeroRight ? (
-                        <ElementorSectionRenderer
-                          sections={sections}
-                          placement="hero-right"
-                          locale={canvasLocale}
-                          animationEpoch={animationEpoch}
-                          previewDevice={device}
-                          isEditMode
-                          selectedSectionId={selectedSectionId}
-                          selectedWidgetId={selectedWidgetId}
-                          onSelectSection={id => {
-                            setSelectedSectionId(id);
-                            setSelectedWidgetId(null);
-                            setActiveTab('extra');
-                            setExtraSubTab('inspect');
-                          }}
-                          onSelectWidget={(sId, wId) => {
-                            setSelectedSectionId(sId);
-                            setSelectedWidgetId(wId);
-                            setActiveTab('extra');
-                            setExtraSubTab('inspect');
-                          }}
-                          onMoveSection={handleMoveSection}
-                          onDuplicateSection={handleDuplicateSection}
-                          onDeleteSection={handleDeleteSection}
-                          onQuickAddWidget={(sId, wType) => handleAddWidget(wType, sId)}
-                        />
+                        renderCanvasPlacement('hero-right')
                       ) : previewArtworkUrl ? (
                         <div className="flex flex-col items-center justify-center">
                           <img
@@ -4118,67 +5655,25 @@ export function ElementorThemeBuilder({
             })()}
             </div>
 
-            {/* OPTIONAL EXTRA SECTIONS (AFTER-HERO & BEFORE-FOOTER) */}
-            {(sections.some(s => s.placement === 'after-hero') || sections.some(s => s.placement === 'before-footer')) && (
-              <div className="py-4 space-y-4">
-                {sections.some(s => s.placement === 'after-hero') && (
-                  <ElementorSectionRenderer
-                    sections={sections}
-                    placement="after-hero"
-                    locale={canvasLocale}
-                    animationEpoch={animationEpoch}
-                    previewDevice={device}
-                    isEditMode
-                    selectedSectionId={selectedSectionId}
-                    selectedWidgetId={selectedWidgetId}
-                    onSelectSection={id => {
-                      setSelectedSectionId(id);
-                      setSelectedWidgetId(null);
-                      setActiveTab('extra');
-                      setExtraSubTab('inspect');
-                    }}
-                    onSelectWidget={(sId, wId) => {
-                      setSelectedSectionId(sId);
-                      setSelectedWidgetId(wId);
-                      setActiveTab('extra');
-                      setExtraSubTab('inspect');
-                    }}
-                    onMoveSection={handleMoveSection}
-                    onDuplicateSection={handleDuplicateSection}
-                    onDeleteSection={handleDeleteSection}
-                    onQuickAddWidget={(sId, wType) => handleAddWidget(wType, sId)}
-                  />
-                )}
-                {sections.some(s => s.placement === 'before-footer') && (
-                  <ElementorSectionRenderer
-                    sections={sections}
-                    placement="before-footer"
-                    locale={canvasLocale}
-                    animationEpoch={animationEpoch}
-                    previewDevice={device}
-                    isEditMode
-                    selectedSectionId={selectedSectionId}
-                    selectedWidgetId={selectedWidgetId}
-                    onSelectSection={id => {
-                      setSelectedSectionId(id);
-                      setSelectedWidgetId(null);
-                      setActiveTab('extra');
-                      setExtraSubTab('inspect');
-                    }}
-                    onSelectWidget={(sId, wId) => {
-                      setSelectedSectionId(sId);
-                      setSelectedWidgetId(wId);
-                      setActiveTab('extra');
-                      setExtraSubTab('inspect');
-                    }}
-                    onMoveSection={handleMoveSection}
-                    onDuplicateSection={handleDuplicateSection}
-                    onDeleteSection={handleDeleteSection}
-                    onQuickAddWidget={(sId, wType) => handleAddWidget(wType, sId)}
-                  />
-                )}
-              </div>
+            {/* IN-PLACE FULL-PAGE PREVIEW: EXTRA PLACEMENTS & DYNAMIC SECTIONS IN ORDER */}
+            {sections.some(s => s.placement === 'after-hero') && (
+              <div className="py-3">{renderCanvasPlacement('after-hero')}</div>
             )}
+
+            {renderBuiltInCanvasSection('championship')}
+            {renderBuiltInCanvasSection('results')}
+
+            {sections.some(s => s.placement === 'after-results') && (
+              <div className="py-3">{renderCanvasPlacement('after-results')}</div>
+            )}
+
+            {orderedMiddleSections.map(sectionKey => renderBuiltInCanvasSection(sectionKey))}
+
+            {sections.some(s => s.placement === 'before-footer') && (
+              <div className="py-3">{renderCanvasPlacement('before-footer')}</div>
+            )}
+
+            {renderBuiltInCanvasSection('directory')}
 
             {/* Optional Add Extra Section Trigger right on Canvas */}
             <div className="px-6 py-5 bg-slate-950/60 border-t border-white/10 text-center">
@@ -4197,19 +5692,33 @@ export function ElementorThemeBuilder({
               </button>
             </div>
 
-            <footer className="px-5 py-4 bg-black/45 border-t border-white/10 text-[11px] text-white/60 flex flex-wrap items-center justify-between gap-3">
-              {footerBrandWordmarkUrl ? (
-                <img
-                  src={footerBrandWordmarkUrl}
-                  alt={localized.festivalName || 'Festival'}
-                  style={{ height: `${Math.max(22, Math.round(brandWordmarkHeight * 0.85))}px` }}
-                  className="w-auto max-w-[200px] object-contain object-left"
-                />
-              ) : (
-                <span className="font-brand festival-name font-bold uppercase tracking-wider text-white/90">
-                  {localized.festivalName}
-                </span>
-              )}
+            <footer
+              className="px-5 py-4 border-t border-white/10 text-[11px] flex flex-wrap items-center justify-between gap-3"
+              style={{
+                backgroundColor: 'var(--fest-footer, #120507)',
+                color: 'var(--fest-footer-text, #F2F3E6)',
+              }}
+            >
+              <div className="space-y-0.5">
+                {footerBrandWordmarkUrl ? (
+                  <img
+                    src={footerBrandWordmarkUrl}
+                    alt={localized.festivalName || 'Festival'}
+                    style={{ height: `${Math.max(22, Math.round(brandWordmarkHeight * 0.85))}px` }}
+                    className="w-auto max-w-[200px] object-contain object-left"
+                  />
+                ) : (
+                  <span
+                    className="font-brand festival-name font-bold uppercase tracking-wider"
+                    style={{ color: 'var(--fest-footer-accent, var(--fest-accent, #FDBF0F))' }}
+                  >
+                    {localized.festivalName}
+                  </span>
+                )}
+                {themeState.footerOrganizerNote?.trim() && (
+                  <p className="text-[10px] opacity-70">{themeState.footerOrganizerNote.trim()}</p>
+                )}
+              </div>
               <div className="flex flex-wrap items-center gap-2">
                 {resolveActiveSocialLinks(themeState.socialLinks, Boolean(festival?.isLegacyRoot)).map(item => (
                   <span

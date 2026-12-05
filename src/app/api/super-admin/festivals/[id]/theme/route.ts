@@ -30,9 +30,12 @@ export async function GET(
     }
 
     const scope = resolveFestivalScope(festival);
-    const theme = await ThemeService.getPublishedTheme(scope);
+    const [theme, stages] = await Promise.all([
+      ThemeService.getPublishedTheme(scope),
+      ThemeService.listStages(scope),
+    ]);
     return NextResponse.json(
-      { festival, theme },
+      { festival, theme, stages },
       { status: 200, headers: { 'Cache-Control': 'no-store' } }
     );
   } catch (err: unknown) {

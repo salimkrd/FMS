@@ -25,12 +25,13 @@ export async function GET(req: NextRequest) {
     const adminUser = await AuthService.assertAdmin(idToken);
     const scope = resolveApiFestivalScope(req, adminUser);
 
-    const [festival, theme, scopeEnabled] = await Promise.all([
+    const [festival, theme, scopeEnabled, stages] = await Promise.all([
       scope.isLegacyRoot
         ? FestivalService.getPrimaryRootFestival()
         : FestivalService.getFestivalById(scope.festivalId),
       ThemeService.getPublishedTheme(scope),
       FestivalService.isThemeBuilderEnabledForScope(scope),
+      ThemeService.listStages(scope),
     ]);
 
     if (!festival) {
@@ -44,6 +45,7 @@ export async function GET(req: NextRequest) {
         festival: { ...festival, themeBuilderEnabled: scopeEnabled },
         theme,
         themeBuilderEnabled,
+        stages,
       },
       { status: 200, headers: { 'Cache-Control': 'no-store' } }
     );

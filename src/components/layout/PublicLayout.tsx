@@ -48,21 +48,24 @@ function PublicNavLinks() {
             key={link.name}
             href={link.href}
             aria-current={isActive ? 'page' : undefined}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs tracking-wider uppercase font-semibold transition-all ${
+            className={`public-nav-link flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs tracking-wider uppercase transition-all ${
               isActive
-                ? 'text-[#F2F3E6] shadow-sm font-bold'
-                : 'text-[#F2F3E6]/75 hover:text-[#F2F3E6] hover:bg-black/25'
+                ? 'is-active shadow-sm font-bold'
+                : 'opacity-80 hover:opacity-100 hover:bg-black/20 font-semibold'
             }`}
             style={
               isActive
                 ? {
-                    backgroundColor: 'var(--fest-secondary, #BA1912)',
-                    boxShadow: '0 4px 14px rgba(var(--fest-secondary-rgb, 186, 25, 18), 0.45)',
+                    backgroundColor: theme.navStyle === 'transparent-overlay' ? 'rgba(0,0,0,0.35)' : 'var(--fest-secondary, #BA1912)',
+                    color: 'var(--fest-nav-active, var(--fest-accent, #FDBF0F))',
+                    boxShadow: theme.navStyle === 'transparent-overlay'
+                      ? '0 2px 12px rgba(0,0,0,0.35)'
+                      : '0 4px 14px rgba(var(--fest-secondary-rgb, 186, 25, 18), 0.45)',
                   }
-                : undefined
+                : { color: 'var(--fest-nav-text, #F2F3E6)' }
             }
           >
-            <Icon className="w-3.5 h-3.5" style={{ color: isActive ? 'var(--fest-accent, #FDBF0F)' : undefined }} />
+            <Icon className="w-3.5 h-3.5" style={{ color: isActive ? 'var(--fest-nav-active, var(--fest-accent, #FDBF0F))' : undefined }} />
             <span>{link.label || link.name}</span>
           </Link>
         );
@@ -196,14 +199,17 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
     || (themeSyncState === 'loading' ? 'Loading festival' : 'Festival');
 
   const bgClass = `public-bg--${theme.backgroundStyle || 'clean-white'} public-card--${theme.cardStyle || 'elevated'}`;
+  const isTransparentHeroHeader = fullBleed && theme.navStyle === 'transparent-overlay';
+  const isGlassHeader = theme.navStyle === 'glass';
 
   return (
     <div
       dir={isRtl ? 'rtl' : 'ltr'}
       lang={activeLocale}
-      className={`public-experience ${bgClass} min-h-screen text-[#F2F3E6] flex flex-col selection:bg-[var(--fest-accent,#FDBF0F)] selection:text-[var(--fest-on-accent,#1A080B)]`}
+      className={`public-experience ${bgClass} min-h-screen flex flex-col selection:bg-[var(--fest-accent,#FDBF0F)] selection:text-[var(--fest-on-accent,#1A080B)]`}
       style={{
         ...cssVars,
+        color: 'var(--fest-text, #FFF8EE)',
         backgroundColor: 'var(--fest-surface, #1B090B)',
         fontFamily: activeLocale === 'ar'
           ? `${cssVars['--fest-body-font'] || "'Sora', sans-serif"}, 'Noto Sans Arabic'`
@@ -214,11 +220,25 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
     >
       {/* Main Navbar */}
       <header
-        className="sticky top-0 z-40 backdrop-blur-md border-b shadow-[0_4px_24px_rgba(0,0,0,0.45)]"
-        style={{
-          backgroundColor: 'rgba(var(--fest-surface-rgb, 27, 9, 11), 0.94)',
-          borderColor: 'rgba(var(--fest-secondary-rgb, 186, 25, 18), 0.35)',
-        }}
+        className={`public-site-header ${
+          isTransparentHeroHeader
+            ? 'absolute inset-x-0 top-0 z-40 border-b border-transparent'
+            : isGlassHeader
+              ? 'sticky top-0 z-40 backdrop-blur-xl border-b shadow-[0_4px_24px_rgba(0,0,0,0.3)]'
+              : 'sticky top-0 z-40 backdrop-blur-md border-b shadow-[0_4px_24px_rgba(0,0,0,0.45)]'
+        }`}
+        style={
+          isTransparentHeroHeader
+            ? {
+                background: 'linear-gradient(180deg, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0.35) 60%, transparent 100%)',
+              }
+            : {
+                backgroundColor: isGlassHeader
+                  ? 'rgba(var(--fest-nav-bg-rgb, 27, 9, 11), 0.72)'
+                  : 'rgba(var(--fest-nav-bg-rgb, 27, 9, 11), 0.96)',
+                borderColor: 'rgba(var(--fest-secondary-rgb, 186, 25, 18), 0.35)',
+              }
+        }
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between gap-3 min-h-[4.5rem] py-2 lg:h-[4.5rem]">
@@ -234,11 +254,14 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
                     className="w-auto max-w-[54vw] sm:max-w-[260px] lg:max-w-[280px] object-contain object-left block"
                   />
                 ) : (
-                  <span className="public-brand-title font-brand font-bruno block text-lg sm:text-xl lg:text-2xl font-extrabold tracking-wider text-[#F2F3E6] group-hover:text-[var(--fest-accent,#FDBF0F)] transition-colors uppercase truncate">
+                  <span
+                    className="public-brand-title font-brand font-bruno block text-lg sm:text-xl lg:text-2xl font-extrabold tracking-wider transition-colors uppercase truncate"
+                    style={{ color: 'var(--fest-nav-text, #F2F3E6)' }}
+                  >
                     <span className="festival-name">{festivalDisplayName}</span>
                   </span>
                 )}
-                <span className="lg:hidden mt-0.5 block truncate text-[10px] sm:text-xs font-medium tracking-wide" style={{ color: 'var(--fest-accent, #FDBF0F)' }}>
+                <span className="lg:hidden mt-0.5 block truncate text-[10px] sm:text-xs font-medium tracking-wide" style={{ color: 'var(--fest-nav-active, var(--fest-accent, #FDBF0F))' }}>
                   {formattedDates}
                 </span>
               </div>
@@ -254,12 +277,12 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
               <div
                 className="hidden xl:flex items-center gap-1.5 px-3 py-1.5 rounded border shadow-xs"
                 style={{
-                  backgroundColor: 'var(--fest-card, #230D0F)',
+                  backgroundColor: isTransparentHeroHeader ? 'rgba(0,0,0,0.4)' : 'var(--fest-card, #230D0F)',
                   borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35)',
-                  color: 'var(--fest-accent, #FDBF0F)',
+                  color: 'var(--fest-nav-active, var(--fest-accent, #FDBF0F))',
                 }}
               >
-                <span className="w-2 h-2 rounded-full animate-pulse" style={{ backgroundColor: 'var(--fest-accent, #FDBF0F)' }} />
+                <span className="w-2 h-2 rounded-full animate-pulse" style={{ backgroundColor: 'var(--fest-nav-active, var(--fest-accent, #FDBF0F))' }} />
                 <span className="text-[10px] uppercase font-bold tracking-widest font-mono">
                   {formattedDates}
                 </span>
@@ -271,9 +294,9 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
                 title={t.participantLogin}
                 className="inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--fest-surface,#1B090B)]"
                 style={{
-                  backgroundColor: 'var(--fest-card, #230D0F)',
+                  backgroundColor: theme.navCtaBgColor ? 'var(--fest-nav-cta-bg)' : 'var(--fest-card, #230D0F)',
                   borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.5)',
-                  color: 'var(--fest-accent, #FDBF0F)',
+                  color: theme.navCtaTextColor ? 'var(--fest-nav-cta-text)' : 'var(--fest-nav-active, var(--fest-accent, #FDBF0F))',
                 }}
               >
                 <UserRound className="w-4 h-4 sm:w-5 sm:h-5" aria-hidden="true" />

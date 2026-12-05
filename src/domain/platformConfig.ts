@@ -7,6 +7,7 @@
  */
 
 import type {
+  BuiltInSectionStyleConfig,
   CompetitionType,
   DeviceResponsiveConfig,
   FestivalLocale,
@@ -15,6 +16,7 @@ import type {
   LocalizedThemeContent,
   PublicSectionKey,
   PublicThemeSettings,
+  StageEditorialDetail,
   ThemeBuilderSection,
   ThemeBuilderSectionPlacement,
   ThemeBuilderWidget,
@@ -37,6 +39,7 @@ export const PUBLIC_SECTION_KEYS: readonly PublicSectionKey[] = [
   'championship',
   'results',
   'schedule',
+  'stages',
   'topScorers',
   'posters',
   'gallery',
@@ -92,8 +95,61 @@ export const BUILDER_SECTION_PLACEMENTS: readonly ThemeBuilderSectionPlacement[]
   'above-hero',
   'hero-right',
   'after-hero',
+  'after-results',
   'before-footer',
 ] as const;
+
+export function parseSafeVideoEmbedUrl(rawUrl: string): { embedUrl: string; externalUrl: string; provider: 'youtube' | 'vimeo' } | null {
+  const clean = rawUrl.trim();
+  if (!clean || clean.length > 2048) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(clean);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+
+  if (host === 'youtu.be') {
+    const videoId = parsed.pathname.split('/').filter(Boolean)[0] || '';
+    if (!/^[a-zA-Z0-9_-]{6,32}$/.test(videoId)) return null;
+    return {
+      embedUrl: `https://www.youtube-nocookie.com/embed/${videoId}`,
+      externalUrl: `https://youtu.be/${videoId}`,
+      provider: 'youtube',
+    };
+  }
+
+  if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtube-nocookie.com') {
+    let videoId = parsed.searchParams.get('v') || '';
+    if (!videoId) {
+      const parts = parsed.pathname.split('/').filter(Boolean);
+      if ((parts[0] === 'embed' || parts[0] === 'live' || parts[0] === 'shorts') && parts[1]) {
+        videoId = parts[1];
+      }
+    }
+    if (!/^[a-zA-Z0-9_-]{6,32}$/.test(videoId)) return null;
+    return {
+      embedUrl: `https://www.youtube-nocookie.com/embed/${videoId}`,
+      externalUrl: `https://youtu.be/${videoId}`,
+      provider: 'youtube',
+    };
+  }
+
+  if (host === 'vimeo.com' || host === 'player.vimeo.com') {
+    const parts = parsed.pathname.split('/').filter(Boolean);
+    const idCandidate = parts[parts.length - 1] || '';
+    if (!/^\d{5,15}$/.test(idCandidate)) return null;
+    return {
+      embedUrl: `https://player.vimeo.com/video/${idCandidate}`,
+      externalUrl: `https://vimeo.com/${idCandidate}`,
+      provider: 'vimeo',
+    };
+  }
+
+  return null;
+}
 
 export type InstallationSetupState =
   | 'UNINITIALIZED'
@@ -193,6 +249,7 @@ export const DEFAULT_PUBLIC_SECTIONS: Record<PublicSectionKey, boolean> = {
   championship: true,
   results: true,
   schedule: true,
+  stages: false,
   topScorers: true,
   posters: true,
   gallery: true,
@@ -658,6 +715,160 @@ export function validatePublicThemePatch(patch: Partial<PublicThemeSettings>): P
     validated.builderSections = validateThemeBuilderSections(patch.builderSections);
   }
 
+  const optionalColorFields = [
+    'textColor',
+    'mutedTextColor',
+    'navBgColor',
+    'navTextColor',
+    'navActiveColor',
+    'navCtaBgColor',
+    'navCtaTextColor',
+    'heroTitleColor',
+    'heroTaglineColor',
+    'heroBodyColor',
+    'heroAccentGradientFrom',
+    'heroAccentGradientTo',
+    'heroOverlayColor',
+    'heroBadgeBgColor',
+    'heroBadgeTextColor',
+    'heroPrimaryCtaBgColor',
+    'heroPrimaryCtaTextColor',
+    'heroSecondaryCtaTextColor',
+    'sectionHeadingColor',
+    'sectionBodyColor',
+    'cardBgColor',
+    'cardTextColor',
+    'cardBorderColor',
+    'footerBgColor',
+    'footerTextColor',
+    'footerAccentColor',
+  ] as const;
+
+  for (const field of optionalColorFields) {
+    const rawVal = patch[field];
+    if (rawVal === undefined) continue;
+    const clean = String(rawVal || '').trim();
+    if (clean && !isValidHexColor(clean)) {
+      throw new Error(`${field} must be a valid hex color.`);
+    }
+    validated[field] = clean;
+  }
+
+  if (patch.navStyle !== undefined) {
+    if (!['solid', 'transparent-overlay', 'glass'].includes(patch.navStyle)) {
+      throw new Error('Invalid header navigation style.');
+    }
+    validated.navStyle = patch.navStyle;
+  }
+  if (patch.heroHeightMode !== undefined) {
+    if (!['standard', 'compact', 'fullscreen'].includes(patch.heroHeightMode)) {
+      throw new Error('Invalid hero height mode.');
+    }
+    validated.heroHeightMode = patch.heroHeightMode;
+  }
+  if (patch.heroOverlayOpacity !== undefined) {
+    const num = Number(patch.heroOverlayOpacity);
+    if (!Number.isFinite(num)) throw new Error('heroOverlayOpacity must be a valid number.');
+    validated.heroOverlayOpacity = Math.min(95, Math.max(0, Math.round(num)));
+  }
+  if (patch.heroNoiseTexture !== undefined) {
+    validated.heroNoiseTexture = Boolean(patch.heroNoiseTexture);
+  }
+  if (patch.heroAccentLine !== undefined) {
+    validated.heroAccentLine = String(patch.heroAccentLine || '').trim().slice(0, 140);
+  }
+  if (patch.heroPrimaryCtaHref !== undefined) {
+    const clean = String(patch.heroPrimaryCtaHref || '').trim();
+    if (clean && !isSafeBuilderMediaOrLinkUrl(clean, true)) {
+      throw new Error('Hero primary CTA link URL is invalid or unsafe.');
+    }
+    validated.heroPrimaryCtaHref = clean;
+  }
+  if (patch.heroSecondaryCtaHref !== undefined) {
+    const clean = String(patch.heroSecondaryCtaHref || '').trim();
+    if (clean && !isSafeBuilderMediaOrLinkUrl(clean, true)) {
+      throw new Error('Hero secondary CTA link URL is invalid or unsafe.');
+    }
+    validated.heroSecondaryCtaHref = clean;
+  }
+  if (patch.heroSecondaryCtaVariant !== undefined) {
+    if (!['outline', 'hand-drawn'].includes(patch.heroSecondaryCtaVariant)) {
+      throw new Error('Invalid secondary CTA style.');
+    }
+    validated.heroSecondaryCtaVariant = patch.heroSecondaryCtaVariant;
+  }
+  if (patch.footerOrganizerNote !== undefined) {
+    validated.footerOrganizerNote = String(patch.footerOrganizerNote || '').trim().slice(0, 240);
+  }
+  if (patch.galleryLayout !== undefined) {
+    if (!['grid', 'masonry'].includes(patch.galleryLayout)) {
+      throw new Error('Invalid gallery layout.');
+    }
+    validated.galleryLayout = patch.galleryLayout;
+  }
+  if (patch.sectionOrder !== undefined) {
+    if (!Array.isArray(patch.sectionOrder)) {
+      throw new Error('sectionOrder must be an array.');
+    }
+    const deduped: PublicSectionKey[] = [];
+    for (const key of patch.sectionOrder) {
+      if (PUBLIC_SECTION_KEYS.includes(key as PublicSectionKey) && !deduped.includes(key as PublicSectionKey)) {
+        deduped.push(key as PublicSectionKey);
+      }
+    }
+    validated.sectionOrder = deduped;
+  }
+  if (patch.sectionStyles !== undefined) {
+    if (!patch.sectionStyles || typeof patch.sectionStyles !== 'object' || Array.isArray(patch.sectionStyles)) {
+      throw new Error('sectionStyles must be an object.');
+    }
+    const secStyles: Partial<Record<PublicSectionKey, BuiltInSectionStyleConfig>> = {};
+    const styleColorFields = [
+      'backgroundColor',
+      'gradientEndColor',
+      'textColor',
+      'mutedTextColor',
+      'cardBgColor',
+      'cardTextColor',
+      'cardBorderColor',
+      'accentColor',
+    ] as const;
+    for (const key of PUBLIC_SECTION_KEYS) {
+      const rawEntry = (patch.sectionStyles as Record<string, unknown>)[key];
+      if (!rawEntry || typeof rawEntry !== 'object' || Array.isArray(rawEntry)) continue;
+      const src = rawEntry as Record<string, unknown>;
+      const cleanEntry: BuiltInSectionStyleConfig = {};
+      for (const colorKey of styleColorFields) {
+        if (src[colorKey] === undefined) continue;
+        const val = String(src[colorKey] || '').trim();
+        if (val && !isValidHexColor(val)) {
+          throw new Error(`Section "${key}" ${colorKey} must be a valid hex color.`);
+        }
+        cleanEntry[colorKey] = val;
+      }
+      if (src.eyebrow !== undefined) cleanEntry.eyebrow = String(src.eyebrow || '').trim().slice(0, 80);
+      if (src.heading !== undefined) cleanEntry.heading = String(src.heading || '').trim().slice(0, 120);
+      if (src.subtitle !== undefined) cleanEntry.subtitle = String(src.subtitle || '').trim().slice(0, 220);
+      secStyles[key] = cleanEntry;
+    }
+    validated.sectionStyles = secStyles;
+  }
+  if (patch.stageDescriptions !== undefined) {
+    if (!patch.stageDescriptions || typeof patch.stageDescriptions !== 'object' || Array.isArray(patch.stageDescriptions)) {
+      throw new Error('stageDescriptions must be an object.');
+    }
+    const cleanStages: Record<string, StageEditorialDetail> = {};
+    for (const [rawId, rawDetail] of Object.entries(patch.stageDescriptions).slice(0, 32)) {
+      const id = String(rawId || '').trim().slice(0, 80);
+      if (!id || !rawDetail || typeof rawDetail !== 'object' || Array.isArray(rawDetail)) continue;
+      cleanStages[id] = {
+        ...(rawDetail.subtitle !== undefined ? { subtitle: String(rawDetail.subtitle || '').trim().slice(0, 100) } : {}),
+        ...(rawDetail.description !== undefined ? { description: String(rawDetail.description || '').trim().slice(0, 400) } : {}),
+      };
+    }
+    validated.stageDescriptions = cleanStages;
+  }
+
   return validated;
 }
 
@@ -687,7 +898,18 @@ export function validateThemeBuilderSections(input: unknown): ThemeBuilderSectio
     throw new Error('Validation Error: Maximum 24 builder sections allowed.');
   }
 
-  const allowedTypes: readonly ThemeBuilderWidgetType[] = ['heading', 'text', 'image', 'button', 'spacer'];
+  const allowedTypes: readonly ThemeBuilderWidgetType[] = [
+    'heading',
+    'text',
+    'image',
+    'button',
+    'spacer',
+    'video',
+    'feature-card',
+    'countdown',
+    'badge',
+    'divider',
+  ];
 
   return input.map((rawSec, secIdx) => {
     if (!rawSec || typeof rawSec !== 'object') {
@@ -704,8 +926,14 @@ export function validateThemeBuilderSections(input: unknown): ThemeBuilderSectio
       : 'after-hero';
     const columns: 1 | 2 | 3 = sec.columns === 2 || sec.columns === 3 ? sec.columns : 1;
 
-    if (sec.backgroundColor && !isValidHexColor(sec.backgroundColor)) {
-      throw new Error(`Validation Error: Section "${title}" backgroundColor must be a valid hex color.`);
+    for (const colorProp of ['backgroundColor', 'gradientEndColor', 'textColor', 'borderColor'] as const) {
+      const colorVal = sec[colorProp];
+      if (colorVal && !isValidHexColor(colorVal)) {
+        throw new Error(`Validation Error: Section "${title}" ${colorProp} must be a valid hex color.`);
+      }
+    }
+    if (sec.backgroundImageUrl && !isSafeBuilderMediaOrLinkUrl(sec.backgroundImageUrl, false)) {
+      throw new Error(`Validation Error: Section "${title}" contains an unsafe or invalid backgroundImageUrl.`);
     }
 
     const rawWidgets = Array.isArray(sec.widgets) ? sec.widgets : [];
@@ -728,17 +956,21 @@ export function validateThemeBuilderSections(input: unknown): ThemeBuilderSectio
         ? (w.type as ThemeBuilderWidgetType)
         : 'text';
 
-      if (w.textColor && !isValidHexColor(w.textColor)) {
-        throw new Error(`Validation Error: Widget "${wId}" textColor must be a valid hex color.`);
-      }
-      if (w.backgroundColor && !isValidHexColor(w.backgroundColor)) {
-        throw new Error(`Validation Error: Widget "${wId}" backgroundColor must be a valid hex color.`);
+      for (const colorProp of ['textColor', 'backgroundColor', 'borderColor'] as const) {
+        const colorVal = w[colorProp];
+        if (colorVal && !isValidHexColor(colorVal)) {
+          throw new Error(`Validation Error: Widget "${wId}" ${colorProp} must be a valid hex color.`);
+        }
       }
       if (w.imageUrl && !isSafeBuilderMediaOrLinkUrl(w.imageUrl, false)) {
         throw new Error(`Validation Error: Widget "${wId}" contains an unsafe or invalid imageUrl.`);
       }
       if (w.href && !isSafeBuilderMediaOrLinkUrl(w.href, true)) {
         throw new Error(`Validation Error: Widget "${wId}" contains an unsafe or invalid button URL.`);
+      }
+      const cleanVideoUrl = w.videoUrl !== undefined ? String(w.videoUrl || '').trim() : undefined;
+      if (cleanVideoUrl && !parseSafeVideoEmbedUrl(cleanVideoUrl)) {
+        throw new Error(`Validation Error: Widget "${wId}" videoUrl must be a valid YouTube or Vimeo URL.`);
       }
 
       const localizedText: Partial<Record<FestivalLocale, string>> = {};
@@ -800,6 +1032,8 @@ export function validateThemeBuilderSections(input: unknown): ThemeBuilderSectio
         fontWeight,
         ...(w.textColor ? { textColor: w.textColor.trim() } : {}),
         ...(w.backgroundColor ? { backgroundColor: w.backgroundColor.trim() } : {}),
+        ...(w.borderColor ? { borderColor: w.borderColor.trim() } : {}),
+        ...(w.textGradient ? { textGradient: true } : {}),
         padding,
         ...(w.imageUrl ? { imageUrl: w.imageUrl.trim() } : {}),
         ...(w.imageAlt !== undefined ? { imageAlt: String(w.imageAlt).trim().slice(0, 150) } : {}),
@@ -815,6 +1049,16 @@ export function validateThemeBuilderSections(input: unknown): ThemeBuilderSectio
         ...(w.href ? { href: w.href.trim() } : {}),
         buttonVariant:
           w.buttonVariant === 'outline' || w.buttonVariant === 'glow' ? w.buttonVariant : 'solid',
+        ...(cleanVideoUrl ? { videoUrl: cleanVideoUrl } : {}),
+        ...(w.videoTitle !== undefined ? { videoTitle: String(w.videoTitle).trim().slice(0, 160) } : {}),
+        ...(w.videoBadge !== undefined ? { videoBadge: String(w.videoBadge).trim().slice(0, 40) } : {}),
+        ...(w.isLiveBadge ? { isLiveBadge: true } : {}),
+        ...(w.eyebrow !== undefined ? { eyebrow: String(w.eyebrow).trim().slice(0, 80) } : {}),
+        ...(w.subtitle !== undefined ? { subtitle: String(w.subtitle).trim().slice(0, 140) } : {}),
+        ...(w.ctaLabel !== undefined ? { ctaLabel: String(w.ctaLabel).trim().slice(0, 48) } : {}),
+        ...(w.cardLayout === 'horizontal' ? { cardLayout: 'horizontal' as const } : {}),
+        ...(w.targetDate !== undefined ? { targetDate: String(w.targetDate).trim().slice(0, 32) } : {}),
+        ...(w.countdownLabel !== undefined ? { countdownLabel: String(w.countdownLabel).trim().slice(0, 100) } : {}),
         ...(w.spacerHeightPx !== undefined
           ? { spacerHeightPx: Math.min(240, Math.max(8, Number(w.spacerHeightPx) || 32)) }
           : {}),
@@ -829,6 +1073,16 @@ export function validateThemeBuilderSections(input: unknown): ThemeBuilderSectio
       columns,
       visible: sec.visible !== false,
       ...(sec.backgroundColor ? { backgroundColor: sec.backgroundColor.trim() } : {}),
+      ...(sec.gradientEndColor ? { gradientEndColor: sec.gradientEndColor.trim() } : {}),
+      ...(sec.textColor ? { textColor: sec.textColor.trim() } : {}),
+      ...(sec.borderColor ? { borderColor: sec.borderColor.trim() } : {}),
+      ...(sec.backgroundImageUrl ? { backgroundImageUrl: sec.backgroundImageUrl.trim() } : {}),
+      maxWidth: (['narrow', 'medium', 'wide', 'full'] as const).includes(
+        sec.maxWidth as NonNullable<ThemeBuilderSection['maxWidth']>
+      )
+        ? sec.maxWidth
+        : 'wide',
+      ...(sec.animateOnScroll ? { animateOnScroll: true } : {}),
       borderRadius: (['none', 'md', 'xl', '2xl'] as const).includes(
         sec.borderRadius as NonNullable<ThemeBuilderSection['borderRadius']>
       )

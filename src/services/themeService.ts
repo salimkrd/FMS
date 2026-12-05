@@ -5,12 +5,34 @@
  */
 
 import { getAdminDb } from '@/lib/firebase/admin';
-import { getAdminFestivalDoc } from '@/lib/firebase/festivalApiScope';
+import { getAdminFestivalCollection, getAdminFestivalDoc } from '@/lib/firebase/festivalApiScope';
 import { resolveFestivalScope, type FestivalScopeTarget } from '@/lib/firebase/festivalScope';
 import { PublicThemeSettings } from '@/types/fest';
 import { AuthService } from './authService';
 
 export class ThemeService {
+  static async listStages(
+    scope: FestivalScopeTarget = resolveFestivalScope(null)
+  ): Promise<Array<{ id: string; code: string; name: string; venue: string }>> {
+    const db = getAdminDb();
+    if (!db) return [];
+
+    const snap = await getAdminFestivalCollection(db, scope, 'stages').get().catch(() => null);
+    if (!snap) return [];
+
+    return snap.docs
+      .map(d => {
+        const data = d.data() || {};
+        return {
+          id: d.id,
+          code: String(data.code || ''),
+          name: String(data.name || ''),
+          venue: String(data.venue || ''),
+        };
+      })
+      .filter(s => Boolean(s.name))
+      .sort((a, b) => a.code.localeCompare(b.code) || a.name.localeCompare(b.name));
+  }
   /**
    * Public operation: Fetches the published festival theme settings.
    */
