@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth } from '@/lib/firebase/client';
+import { FestioPlatformBadge } from '@/components/brand/FestioLogo';
 import { FestivalFontPicker } from '@/components/domain/FestivalFontPicker';
 import {
   DEFAULT_FESTIVAL_NAME_FONT,
@@ -965,9 +966,12 @@ export function ElementorThemeBuilder({
 
   if (authChecking) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center gap-2 text-sm">
-        <Loader2 className="h-4 w-4 animate-spin" />
-        <span>Opening Elementor Theme Builder...</span>
+      <div className="min-h-screen bg-slate-950 text-slate-200 flex flex-col items-center justify-center gap-3 text-sm">
+        <div className="flex items-center gap-2">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          <span>Opening Elementor Theme Builder...</span>
+        </div>
+        <FestioPlatformBadge tone="dark" compact />
       </div>
     );
   }
@@ -982,6 +986,7 @@ export function ElementorThemeBuilder({
         >
           Return to {resolvedBackLabel}
         </Link>
+        <FestioPlatformBadge tone="dark" compact />
       </div>
     );
   }
@@ -1431,6 +1436,7 @@ export function ElementorThemeBuilder({
                   {festival.isLegacyRoot ? '/public' : `/${festival.slug}`}
                 </span>
               )}
+              <FestioPlatformBadge tone="dark" compact prefix="" className="hidden xl:inline-flex" />
             </div>
             <p className="text-[10px] text-slate-400 hidden sm:block">
               {isFestAdminMode

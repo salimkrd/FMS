@@ -146,33 +146,33 @@ function ConfirmationContent() {
 
         {!loading && receipt && (
           <>
-            <div className="no-print flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3.5 sm:flex-row sm:items-center sm:justify-between sm:p-4">
+            <div className="no-print flex flex-col gap-3 rounded-2xl border border-[#99F6E4] bg-[#F0FDFA]/85 p-3.5 sm:flex-row sm:items-center sm:justify-between sm:p-4">
               <div className="flex items-start gap-2.5">
-                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
-                <div><p className="text-sm font-bold text-emerald-950">Submission verified successfully</p><p className="mt-0.5 text-xs leading-5 text-emerald-800">The receipt matches the finalized scorecard stored by the judging service.</p></div>
+                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#0D9488]" />
+                <div><p className="text-sm font-bold text-[#134E4A]">Submission verified successfully</p><p className="mt-0.5 text-xs leading-5 text-[#0F766E]">The receipt matches the finalized scorecard stored by the judging service.</p></div>
               </div>
-              <Button variant="primary" size="md" className="w-full bg-slate-950 hover:bg-slate-800 sm:w-auto" leftIcon={<Download className="h-4 w-4" />} onClick={downloadReceiptPdf}>
+              <Button variant="primary" size="md" className="w-full sm:w-auto" leftIcon={<Download className="h-4 w-4" />} onClick={downloadReceiptPdf}>
                 Print / Save PDF
               </Button>
             </div>
 
             <div className="judge-receipt-print space-y-5 sm:space-y-6">
-              <section className="rounded-2xl border border-slate-200 bg-white p-5 text-center shadow-sm sm:p-8">
-                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700 sm:h-16 sm:w-16">
+              <section className="rounded-2xl border border-[#DCE4F7] bg-white/95 p-5 text-center shadow-sm shadow-indigo-950/5 sm:p-8">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-[#99F6E4] bg-[#F0FDFA] text-[#0D9488] sm:h-16 sm:w-16">
                   <CheckCircle2 className="h-8 w-8 sm:h-9 sm:w-9" />
                 </div>
                 <div className="mt-4 text-center">
                   {theme.logoUrl && <img src={theme.logoUrl} alt="" className="mx-auto mb-3 hidden h-12 max-w-[180px] object-contain print:block" />}
-                  <p className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-slate-500">{theme.festivalName || 'Official Festival'}</p>
-                  <p className="mt-1 text-xs font-medium text-slate-500">{theme.institutionName || ''}</p>
+                  <p className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#475569]">{theme.festivalName || 'Official Festival'}</p>
+                  <p className="mt-1 text-xs font-medium text-[#475569]">{theme.institutionName || ''}</p>
                 </div>
                 <Badge variant="success" size="md" className="mt-4">EVALUATION OFFICIALLY SEALED</Badge>
-                <h1 className="mt-3 text-2xl font-black tracking-tight text-slate-950 sm:text-3xl">Official Adjudication Receipt</h1>
-                <p className="mx-auto mt-2 max-w-2xl text-xs leading-5 text-slate-600 sm:text-sm">
-                  The anonymous scorecard for <strong className="text-slate-950">{receipt.competition.name}</strong> has been finalized, cryptographically verified and archived.
+                <h1 className="mt-3 text-2xl font-black tracking-tight text-[#1E1B4B] sm:text-3xl">Official Adjudication Receipt</h1>
+                <p className="mx-auto mt-2 max-w-2xl text-xs leading-5 text-[#475569] sm:text-sm">
+                  The anonymous scorecard for <strong className="text-[#1E1B4B]">{receipt.competition.name}</strong> has been finalized, cryptographically verified and archived.
                 </p>
 
-                <div className="mt-6 grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-left sm:grid-cols-3 sm:p-4">
+                <div className="mt-6 grid grid-cols-1 gap-3 rounded-xl border border-[#DCE4F7] bg-[#F8FAFF] p-3.5 text-left sm:grid-cols-3 sm:p-4">
                   <div className="min-w-0"><span className="block text-[10px] font-bold uppercase tracking-wide text-slate-500">Submission time</span><span className="mt-1 block text-xs font-bold leading-5 text-slate-950">{formatSubmittedAt(receipt.submittedAt)}</span></div>
                   <div className="min-w-0"><span className="block text-[10px] font-bold uppercase tracking-wide text-slate-500">Contestants evaluated</span><span className="mt-1 block text-xs font-bold leading-5 text-slate-950">{receipt.marksRecorded} anonymous codes</span></div>
                   <div className="min-w-0"><span className="block text-[10px] font-bold uppercase tracking-wide text-slate-500">Receipt status</span><span className="mt-1 block text-xs font-bold leading-5 text-emerald-700">Verified &amp; locked</span></div>

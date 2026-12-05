@@ -7,6 +7,7 @@ import { ShieldCheck, KeyRound, CheckCircle2, AlertCircle, ArrowRight, Eye, EyeO
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { useFest } from '@/context/FestContext';
+import { FestioPlatformBadge } from '@/components/brand/FestioLogo';
 import { UNIFIED_LOGIN_ROUTE, buildUnifiedLoginUrl } from '@/lib/authRoutes';
 
 function TeamActivateForm() {
@@ -231,6 +232,9 @@ function TeamActivateForm() {
             <span>End-to-End Cryptographically Secured Activation</span>
           </div>
           <p><span className="festival-name">{theme.festivalName}</span> · Fest Management System</p>
+          <div className="pt-2 flex justify-center">
+            <FestioPlatformBadge compact />
+          </div>
         </div>
       </div>
     </div>

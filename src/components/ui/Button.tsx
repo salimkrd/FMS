@@ -19,7 +19,7 @@ export const Button: React.FC<ButtonProps> = ({
   disabled,
   ...props
 }) => {
-  const baseStyles = 'inline-flex items-center justify-center font-medium rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed select-none';
+  const baseStyles = 'inline-flex items-center justify-center font-semibold rounded-xl transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed select-none';
 
   const sizeStyles = {
     sm: 'text-xs px-3 py-1.5 h-8 gap-1.5',
@@ -28,11 +28,11 @@ export const Button: React.FC<ButtonProps> = ({
   };
 
   const variantStyles = {
-    primary: 'bg-[#2563EB] text-white hover:bg-[#1D4ED8] focus:ring-[#2563EB] active:bg-[#1E40AF]',
-    secondary: 'bg-[#111111] text-white hover:bg-[#2A2A2A] focus:ring-[#111111] active:bg-[#000000]',
+    primary: 'bg-[#4F46E5] text-white shadow-sm shadow-indigo-600/20 hover:bg-[#4338CA] focus:ring-[#4F46E5] active:bg-[#3730A3]',
+    secondary: 'bg-[#1E1B4B] text-white hover:bg-[#312E81] focus:ring-[#1E1B4B] active:bg-[#1E1B4B]',
     destructive: 'bg-[#DC2626] text-white hover:bg-[#B91C1C] focus:ring-[#DC2626] active:bg-[#991B1B]',
-    outline: 'border border-[#E1E7EF] bg-white text-[#111111] hover:bg-[#F8FAFC] hover:border-neutral-300 focus:ring-blue-500',
-    ghost: 'text-[#526070] hover:text-[#111111] hover:bg-[#F8FAFC] focus:ring-neutral-400'
+    outline: 'border border-[#DCE4F7] bg-white text-[#0F172A] hover:bg-[#EEF2FF]/70 hover:border-[#C7D2FE] focus:ring-[#4F46E5]',
+    ghost: 'text-[#475569] hover:text-[#1E1B4B] hover:bg-[#EEF2FF]/70 focus:ring-[#4F46E5]'
   };
 
   return (

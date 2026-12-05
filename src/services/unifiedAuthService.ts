@@ -15,6 +15,7 @@
  */
 
 import { getAdminAuth, getAdminDb, syncWorkloadIdentityToken } from '@/lib/firebase/admin';
+import { LEGACY_ROOT_DISABLED_MESSAGE, isLegacyRootFestivalEnabled } from '@/lib/firebase/festivalScope';
 import { FirestoreUser, FirestoreTeam, FirestoreTeamPrivate } from '@/types/firestore';
 import { Team } from '@/types/fest';
 
@@ -141,6 +142,13 @@ export class UnifiedAuthService {
           );
         }
       }
+    }
+
+    if (isLegacyRootUser && authoritativeRole !== 'SUPER_ADMIN' && !isLegacyRootFestivalEnabled()) {
+      throw new UnifiedAuthError(
+        `Access denied: ${LEGACY_ROOT_DISABLED_MESSAGE} Sign in with a created festival account.`,
+        403
+      );
     }
 
     if (expectedSlug && authoritativeRole !== 'SUPER_ADMIN') {

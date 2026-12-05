@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useFest } from '@/context/FestContext';
 import { FestivalLogo, FestivalStatusBadge } from '@/components/domain/FestivalBrand';
+import { FestioPlatformBadge } from '@/components/brand/FestioLogo';
 import { buildThemeCssVariables, resolveEffectiveEnabledLocales } from '@/domain/publicI18n';
 import { collectThemeFontNames, festivalFontStylesheet } from '@/domain/festivalFonts';
 import './participant-login.css';
@@ -245,6 +246,9 @@ export default function ParticipantLoginPage() {
           <span className="participant-login__footer-dot" aria-hidden="true" />
           <span>Secure Participant Access</span>
         </footer>
+        <div className="mt-3 flex justify-center">
+          <FestioPlatformBadge tone="dark" compact />
+        </div>
       </div>
     </main>
   );

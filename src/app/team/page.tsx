@@ -55,35 +55,35 @@ export default function TeamManagerDashboardPage() {
       title: 'Manage participants',
       description: 'Add contestants and update their profiles',
       icon: Users,
-      tone: 'bg-blue-50 text-blue-700'
+      tone: 'bg-[#EEF2FF] text-[#4F46E5]'
     },
     {
       href: `${teamBase}/registration`,
       title: 'Competition registration',
       description: 'Enroll eligible team members in events',
       icon: ClipboardList,
-      tone: 'bg-emerald-50 text-emerald-700'
+      tone: 'bg-[#F0FDFA] text-[#0D9488]'
     },
     {
       href: `${teamBase}/results`,
       title: 'Results and standings',
       description: 'Review published grades and team standings',
       icon: Award,
-      tone: 'bg-amber-50 text-amber-700'
+      tone: 'bg-[#FFFBEB] text-[#D97706]'
     },
     {
       href: `${teamBase}/export`,
       title: 'Export team results',
       description: 'Download your official results register',
       icon: FileDown,
-      tone: 'bg-violet-50 text-violet-700'
+      tone: 'bg-[#F5F3FF] text-[#7C3AED]'
     }
   ];
 
   const statusClass = (status: string) => {
-    if (status === 'APPROVED') return 'bg-emerald-50 text-emerald-700';
-    if (status === 'REJECTED') return 'bg-red-50 text-red-700';
-    return 'bg-amber-50 text-amber-700';
+    if (status === 'APPROVED') return 'bg-[#F0FDFA] text-[#0F766E]';
+    if (status === 'REJECTED') return 'bg-rose-50 text-rose-700';
+    return 'bg-[#FFFBEB] text-[#B45309]';
   };
 
   return (
@@ -91,28 +91,28 @@ export default function TeamManagerDashboardPage() {
       <div className="space-y-5 sm:space-y-6">
         <TeamSyncStatus sources={['teams', 'participants', 'registrations', 'schedules', 'results']} />
 
-        <section className="relative overflow-hidden rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+        <section className="relative overflow-hidden rounded-3xl border border-[#DCE4F7] bg-white/95 p-5 shadow-sm shadow-indigo-950/5 sm:p-7">
           <div
             className="absolute inset-y-0 left-0 w-1.5"
-            style={{ backgroundColor: team?.color || '#2563EB' }}
+            style={{ backgroundColor: team?.color || '#4F46E5' }}
           />
           <div className="flex flex-col gap-5 pl-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">
+              <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#4F46E5]">
                 {team?.zone || 'Festival'} · House contingent
               </p>
-              <h1 className="mt-2 break-words text-2xl font-bold tracking-tight text-slate-950 sm:text-[30px]">
+              <h1 className="mt-2 break-words text-2xl font-bold tracking-tight text-[#1E1B4B] sm:text-[30px]">
                 {team?.name || 'Team Workspace'}
               </h1>
-              <p className="mt-1.5 text-sm text-slate-600">
+              <p className="mt-1.5 text-sm text-[#475569]">
                 {team?.code ? `Contingent code: ${team.code}` : 'Your team management overview'}
                 {team?.managerName ? ` · Manager: ${team.managerName}` : ''}
               </p>
-              {team?.managerPhone && <p className="mt-1 text-xs text-slate-500">Contact: {team.managerPhone}</p>}
+              {team?.managerPhone && <p className="mt-1 text-xs text-[#475569]">Contact: {team.managerPhone}</p>}
             </div>
             <Link
               href={`${teamBase}/registration`}
-              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 sm:w-auto"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#4F46E5] px-4 py-3 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition hover:bg-[#4338CA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] focus-visible:ring-offset-2 sm:w-auto"
             >
               <Plus className="h-4 w-4" />
               Register for an event
@@ -128,45 +128,45 @@ export default function TeamManagerDashboardPage() {
         </section>
 
         <section className="grid grid-cols-1 gap-5 xl:grid-cols-5">
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm xl:col-span-3">
-            <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-4 sm:px-5">
+          <div className="overflow-hidden rounded-2xl border border-[#DCE4F7] bg-white/95 shadow-sm shadow-indigo-950/5 xl:col-span-3">
+            <div className="flex items-center justify-between gap-3 border-b border-[#EEF2FF] px-4 py-4 sm:px-5">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EEF2FF] text-[#4F46E5]">
                   <CalendarDays className="h-4 w-4" />
                 </span>
                 <div>
-                  <h2 className="text-sm font-bold text-slate-950">Upcoming team competitions</h2>
-                  <p className="mt-0.5 text-xs text-slate-500">Schedule slots linked to your registrations</p>
+                  <h2 className="text-sm font-bold text-[#1E1B4B]">Upcoming team competitions</h2>
+                  <p className="mt-0.5 text-xs text-[#475569]">Schedule slots linked to your registrations</p>
                 </div>
               </div>
-              <Link href={`${teamBase}/registration`} className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-800">
+              <Link href={`${teamBase}/registration`} className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#4F46E5] hover:text-[#4338CA]">
                 Registrations <ChevronRight className="h-3.5 w-3.5" />
               </Link>
             </div>
             <div className="space-y-3 p-4 sm:p-5">
               {upcomingTeamEvents.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center">
-                  <CalendarDays className="mx-auto h-7 w-7 text-slate-300" />
-                  <p className="mt-2 text-sm font-medium text-slate-700">No linked schedule slots yet</p>
-                  <p className="mt-1 text-xs text-slate-500">Your registered competitions will appear here when the schedule is published.</p>
+                <div className="rounded-xl border border-dashed border-[#DCE4F7] bg-[#F8FAFF] px-4 py-8 text-center">
+                  <CalendarDays className="mx-auto h-7 w-7 text-[#94A3B8]" />
+                  <p className="mt-2 text-sm font-medium text-[#1E1B4B]">No linked schedule slots yet</p>
+                  <p className="mt-1 text-xs text-[#475569]">Your registered competitions will appear here when the schedule is published.</p>
                 </div>
               ) : (
                 upcomingTeamEvents.map(slot => (
-                  <article key={slot.id} className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+                  <article key={slot.id} className="flex flex-col gap-3 rounded-xl border border-[#DCE4F7] bg-[#F8FAFF]/80 p-3.5 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0">
-                      <h3 className="break-words text-sm font-semibold text-slate-900">{slot.competitionName}</h3>
-                      <p className="mt-1 text-xs text-slate-500">{slot.categoryName} · {slot.stageName || 'Stage not assigned'}</p>
+                      <h3 className="break-words text-sm font-semibold text-[#1E1B4B]">{slot.competitionName}</h3>
+                      <p className="mt-1 text-xs text-[#475569]">{slot.categoryName} · {slot.stageName || 'Stage not assigned'}</p>
                     </div>
                     <div className="flex shrink-0 items-center justify-between gap-3 sm:justify-end">
                       <div className="text-left sm:text-right">
-                        <p className="text-xs font-semibold text-slate-800">{slot.date || 'Date to be announced'}</p>
+                        <p className="text-xs font-semibold text-[#1E1B4B]">{slot.date || 'Date to be announced'}</p>
                         <div className="mt-1 flex items-center gap-2 sm:justify-end">
-                          <span className="text-xs text-slate-500">{slot.startTime || 'Time to be announced'}</span>
+                          <span className="text-xs text-[#475569]">{slot.startTime || 'Time to be announced'}</span>
                           <span className={'rounded-full px-2 py-0.5 text-[10px] font-bold ' + (
-                            slot.status === 'LIVE' ? 'bg-red-50 text-red-700' :
-                            slot.status === 'COMPLETED' ? 'bg-emerald-50 text-emerald-700' :
-                            slot.status === 'DELAYED' ? 'bg-amber-50 text-amber-700' :
-                            'bg-slate-100 text-slate-600'
+                            slot.status === 'LIVE' ? 'bg-rose-50 text-rose-700' :
+                            slot.status === 'COMPLETED' ? 'bg-[#F0FDFA] text-[#0F766E]' :
+                            slot.status === 'DELAYED' ? 'bg-[#FFFBEB] text-[#B45309]' :
+                            'bg-[#EEF2FF] text-[#475569]'
                           )}>{slot.status}</span>
                         </div>
                       </div>
@@ -175,16 +175,16 @@ export default function TeamManagerDashboardPage() {
                 ))
               )}
             </div>
-            <div className="border-t border-slate-100 px-4 py-3 sm:px-5">
-              <Link href={`${teamBase}/participants`} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 transition hover:text-blue-700">
+            <div className="border-t border-[#EEF2FF] px-4 py-3 sm:px-5">
+              <Link href={`${teamBase}/participants`} className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#475569] transition hover:text-[#4F46E5]">
                 View participant roster <ArrowUpRight className="h-3.5 w-3.5" />
               </Link>
             </div>
           </div>
 
           <div className="space-y-5 xl:col-span-2">
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-              <h2 className="text-sm font-bold text-slate-950">Quick actions</h2>
+            <section className="rounded-2xl border border-[#DCE4F7] bg-white/95 p-4 shadow-sm shadow-indigo-950/5 sm:p-5">
+              <h2 className="text-sm font-bold text-[#1E1B4B]">Quick actions</h2>
               <div className="mt-3 grid grid-cols-1 gap-2.5">
                 {quickLinks.map(item => {
                   const Icon = item.icon;
@@ -192,36 +192,36 @@ export default function TeamManagerDashboardPage() {
                     <Link
                       key={item.href}
                       href={item.href}
-                      className="group flex min-w-0 items-center gap-3 rounded-xl border border-slate-200 p-3 transition hover:border-blue-200 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                      className="group flex min-w-0 items-center gap-3 rounded-xl border border-[#DCE4F7] p-3 transition hover:border-[#C7D2FE] hover:bg-[#F8FAFF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]"
                     >
                       <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${item.tone}`}>
                         <Icon className="h-4 w-4" />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold text-slate-900">{item.title}</span>
-                        <span className="mt-0.5 block text-xs leading-4 text-slate-500">{item.description}</span>
+                        <span className="block truncate text-sm font-semibold text-[#1E1B4B]">{item.title}</span>
+                        <span className="mt-0.5 block text-xs leading-4 text-[#475569]">{item.description}</span>
                       </span>
-                      <ChevronRight className="h-4 w-4 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-blue-700" />
+                      <ChevronRight className="h-4 w-4 shrink-0 text-[#94A3B8] transition group-hover:translate-x-0.5 group-hover:text-[#4F46E5]" />
                     </Link>
                   );
                 })}
               </div>
             </section>
 
-            <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-              <div className="border-b border-slate-200 px-4 py-4 sm:px-5">
-                <h2 className="text-sm font-bold text-slate-950">Recent team activity</h2>
-                <p className="mt-0.5 text-xs text-slate-500">Latest event registrations</p>
+            <section className="overflow-hidden rounded-2xl border border-[#DCE4F7] bg-white/95 shadow-sm shadow-indigo-950/5">
+              <div className="border-b border-[#EEF2FF] px-4 py-4 sm:px-5">
+                <h2 className="text-sm font-bold text-[#1E1B4B]">Recent team activity</h2>
+                <p className="mt-0.5 text-xs text-[#475569]">Latest event registrations</p>
               </div>
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-[#EEF2FF]">
                 {recentTeamRegistrations.length === 0 ? (
-                  <p className="px-4 py-7 text-center text-xs text-slate-500">No registrations to show yet.</p>
+                  <p className="px-4 py-7 text-center text-xs text-[#475569]">No registrations to show yet.</p>
                 ) : (
                   recentTeamRegistrations.map(registration => (
                     <div key={registration.id} className="flex items-start justify-between gap-3 px-4 py-3 sm:px-5">
                       <div className="min-w-0">
-                        <p className="break-words text-xs font-semibold text-slate-900">{registration.participantName}</p>
-                        <p className="mt-0.5 break-words text-xs text-slate-500">{registration.competitionName}</p>
+                        <p className="break-words text-xs font-semibold text-[#1E1B4B]">{registration.participantName}</p>
+                        <p className="mt-0.5 break-words text-xs text-[#475569]">{registration.competitionName}</p>
                       </div>
                       <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-bold ${statusClass(registration.status)}`}>
                         {registration.status}
@@ -230,8 +230,8 @@ export default function TeamManagerDashboardPage() {
                   ))
                 )}
               </div>
-              <div className="border-t border-slate-100 px-4 py-3 sm:px-5">
-                <Link href={`${teamBase}/registration`} className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:text-blue-800">
+              <div className="border-t border-[#EEF2FF] px-4 py-3 sm:px-5">
+                <Link href={`${teamBase}/registration`} className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#4F46E5] hover:text-[#4338CA]">
                   View all registrations <ChevronRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
@@ -257,20 +257,20 @@ function MetricCard({
   tone: 'blue' | 'emerald' | 'amber' | 'violet';
 }) {
   const iconTone = {
-    blue: 'bg-blue-50 text-blue-700',
-    emerald: 'bg-emerald-50 text-emerald-700',
-    amber: 'bg-amber-50 text-amber-700',
-    violet: 'bg-violet-50 text-violet-700'
+    blue: 'bg-[#EEF2FF] text-[#4F46E5]',
+    emerald: 'bg-[#F0FDFA] text-[#0D9488]',
+    amber: 'bg-[#FFFBEB] text-[#D97706]',
+    violet: 'bg-[#F5F3FF] text-[#7C3AED]'
   }[tone];
 
   return (
-    <article className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+    <article className="min-w-0 rounded-2xl border border-[#DCE4F7] bg-white/95 p-4 shadow-sm shadow-indigo-950/5 sm:p-5">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-semibold text-slate-500">{label}</p>
+        <p className="text-xs font-semibold text-[#475569]">{label}</p>
         <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${iconTone}`}>{icon}</span>
       </div>
-      <p className="mt-2 text-2xl font-bold tabular-nums tracking-tight text-slate-950 sm:text-[28px]">{value}</p>
-      <p className="mt-1 truncate text-[11px] text-slate-500">{detail}</p>
+      <p className="mt-2 text-2xl font-bold tabular-nums tracking-tight text-[#1E1B4B] sm:text-[28px]">{value}</p>
+      <p className="mt-1 truncate text-[11px] text-[#475569]">{detail}</p>
     </article>
   );
 }

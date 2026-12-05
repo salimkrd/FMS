@@ -45,23 +45,23 @@ export const Drawer: React.FC<DrawerProps> = ({
   return (
     <div className="fixed inset-0 z-50 overflow-hidden">
       <div 
-        className="fixed inset-0 bg-black/40 backdrop-blur-xs transition-opacity"
+        className="fixed inset-0 bg-[#1E1B4B]/40 backdrop-blur-xs transition-opacity"
         onClick={onClose}
       />
 
       <div className="fixed inset-y-0 right-0 flex w-full max-w-full sm:pl-4">
-        <div className={`flex h-full w-full flex-col border-l border-[#E1E7EF] bg-white shadow-2xl sm:w-screen ${widthClasses[width]}`}>
+        <div className={`flex h-full w-full flex-col border-l border-[#DCE4F7] bg-white shadow-2xl shadow-indigo-950/20 sm:w-screen ${widthClasses[width]}`}>
           {/* Header */}
-          <div className="flex items-start justify-between gap-4 border-b border-[#E1E7EF] bg-white px-4 py-4 sm:px-6 sm:py-5">
+          <div className="flex items-start justify-between gap-4 border-b border-[#DCE4F7] bg-[#F8FAFF] px-4 py-4 sm:px-6 sm:py-5">
             <div>
-              <h2 className="text-lg font-bold text-[#111111]">{title}</h2>
+              <h2 className="text-lg font-bold text-[#1E1B4B]">{title}</h2>
               {description && (
-                <p className="mt-1 text-xs text-[#526070]">{description}</p>
+                <p className="mt-1 text-xs text-[#475569]">{description}</p>
               )}
             </div>
             <button
               onClick={onClose}
-              className="rounded-lg p-1.5 text-[#526070] hover:text-[#111111] hover:bg-[#F8FAFC] transition-colors"
+              className="rounded-xl p-1.5 text-[#475569] hover:text-[#1E1B4B] hover:bg-[#EEF2FF] transition-colors"
               aria-label="Close drawer"
             >
               <X className="w-5 h-5" />
@@ -75,7 +75,7 @@ export const Drawer: React.FC<DrawerProps> = ({
 
           {/* Footer */}
           {footer && (
-            <div className="flex items-center justify-end gap-3 border-t border-[#E1E7EF] bg-[#F8FAFC] px-4 py-3 sm:px-6 sm:py-4">
+            <div className="flex items-center justify-end gap-3 border-t border-[#DCE4F7] bg-[#F8FAFF] px-4 py-3 sm:px-6 sm:py-4">
               {footer}
             </div>
           )}

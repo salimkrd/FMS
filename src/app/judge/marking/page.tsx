@@ -499,21 +499,21 @@ function JudgeMarkingContent() {
   return (
     <JudgeLayout competitionTitle={competition?.name || 'Judge Evaluation'}>
       <div className="mx-auto w-full max-w-6xl space-y-4 pb-36 sm:space-y-6 sm:pb-8">
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <section className="rounded-2xl border border-[#DCE4F7] bg-white/95 p-4 shadow-sm shadow-indigo-950/5 sm:p-5">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 font-mono text-[11px] font-bold text-blue-700">
+                <span className="rounded-lg border border-[#C7D2FE] bg-[#EEF2FF] px-2.5 py-1 font-mono text-[11px] font-bold text-[#4F46E5]">
                   {competition?.code || 'ASSIGNED EVENT'}
                 </span>
                 <Badge variant={syncState === 'ready' ? 'success' : syncState === 'error' ? 'error' : 'warning'} size="sm" dot>
                   {syncState === 'ready' ? 'SESSION VERIFIED' : syncState === 'error' ? 'SYNC ERROR' : 'SYNCING'}
                 </Badge>
               </div>
-              <h1 className="mt-2 break-words text-lg font-extrabold tracking-tight text-slate-950 sm:text-xl">
+              <h1 className="mt-2 break-words text-lg font-extrabold tracking-tight text-[#1E1B4B] sm:text-xl">
                 {competition?.name || 'Loading assigned competition…'}
               </h1>
-              <p className="mt-1 text-xs leading-5 text-slate-500 sm:text-sm">
+              <p className="mt-1 text-xs leading-5 text-[#475569] sm:text-sm">
                 {competition ? `${competition.categoryName} · ${competition.type === 'SOLO' ? 'Individual' : competition.type} · ${competition.stageName}` : 'Only the competition assigned to your secure credential is available.'}
               </p>
             </div>
@@ -526,12 +526,12 @@ function JudgeMarkingContent() {
               </Button>
             </div>
           </div>
-          <div className="mt-4 flex flex-col gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 items-center gap-2 text-xs text-slate-600">
-              <ShieldCheck className="h-4 w-4 shrink-0 text-blue-600" />
+          <div className="mt-4 flex flex-col gap-2 border-t border-[#EEF2FF] pt-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-center gap-2 text-xs text-[#475569]">
+              <ShieldCheck className="h-4 w-4 shrink-0 text-[#4F46E5]" />
               <span>Blind evaluation · Names, photographs and team identities are hidden.</span>
             </div>
-            <span aria-live="polite" className={`text-xs font-semibold ${syncState === 'error' || autoSaveState === 'error' ? 'text-red-700' : isDirty || autoSaveState === 'saving' || autoSaveState === 'pending' ? 'text-amber-700' : 'text-emerald-700'}`}>
+            <span aria-live="polite" className={`text-xs font-semibold ${syncState === 'error' || autoSaveState === 'error' ? 'text-rose-700' : isDirty || autoSaveState === 'saving' || autoSaveState === 'pending' ? 'text-amber-700' : 'text-[#0D9488]'}`}>
               {statusText}
             </span>
           </div>
@@ -621,7 +621,7 @@ function JudgeMarkingContent() {
                             onChange={event => adjustScore(contestant.codeLetter, event.target.value)}
                             disabled={savingDraft || submitting}
                             aria-label={`Enter mark for Code ${contestant.codeLetter}, from 0 to ${maxMarksTotal}`}
-                            className="h-11 min-w-0 w-full rounded-lg border border-slate-200 bg-white px-2 text-center font-mono text-lg font-extrabold tabular-nums text-slate-950 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:opacity-60 sm:h-12 sm:rounded-xl sm:px-3 sm:text-xl"
+                            className="h-11 min-w-0 w-full rounded-xl border border-[#DCE4F7] bg-white px-2 text-center font-mono text-lg font-extrabold tabular-nums text-[#1E1B4B] outline-none transition focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/20 disabled:cursor-not-allowed disabled:bg-[#F8FAFF] disabled:opacity-60 sm:h-12 sm:px-3 sm:text-xl"
                           />
                           <span className="shrink-0 text-[10px] font-bold text-slate-500 sm:text-xs">/100</span>
                         </div>
@@ -635,8 +635,8 @@ function JudgeMarkingContent() {
               );
             })}
 
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-              <label htmlFor="judge-remarks" className="block text-xs font-bold text-slate-900">Evaluation remarks <span className="font-normal text-slate-400">(optional)</span></label>
+            <section className="rounded-2xl border border-[#DCE4F7] bg-white/95 p-4 shadow-sm shadow-indigo-950/5 sm:p-5">
+              <label htmlFor="judge-remarks" className="block text-xs font-bold text-[#1E1B4B]">Evaluation remarks <span className="font-normal text-[#64748B]">(optional)</span></label>
               <textarea
                 id="judge-remarks"
                 rows={3}
@@ -645,26 +645,26 @@ function JudgeMarkingContent() {
                 onChange={event => adjustRemarks(event.target.value)}
                 placeholder="Add a short note for the Chief Adjudicator, if required."
                 disabled={savingDraft || submitting}
-                className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm leading-5 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100 disabled:opacity-60"
+                className="mt-2 w-full rounded-xl border border-[#DCE4F7] bg-[#F8FAFF] px-3.5 py-3 text-sm leading-5 text-[#0F172A] outline-none transition placeholder:text-[#94A3B8] focus:border-[#4F46E5] focus:bg-white focus:ring-2 focus:ring-[#4F46E5]/20 disabled:opacity-60"
               />
-              <p className="mt-1 text-right text-[10px] text-slate-400">{remarks.length}/1500</p>
+              <p className="mt-1 text-right text-[10px] text-[#64748B]">{remarks.length}/1500</p>
             </section>
           </div>
         ) : null}
 
         {syncState === 'ready' && contestants.length > 0 && Boolean(rosterVersion) && (
-          <div className="fixed inset-x-3 bottom-3 z-30 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-[0_12px_36px_-16px_rgba(15,23,42,0.4)] backdrop-blur-md sm:sticky sm:bottom-3 sm:inset-x-auto sm:mt-2 sm:flex sm:items-center sm:justify-between sm:gap-4 sm:p-4">
-            <div className="mb-2 flex items-center justify-between gap-2 text-[10px] font-semibold text-slate-600 sm:hidden">
+          <div className="fixed inset-x-3 bottom-3 z-30 rounded-2xl border border-[#DCE4F7] bg-white/95 p-3 shadow-[0_12px_36px_-16px_rgba(30,27,75,0.28)] backdrop-blur-md sm:sticky sm:bottom-3 sm:inset-x-auto sm:mt-2 sm:flex sm:items-center sm:justify-between sm:gap-4 sm:p-4">
+            <div className="mb-2 flex items-center justify-between gap-2 text-[10px] font-semibold text-[#475569] sm:hidden">
               <span>{scoredCount}/{contestants.length} marked</span>
-              <span aria-live="polite" className={autoSaveState === 'error' ? 'text-red-700' : autoSaveState === 'saved' ? 'text-emerald-700' : 'text-slate-500'}>{statusText}</span>
+              <span aria-live="polite" className={autoSaveState === 'error' ? 'text-rose-700' : autoSaveState === 'saved' ? 'text-[#0D9488]' : 'text-[#475569]'}>{statusText}</span>
             </div>
-            <div className="hidden min-w-0 items-center gap-2 text-xs font-semibold text-slate-600 sm:flex">
-              <Gavel className="h-4 w-4 shrink-0 text-blue-600" />
+            <div className="hidden min-w-0 items-center gap-2 text-xs font-semibold text-[#475569] sm:flex">
+              <Gavel className="h-4 w-4 shrink-0 text-[#4F46E5]" />
               <span>{contestants.length} anonymous codes · Marks out of 100</span>
             </div>
             <div className="grid grid-cols-2 gap-2 sm:flex sm:w-auto sm:gap-2">
               <Button variant="outline" size="md" className="w-full sm:w-auto" leftIcon={<Save className="h-4 w-4" />} onClick={handleSaveDraft} disabled={savingDraft || submitting} isLoading={savingDraft}>Save draft</Button>
-              <Button variant="primary" size="md" className="w-full bg-slate-950 hover:bg-slate-800 sm:w-auto" leftIcon={<Send className="h-4 w-4" />} onClick={() => setConfirmModalOpen(true)} disabled={!isReadyToScore || !allScoresComplete || savingDraft || submitting}>Finalize &amp; sign</Button>
+              <Button variant="primary" size="md" className="w-full sm:w-auto" leftIcon={<Send className="h-4 w-4" />} onClick={() => setConfirmModalOpen(true)} disabled={!isReadyToScore || !allScoresComplete || savingDraft || submitting}>Finalize &amp; sign</Button>
             </div>
           </div>
         )}
@@ -678,13 +678,13 @@ function JudgeMarkingContent() {
           footer={
             <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:justify-end">
               <Button variant="outline" size="sm" className="w-full sm:w-auto" onClick={() => setConfirmModalOpen(false)} disabled={submitting}>Back to scoring</Button>
-              <Button variant="primary" size="sm" className="w-full bg-slate-950 hover:bg-slate-800 sm:w-auto" leftIcon={<ShieldCheck className="h-4 w-4" />} isLoading={submitting} disabled={submitting || savingDraft || !allScoresComplete} onClick={handleFinalSubmit}>Sign &amp; issue receipt</Button>
+              <Button variant="primary" size="sm" className="w-full sm:w-auto" leftIcon={<ShieldCheck className="h-4 w-4" />} isLoading={submitting} disabled={submitting || savingDraft || !allScoresComplete} onClick={handleFinalSubmit}>Sign &amp; issue receipt</Button>
             </div>
           }
         >
           <div className="space-y-4">
             {!allScoresComplete && (
-              <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs font-semibold text-blue-900">
+              <div className="rounded-xl border border-[#C7D2FE] bg-[#EEF2FF] p-3 text-xs font-semibold text-[#1E1B4B]">
                 Complete all code letters before final submission. {contestants.length - scoredCount} mark(s) remaining.
               </div>
             )}

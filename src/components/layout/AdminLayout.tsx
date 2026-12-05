@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { useFest } from '@/context/FestContext';
 import { FestivalLogo, FestivalStatusBadge } from '@/components/domain/FestivalBrand';
+import { FestioPlatformBadge } from '@/components/brand/FestioLogo';
 import { auth, db } from '@/lib/firebase/client';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import { doc, getDoc, onSnapshot } from 'firebase/firestore';
@@ -43,9 +44,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
   const { theme, themeSyncState, festival, festivalScope, portalUrls, festDoc } = useFest();
   const loginRedirectRoute = pathname?.startsWith('/x/')
     ? UNIFIED_STAFF_LOGIN_ROUTE
-    : !festivalScope.isLegacyRoot
-      ? portalUrls.login
-      : UNIFIED_LOGIN_ROUTE;
+    : UNIFIED_LOGIN_ROUTE;
   const adminBase = portalUrls.adminDashboard;
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -331,7 +330,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
       <div className="space-y-5">
         {filteredGroups.map(group => (
           <section key={group.label} aria-label={group.label}>
-            <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">
+            <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-[#64748B]">
               {group.label}
             </p>
             <div className="space-y-1">
@@ -345,16 +344,16 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
                     onClick={mobile ? () => setMobileMenuOpen(false) : undefined}
                     aria-current={active ? 'page' : undefined}
                     className={
-                      'group relative flex min-h-10 items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 focus-visible:ring-offset-white ' +
+                      'group relative flex min-h-10 items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] focus-visible:ring-offset-2 focus-visible:ring-offset-white ' +
                       (active
-                        ? 'bg-blue-50 text-blue-700 shadow-sm ring-1 ring-inset ring-blue-100'
-                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950')
+                        ? 'bg-[#EEF2FF] text-[#4F46E5] shadow-xs ring-1 ring-inset ring-[#C7D2FE]'
+                        : 'text-[#475569] hover:bg-[#F8FAFF] hover:text-[#1E1B4B]')
                     }
                   >
-                    <Icon className={'h-[18px] w-[18px] shrink-0 transition-colors ' + (active ? 'text-blue-600' : 'text-slate-400 group-hover:text-slate-700')} strokeWidth={1.9} aria-hidden="true" />
+                    <Icon className={'h-[18px] w-[18px] shrink-0 transition-colors ' + (active ? 'text-[#4F46E5]' : 'text-[#64748B] group-hover:text-[#4F46E5]')} strokeWidth={1.9} aria-hidden="true" />
                     <span className="min-w-0 flex-1">{item.name}</span>
                     {active ? (
-                      <ChevronRight className="h-4 w-4 shrink-0 text-blue-100" aria-hidden="true" />
+                      <ChevronRight className="h-4 w-4 shrink-0 text-[#818CF8]" aria-hidden="true" />
                     ) : null}
                   </Link>
                 );
@@ -367,14 +366,14 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
   );
 
   const renderUserPanel = (mobile = false) => (
-    <div className={mobile ? 'border-t border-slate-200 bg-white p-4' : 'border-t border-slate-200 bg-slate-50 p-4'}>
+    <div className={mobile ? 'border-t border-[#DCE4F7] bg-white p-4' : 'border-t border-[#DCE4F7] bg-[#F8FAFF] p-4'}>
       <div className="flex min-w-0 items-center gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-xs font-bold text-blue-700 ring-1 ring-inset ring-blue-100">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EEF2FF] text-xs font-bold text-[#4F46E5] ring-1 ring-inset ring-[#C7D2FE]">
           {userInitials}
         </div>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-xs font-bold text-slate-900">{roleLabel}</p>
-          <p className="mt-0.5 truncate text-[11px] text-slate-500">{authorizedUser?.email || 'Administrator account'}</p>
+          <p className="truncate text-xs font-bold text-[#1E1B4B]">{roleLabel}</p>
+          <p className="mt-0.5 truncate text-[11px] text-[#475569]">{authorizedUser?.email || 'Administrator account'}</p>
         </div>
       </div>
       <button
@@ -390,19 +389,23 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
         )}
         {signingOut ? 'Signing out…' : 'Sign out'}
       </button>
+      <div className="mt-3 flex justify-center print:hidden">
+        <FestioPlatformBadge compact className="w-full justify-center" />
+      </div>
     </div>
   );
 
   if (authChecking) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 p-4">
+      <div className="festio-workspace-canvas flex min-h-screen flex-col items-center justify-center p-4">
         <div className="flex flex-col items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-600 text-lg font-bold text-white shadow-lg shadow-blue-600/20">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#4F46E5] text-lg font-bold text-white shadow-lg shadow-indigo-600/25">
             <FestivalLogo size={28} />
           </div>
-          <p className="text-xs font-semibold tracking-wide text-slate-500">
+          <p className="text-xs font-semibold tracking-wide text-[#475569]">
             Verifying administrator session…
           </p>
+          <FestioPlatformBadge compact />
         </div>
       </div>
     );
@@ -411,17 +414,17 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
   if (!authorizedUser) return null;
 
   return (
-    <div className="flex min-h-screen bg-[#F5F7FB] text-slate-900">
+    <div className="festio-workspace-canvas flex min-h-screen text-[#0F172A]">
       {/* Desktop navigation */}
-      <aside className="sticky top-0 hidden h-screen w-[272px] shrink-0 flex-col border-r border-slate-200 bg-white text-slate-900 shadow-sm lg:flex xl:w-[288px]">
-        <div className="flex h-[76px] shrink-0 items-center border-b border-slate-200 px-5">
-          <Link href={adminBase} className="flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
+      <aside className="sticky top-0 hidden h-screen w-[272px] shrink-0 flex-col border-r border-[#DCE4F7] bg-white/95 text-[#0F172A] shadow-sm shadow-indigo-950/[0.04] backdrop-blur-md lg:flex xl:w-[288px]">
+        <div className="flex h-[76px] shrink-0 items-center border-b border-[#DCE4F7] bg-[#F8FAFF]/75 px-5">
+          <Link href={adminBase} className="flex min-w-0 items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]">
             <FestivalLogo size={40} className="rounded-xl" />
             <span className="min-w-0">
-              <span className="festival-name block truncate text-sm font-extrabold tracking-tight text-slate-900">
+              <span className="festival-name block truncate text-sm font-extrabold tracking-tight text-[#1E1B4B]">
                 {theme.festivalName || (themeSyncState === 'loading' ? 'Loading festival…' : 'Festival name unavailable')}
               </span>
-              <span className="mt-0.5 block text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
+              <span className="mt-0.5 block text-[10px] font-bold uppercase tracking-[0.16em] text-[#4F46E5]">
                 Admin workspace
               </span>
             </span>
@@ -433,12 +436,12 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
 
       {/* Main workspace */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex min-h-[68px] items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-3 shadow-sm shadow-slate-900/[0.02] backdrop-blur sm:px-5 lg:px-8">
+        <header className="sticky top-0 z-30 flex min-h-[68px] items-center justify-between gap-3 border-b border-[#DCE4F7] bg-white/85 px-3 shadow-xs shadow-indigo-950/[0.03] backdrop-blur-md sm:px-5 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 lg:hidden"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#DCE4F7] bg-white text-[#475569] transition-colors hover:bg-[#EEF2FF] hover:text-[#4F46E5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] focus-visible:ring-offset-2 lg:hidden"
               aria-label="Open navigation menu"
               aria-expanded={mobileMenuOpen}
               aria-controls="admin-mobile-navigation"
@@ -446,10 +449,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
             <div className="min-w-0">
-              <p className="truncate text-sm font-bold text-slate-900 sm:text-base">
+              <p className="truncate text-sm font-bold text-[#1E1B4B] sm:text-base">
                 {currentPage?.name || 'Admin workspace'}
               </p>
-              <p className="hidden truncate text-[11px] text-slate-500 sm:block">
+              <p className="hidden truncate text-[11px] text-[#475569] sm:block">
                 {theme.institutionName || (themeSyncState === 'loading' ? 'Loading institution…' : 'Institution unavailable')}
               </p>
             </div>
@@ -461,11 +464,11 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
               href={festivalScope.isLegacyRoot ? '/public' : portalUrls.publicHome}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 sm:px-3.5"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-[#DCE4F7] bg-white px-2.5 text-xs font-semibold text-[#1E1B4B] transition-colors hover:border-[#C7D2FE] hover:bg-[#EEF2FF]/70 hover:text-[#4F46E5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] focus-visible:ring-offset-2 sm:px-3.5"
             >
-              <Sparkles className="h-4 w-4 text-amber-500" aria-hidden="true" />
+              <Sparkles className="h-4 w-4 text-[#F59E0B]" aria-hidden="true" />
               <span className="hidden sm:inline">Public view</span>
-              <ExternalLink className="hidden h-3.5 w-3.5 text-slate-400 sm:inline" aria-hidden="true" />
+              <ExternalLink className="hidden h-3.5 w-3.5 text-[#64748B] sm:inline" aria-hidden="true" />
             </Link>
             <button
               type="button"
@@ -487,12 +490,18 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
         <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
           {children}
         </main>
+        <footer className="print:hidden border-t border-[#DCE4F7] bg-white/80 backdrop-blur-sm px-4 py-3 sm:px-6 lg:px-8 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#475569]">
+          <span className="truncate font-medium">
+            {theme.festivalName || 'Festival Workspace'}
+          </span>
+          <FestioPlatformBadge compact />
+        </footer>
       </div>
 
       {/* Mobile navigation drawer */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] lg:hidden"
+          className="fixed inset-0 z-50 bg-[#1E1B4B]/55 backdrop-blur-[2px] lg:hidden"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setMobileMenuOpen(false);
           }}
@@ -502,16 +511,16 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
             role="dialog"
             aria-modal="true"
             aria-label="Admin navigation menu"
-            className="flex h-[100dvh] w-[min(88vw,360px)] max-w-full flex-col border-r border-slate-200 bg-white text-slate-900 shadow-2xl shadow-slate-950/15"
+            className="flex h-[100dvh] w-[min(88vw,360px)] max-w-full flex-col border-r border-[#DCE4F7] bg-white text-[#0F172A] shadow-2xl shadow-indigo-950/20"
           >
-            <div className="flex min-h-[76px] shrink-0 items-center justify-between border-b border-slate-200 px-4">
+            <div className="flex min-h-[76px] shrink-0 items-center justify-between border-b border-[#DCE4F7] bg-[#F8FAFF]/75 px-4">
               <Link href={adminBase} onClick={() => setMobileMenuOpen(false)} className="flex min-w-0 items-center gap-3">
                 <FestivalLogo size={40} className="rounded-xl" />
                 <span className="min-w-0">
-                  <span className="festival-name block truncate text-sm font-extrabold tracking-tight text-slate-900">
+                  <span className="festival-name block truncate text-sm font-extrabold tracking-tight text-[#1E1B4B]">
                     {theme.festivalName || (themeSyncState === 'loading' ? 'Loading festival…' : 'Festival name unavailable')}
                   </span>
-                  <span className="mt-0.5 block text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
+                  <span className="mt-0.5 block text-[10px] font-bold uppercase tracking-[0.16em] text-[#4F46E5]">
                     Admin workspace
                   </span>
                 </span>
@@ -519,7 +528,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
-                className="ml-2 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                className="ml-2 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#475569] transition-colors hover:bg-[#EEF2FF] hover:text-[#4F46E5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]"
                 aria-label="Close navigation menu"
               >
                 <X className="h-5 w-5" aria-hidden="true" />

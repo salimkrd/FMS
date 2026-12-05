@@ -8,14 +8,23 @@
 import type { NextRequest } from 'next/server';
 import type { CollectionReference, DocumentReference, Firestore } from 'firebase-admin/firestore';
 import {
+  LEGACY_ROOT_DISABLED_MESSAGE,
   LEGACY_ROOT_FESTIVAL_ID,
   assertValidFestivalId,
   getFestivalCollectionPath,
   getFestivalDocPath,
+  isLegacyRootFestivalEnabled,
   type FestivalCollectionName,
   type FestivalScopeTarget,
 } from '@/lib/firebase/festivalScope';
 import type { VerifiedUserContext } from '@/services/authService';
+
+function ensureLegacyRootAllowed(scope: FestivalScopeTarget): FestivalScopeTarget {
+  if (scope.isLegacyRoot && !isLegacyRootFestivalEnabled()) {
+    throw new Error(`Not Found: ${LEGACY_ROOT_DISABLED_MESSAGE}`);
+  }
+  return scope;
+}
 
 export function resolveApiFestivalScope(
   req: NextRequest,
@@ -46,10 +55,10 @@ export function resolveApiFestivalScope(
         `Unauthorized: Cross-festival access denied. Account is bound to "${LEGACY_ROOT_FESTIVAL_ID}", not "${requestedId}".`
       );
     }
-    return {
+    return ensureLegacyRootAllowed({
       festivalId: LEGACY_ROOT_FESTIVAL_ID,
       isLegacyRoot: true,
-    };
+    });
   }
 
   if (requestedId && requestedId !== LEGACY_ROOT_FESTIVAL_ID) {
@@ -59,10 +68,10 @@ export function resolveApiFestivalScope(
     };
   }
 
-  return {
+  return ensureLegacyRootAllowed({
     festivalId: LEGACY_ROOT_FESTIVAL_ID,
     isLegacyRoot: true,
-  };
+  });
 }
 
 export function getAdminFestivalCollection(
