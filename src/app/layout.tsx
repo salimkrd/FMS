@@ -1,10 +1,26 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { RootFestShell } from "@/components/layout/RootFestShell";
+import { FESTIO_BRAND } from "@/lib/brand";
+
+export const viewport: Viewport = {
+  themeColor: FESTIO_BRAND.colors.primaryBlue,
+};
 
 export const metadata: Metadata = {
-  title: "Festival Management | Official Festival Portal",
-  description: "Enterprise Festival Operations, Participant Management, Live Scoring & Results Verification",
+  title: FESTIO_BRAND.metaTitle,
+  description: FESTIO_BRAND.metaDescription,
+  icons: {
+    icon: FESTIO_BRAND.assets.favicon,
+    shortcut: FESTIO_BRAND.assets.favicon,
+    apple: FESTIO_BRAND.assets.appIcon,
+  },
+  openGraph: {
+    title: FESTIO_BRAND.metaTitle,
+    description: FESTIO_BRAND.metaDescription,
+    siteName: FESTIO_BRAND.name,
+    type: "website",
+  },
 };
 
 export default function RootLayout({
@@ -19,6 +35,10 @@ export default function RootLayout({
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
           href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap"
+          rel="stylesheet"
+        />
+        <link
+          href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap"
           rel="stylesheet"
         />
       </head>
