@@ -123,13 +123,23 @@ export class UnifiedAuthService {
       ? userData.festivalSlug.trim()
       : undefined;
 
-    if (!isLegacyRootUser && userData.festivalId && !resolvedFestivalSlug) {
+    if (!isLegacyRootUser && userData.festivalId) {
       const festSnap = await adminDb.collection('festivals').doc(userData.festivalId).get().catch(() => null);
-      const festData = festSnap?.exists ? (festSnap.data() as { slug?: string; isLegacyRoot?: boolean } | undefined) : undefined;
+      const festData = festSnap?.exists
+        ? (festSnap.data() as { slug?: string; isLegacyRoot?: boolean; status?: string } | undefined)
+        : undefined;
       if (festData?.isLegacyRoot) {
         isLegacyRootUser = true;
-      } else if (festData?.slug && festData.slug !== 'default') {
-        resolvedFestivalSlug = festData.slug.trim();
+      } else {
+        if (!resolvedFestivalSlug && festData?.slug && festData.slug !== 'default') {
+          resolvedFestivalSlug = festData.slug.trim();
+        }
+        if (festSnap?.exists && festData?.status === 'ARCHIVED' && authoritativeRole !== 'SUPER_ADMIN') {
+          throw new UnifiedAuthError(
+            'Access denied: This festival has been archived by platform administration. Staff portals are read-only.',
+            403
+          );
+        }
       }
     }
 

@@ -20,10 +20,7 @@ export async function GET(req: NextRequest) {
     if (!idToken) {
       return NextResponse.json({ error: 'Unauthorized: Missing authentication token.' }, { status: 401 });
     }
-    const [festivals, primaryFestival] = await Promise.all([
-      FestivalService.listFestivals(idToken),
-      FestivalService.getPrimaryRootFestival(),
-    ]);
+    const { festivals, primaryFestival } = await FestivalService.listFestivalsWithSummary(idToken);
     return NextResponse.json({ festivals, primaryFestival });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Could not list festivals.';

@@ -22,9 +22,26 @@ import {
   type ScoringProfileSettings,
 } from '@/domain/platformConfig';
 import { SAHITHYOLSAV_LEGACY_SCORING_PROFILE } from '@/domain/scoring';
-import { LEGACY_ROOT_FESTIVAL_ID, getFestivalDocPath, resolveFestivalScope } from '@/lib/firebase/festivalScope';
+import {
+  FESTIVAL_COLLECTION_NAMES,
+  LEGACY_ROOT_FESTIVAL_ID,
+  getFestivalCollectionPath,
+  getFestivalDocPath,
+  resolveFestivalScope,
+  type FestivalCollectionName,
+} from '@/lib/firebase/festivalScope';
 import { AuthService } from '@/services/authService';
-import type { FestivalLocale, FestivalRecord, PublicThemeSettings } from '@/types/fest';
+import type {
+  AuditLogEntry,
+  FestivalAdminSummary,
+  FestivalConsoleRecord,
+  FestivalLocale,
+  FestivalOperationalStats,
+  FestivalProfileSummary,
+  FestivalRecord,
+  FestivalStaffMemberSummary,
+  PublicThemeSettings,
+} from '@/types/fest';
 import type { FirestoreUser } from '@/types/firestore';
 
 export interface CreateFestivalAdminInput {
@@ -113,10 +130,15 @@ export class FestivalService {
       }
 
       if (adminsSnap) {
-        const rootAdmin = adminsSnap.docs.find(d => {
+        const rootAdmins = adminsSnap.docs.filter(d => {
           const u = d.data() as Partial<FirestoreUser>;
           return !u.festivalId || u.festivalId === LEGACY_ROOT_FESTIVAL_ID;
         });
+        const rootAdmin =
+          rootAdmins.find(d => {
+            const u = d.data() as Partial<FirestoreUser>;
+            return !u.disabled && u.status !== 'DISABLED';
+          }) || rootAdmins[0];
         const email = (rootAdmin?.data() as Partial<FirestoreUser> | undefined)?.email;
         if (email) adminEmail = email;
       }
@@ -389,6 +411,10 @@ export class FestivalService {
     const db = getAdminDb();
     if (!db) throw new Error('Database service unavailable.');
 
+    if (festivalId === LEGACY_ROOT_FESTIVAL_ID && status !== 'ACTIVE') {
+      throw new Error('Primary root festival must remain ACTIVE.');
+    }
+
     const festRef = db.collection('festivals').doc(festivalId);
     const snap = await festRef.get();
     if (!snap.exists) throw new Error('Festival not found.');
@@ -407,5 +433,624 @@ export class FestivalService {
     });
 
     return { ...(snap.data() as FestivalRecord), id: snap.id, status, updatedAt };
+  }
+
+  private static async safeCount(
+    queryRef: FirebaseFirestore.Query<FirebaseFirestore.DocumentData>
+  ): Promise<number> {
+    try {
+      const agg = await queryRef.count().get();
+      return agg.data().count;
+    } catch {
+      const snap = await queryRef.get().catch(() => null);
+      return snap ? snap.size : 0;
+    }
+  }
+
+  private static async getFestivalUsersForScope(
+    db: FirebaseFirestore.Firestore,
+    festival: FestivalRecord
+  ): Promise<FirestoreUser[]> {
+    if (festival.isLegacyRoot || festival.id === LEGACY_ROOT_FESTIVAL_ID) {
+      const snap = await db.collection('users').get().catch(() => null);
+      if (!snap) return [];
+      return snap.docs
+        .map(d => ({ ...(d.data() as FirestoreUser), id: d.id }))
+        .filter(u => u.role !== 'SUPER_ADMIN' && (!u.festivalId || u.festivalId === LEGACY_ROOT_FESTIVAL_ID));
+    }
+
+    const scopedSnap = await db.collection(getFestivalCollectionPath(resolveFestivalScope(festival), 'users')).get().catch(() => null);
+    if (scopedSnap && !scopedSnap.empty) {
+      return scopedSnap.docs.map(d => ({ ...(d.data() as FirestoreUser), id: d.id }));
+    }
+
+    const rootSnap = await db.collection('users').where('festivalId', '==', festival.id).get().catch(() => null);
+    if (!rootSnap) return [];
+    return rootSnap.docs.map(d => ({ ...(d.data() as FirestoreUser), id: d.id }));
+  }
+
+  private static async buildFestivalConsoleSummary(
+    db: FirebaseFirestore.Firestore,
+    festival: FestivalRecord
+  ): Promise<{
+    stats: FestivalOperationalStats;
+    adminInfo: FestivalAdminSummary;
+    profile: FestivalProfileSummary;
+  }> {
+    const scope = resolveFestivalScope(festival);
+    const col = (name: FestivalCollectionName) => db.collection(getFestivalCollectionPath(scope, name));
+
+    const [
+      categories,
+      teams,
+      participants,
+      competitions,
+      registrations,
+      judges,
+      results,
+      publishedResults,
+      profileSnap,
+      themeSnap,
+      scoringSnap,
+      festUsers,
+    ] = await Promise.all([
+      this.safeCount(col('categories')),
+      this.safeCount(col('teams')),
+      this.safeCount(col('participants')),
+      this.safeCount(col('competitions')),
+      this.safeCount(col('registrations')),
+      this.safeCount(col('judges')),
+      this.safeCount(col('results')),
+      this.safeCount(col('results').where('resultStatus', '==', 'PUBLISHED')),
+      db.doc(getFestivalDocPath(scope, 'settings', 'festivalProfile')).get().catch(() => null),
+      db.doc(getFestivalDocPath(scope, 'settings', 'publicTheme')).get().catch(() => null),
+      db.doc(getFestivalDocPath(scope, 'settings', 'scoringProfile')).get().catch(() => null),
+      this.getFestivalUsersForScope(db, festival),
+    ]);
+
+    const profileData = (profileSnap?.exists ? profileSnap.data() : undefined) as
+      | Partial<FestivalProfileSettings>
+      | undefined;
+    const themeData = (themeSnap?.exists ? themeSnap.data() : undefined) as
+      | Partial<PublicThemeSettings>
+      | undefined;
+    const scoringData = (scoringSnap?.exists ? scoringSnap.data() : undefined) as
+      | Partial<ScoringProfileSettings>
+      | undefined;
+
+    const matchedAdmin =
+      (festival.adminUid ? festUsers.find(u => u.id === festival.adminUid) : undefined) ||
+      festUsers.find(u => u.role === 'ADMIN' && !u.disabled && u.status !== 'DISABLED') ||
+      festUsers.find(u => u.role === 'ADMIN');
+
+    const teamManagerCount = festUsers.filter(u => u.role === 'TEAM_MANAGER').length;
+    const staffCount = festUsers.filter(
+      u => u.role === 'ADMIN' || u.role === 'TEAM_MANAGER' || u.role === 'GREEN_ROOM_STAFF'
+    ).length;
+
+    return {
+      stats: {
+        categories,
+        teams,
+        participants,
+        competitions,
+        registrations,
+        judges,
+        results,
+        publishedResults,
+      },
+      adminInfo: {
+        uid: matchedAdmin?.id || festival.adminUid,
+        email: matchedAdmin?.email || festival.adminEmail,
+        displayName: matchedAdmin?.displayName,
+        status: matchedAdmin?.status,
+        disabled: Boolean(matchedAdmin?.disabled || matchedAdmin?.status === 'DISABLED'),
+        staffCount,
+        teamManagerCount,
+      },
+      profile: {
+        institutionName: profileData?.institutionName || themeData?.institutionName,
+        timezone: profileData?.timezone || themeData?.timezone || DEFAULT_FESTIVAL_TIMEZONE,
+        defaultLocale: profileData?.defaultLocale || themeData?.defaultLocale || 'en',
+        enabledLocales: profileData?.enabledLocales || themeData?.enabledLocales || ['en', 'ml', 'ar'],
+        scoringProfileId: scoringData?.id || 'sahithyolsav-v1',
+        scoringProfileName: scoringData?.name || 'Sahithyolsav Standard',
+      },
+    };
+  }
+
+  static async listFestivalsWithSummary(requesterIdToken: string): Promise<{
+    festivals: FestivalConsoleRecord[];
+    primaryFestival: FestivalConsoleRecord;
+  }> {
+    await AuthService.assertSuperAdmin(requesterIdToken);
+    const db = getAdminDb();
+    const [festivals, primaryRoot] = await Promise.all([
+      this.listFestivals(requesterIdToken),
+      this.getPrimaryRootFestival(),
+    ]);
+
+    if (!db) {
+      return { festivals, primaryFestival: primaryRoot };
+    }
+
+    const [enrichedPrimary, enrichedFestivals] = await Promise.all([
+      this.buildFestivalConsoleSummary(db, primaryRoot).then((summary) => ({
+        ...primaryRoot,
+        ...summary,
+      })),
+      Promise.all(
+        festivals.map(async (fest) => {
+          const summary = await this.buildFestivalConsoleSummary(db, fest);
+          return { ...fest, ...summary };
+        })
+      ),
+    ]);
+
+    return {
+      festivals: enrichedFestivals,
+      primaryFestival: enrichedPrimary,
+    };
+  }
+
+  static async getFestivalDetailForConsole(
+    superAdminIdToken: string,
+    festivalId: string
+  ): Promise<{ festival: FestivalConsoleRecord; staff: FestivalStaffMemberSummary[] }> {
+    await AuthService.assertSuperAdmin(superAdminIdToken);
+    const db = getAdminDb();
+    if (!db) throw new Error('Database service unavailable.');
+
+    const base = await this.getFestivalById(festivalId);
+    if (!base) throw new Error('Festival not found.');
+
+    const [summary, festUsers] = await Promise.all([
+      this.buildFestivalConsoleSummary(db, base),
+      this.getFestivalUsersForScope(db, base),
+    ]);
+
+    const staff: FestivalStaffMemberSummary[] = festUsers
+      .filter(
+        (u): u is FirestoreUser & { role: 'ADMIN' | 'TEAM_MANAGER' | 'GREEN_ROOM_STAFF' } =>
+          u.role === 'ADMIN' || u.role === 'TEAM_MANAGER' || u.role === 'GREEN_ROOM_STAFF'
+      )
+      .map((u) => ({
+        uid: u.id,
+        email: u.email,
+        displayName: u.displayName,
+        role: u.role,
+        teamId: u.teamId,
+        teamName: (u as FirestoreUser & { teamName?: string }).teamName,
+        status: u.status || 'ACTIVE',
+        disabled: Boolean(u.disabled || u.status === 'DISABLED'),
+        createdAt: u.createdAt,
+      }))
+      .sort((a, b) => a.role.localeCompare(b.role) || a.email.localeCompare(b.email));
+
+    return {
+      festival: { ...base, ...summary },
+      staff,
+    };
+  }
+
+  static async updateFestivalProfile(
+    superAdminIdToken: string,
+    festivalId: string,
+    updates: {
+      status?: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
+      name?: string;
+      year?: string;
+      institutionName?: string;
+      timezone?: string;
+      defaultLocale?: FestivalLocale;
+      enabledLocales?: FestivalLocale[];
+    }
+  ): Promise<FestivalRecord> {
+    const superAdmin = await AuthService.assertSuperAdmin(superAdminIdToken);
+    const db = getAdminDb();
+    if (!db) throw new Error('Database service unavailable.');
+
+    const isPrimaryRoot = festivalId === LEGACY_ROOT_FESTIVAL_ID;
+    const base = await this.getFestivalById(festivalId);
+    if (!base) throw new Error('Festival not found.');
+
+    if (isPrimaryRoot && updates.status && updates.status !== 'ACTIVE') {
+      throw new Error('Primary root festival must remain ACTIVE.');
+    }
+
+    const now = new Date().toISOString();
+    const nextName = updates.name !== undefined ? updates.name.trim() : base.name;
+    const nextYear = updates.year !== undefined ? updates.year.trim() : base.year;
+    if (!nextName || nextName.length < 2) {
+      throw new Error('Festival name must be at least 2 characters.');
+    }
+    if (!/^\d{4}$/.test(nextYear)) {
+      throw new Error('Festival year must be a 4-digit year.');
+    }
+
+    const nextTimezone = updates.timezone?.trim();
+    if (nextTimezone && !isValidTimezone(nextTimezone)) {
+      throw new Error('Invalid IANA timezone identifier.');
+    }
+
+    const nextDefaultLocale = updates.defaultLocale;
+    if (nextDefaultLocale && !isValidFestivalLocale(nextDefaultLocale)) {
+      throw new Error('Unsupported default festival language.');
+    }
+
+    const nextEnabledLocales = updates.enabledLocales
+      ? updates.enabledLocales.filter((loc): loc is FestivalLocale => isValidFestivalLocale(loc))
+      : undefined;
+    if (nextEnabledLocales && nextDefaultLocale && !nextEnabledLocales.includes(nextDefaultLocale)) {
+      nextEnabledLocales.unshift(nextDefaultLocale);
+    }
+
+    const scope = resolveFestivalScope(base);
+    const batch = db.batch();
+
+    const nextStatus = !isPrimaryRoot && updates.status ? updates.status : base.status;
+    if (!isPrimaryRoot) {
+      const festPatch: Record<string, unknown> = {
+        name: nextName,
+        year: nextYear,
+        status: nextStatus,
+        updatedAt: now,
+      };
+      batch.update(db.collection('festivals').doc(festivalId), festPatch);
+    }
+
+    const themePatch: Record<string, unknown> = {
+      festivalName: nextName,
+      year: nextYear,
+      updatedAt: now,
+    };
+    const profilePatch: Record<string, unknown> = {
+      festivalName: nextName,
+      year: nextYear,
+      updatedAt: now,
+      updatedBy: superAdmin.uid,
+    };
+
+    if (updates.institutionName !== undefined) {
+      const inst = updates.institutionName.trim().slice(0, 150) || nextName;
+      themePatch.institutionName = inst;
+      profilePatch.institutionName = inst;
+    }
+    if (nextTimezone) {
+      themePatch.timezone = nextTimezone;
+      profilePatch.timezone = nextTimezone;
+    }
+    if (nextDefaultLocale) {
+      themePatch.defaultLocale = nextDefaultLocale;
+      profilePatch.defaultLocale = nextDefaultLocale;
+    }
+    if (nextEnabledLocales && nextEnabledLocales.length > 0) {
+      themePatch.enabledLocales = nextEnabledLocales;
+      profilePatch.enabledLocales = nextEnabledLocales;
+    }
+
+    batch.set(db.doc(getFestivalDocPath(scope, 'settings', 'publicTheme')), themePatch, { merge: true });
+    if (!isPrimaryRoot) {
+      batch.set(db.doc(getFestivalDocPath(scope, 'settings', 'festivalProfile')), profilePatch, { merge: true });
+    } else {
+      const rootProfileRef = db.doc(getFestivalDocPath(scope, 'settings', 'festivalProfile'));
+      const rootProfileSnap = await rootProfileRef.get().catch(() => null);
+      if (rootProfileSnap?.exists) {
+        batch.set(rootProfileRef, profilePatch, { merge: true });
+      }
+    }
+
+    batch.set(db.collection('auditLogs').doc(), {
+      action: 'UPDATE_FESTIVAL_PROFILE',
+      actorId: superAdmin.uid,
+      actorEmail: superAdmin.email,
+      actorRole: superAdmin.role,
+      targetCollection: 'festivals',
+      targetDocId: festivalId,
+      details: {
+        name: nextName,
+        year: nextYear,
+        status: nextStatus,
+        ...(updates.institutionName !== undefined ? { institutionName: updates.institutionName.trim() } : {}),
+        ...(nextTimezone ? { timezone: nextTimezone } : {}),
+        ...(nextDefaultLocale ? { defaultLocale: nextDefaultLocale } : {}),
+      },
+      timestamp: now,
+    });
+
+    await batch.commit();
+
+    return {
+      ...base,
+      name: nextName,
+      year: nextYear,
+      status: nextStatus,
+      updatedAt: now,
+    };
+  }
+
+  static async manageFestivalAdmin(
+    superAdminIdToken: string,
+    festivalId: string,
+    payload:
+      | { action: 'CREATE_OR_REPLACE'; email: string; password: string; displayName?: string }
+      | { action: 'TOGGLE_STATUS'; disabled: boolean }
+      | { action: 'RESET_PASSWORD'; password: string }
+  ): Promise<{ success: boolean; adminUid?: string; adminEmail?: string; disabled?: boolean }> {
+    const superAdmin = await AuthService.assertSuperAdmin(superAdminIdToken);
+    const auth = getAdminAuth();
+    const db = getAdminDb();
+    if (!auth || !db) throw new Error('Service Unavailable: Firebase Admin SDK is not initialized.');
+
+    const base = await this.getFestivalById(festivalId);
+    if (!base) throw new Error('Festival not found.');
+
+    const isPrimaryRoot = Boolean(base.isLegacyRoot || festivalId === LEGACY_ROOT_FESTIVAL_ID);
+    const scope = resolveFestivalScope(base);
+    const now = new Date().toISOString();
+
+    if (payload.action === 'CREATE_OR_REPLACE') {
+      const email = payload.email.trim().toLowerCase();
+      const password = payload.password;
+      const displayName = (payload.displayName || `${base.name} Admin`).trim().slice(0, 80);
+
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        throw new Error('Valid Festival Admin email address is required.');
+      }
+      if (!password || password.length < 8) {
+        throw new Error('Festival Admin password must be at least 8 characters.');
+      }
+
+      const existingAuth = await auth.getUserByEmail(email).catch(() => null);
+      if (existingAuth) {
+        throw new Error(`Conflict Error: An account with email "${email}" already exists.`);
+      }
+      const existingUserDoc = await db.collection('users').where('email', '==', email).limit(1).get();
+      if (!existingUserDoc.empty) {
+        throw new Error(`Conflict Error: A user profile with email "${email}" already exists.`);
+      }
+
+      const created = await auth.createUser({ email, password, displayName });
+      const newUid = created.uid;
+
+      try {
+        const claims: Record<string, unknown> = { role: 'ADMIN' };
+        if (!isPrimaryRoot) {
+          claims.festivalId = festivalId;
+          claims.festivalSlug = base.slug;
+        }
+        await auth.setCustomUserClaims(newUid, claims);
+
+        const userDoc: FirestoreUser = {
+          id: newUid,
+          email,
+          displayName,
+          role: 'ADMIN',
+          isChiefAdmin: false,
+          ...(isPrimaryRoot ? {} : { festivalId, festivalSlug: base.slug }),
+          status: 'ACTIVE',
+          disabled: false,
+          createdAt: now,
+          updatedAt: now,
+        };
+
+        const batch = db.batch();
+        batch.set(db.collection('users').doc(newUid), userDoc);
+        if (!isPrimaryRoot) {
+          batch.set(db.doc(getFestivalDocPath(scope, 'users', newUid)), userDoc);
+          batch.update(db.collection('festivals').doc(festivalId), {
+            adminUid: newUid,
+            adminEmail: email,
+            updatedAt: now,
+          });
+        }
+
+        // Disable previous admin if replacing one on an isolated festival or primary root
+        const festUsers = await this.getFestivalUsersForScope(db, base);
+        const previousAdminUid =
+          base.adminUid || festUsers.find(u => u.role === 'ADMIN' && u.id !== newUid)?.id;
+        if (previousAdminUid && previousAdminUid !== newUid) {
+          await auth.updateUser(previousAdminUid, { disabled: true }).catch(() => {});
+          await auth.revokeRefreshTokens(previousAdminUid).catch(() => {});
+          batch.set(
+            db.collection('users').doc(previousAdminUid),
+            { disabled: true, status: 'DISABLED', updatedAt: now },
+            { merge: true }
+          );
+          if (!isPrimaryRoot) {
+            batch.set(
+              db.doc(getFestivalDocPath(scope, 'users', previousAdminUid)),
+              { disabled: true, status: 'DISABLED', updatedAt: now },
+              { merge: true }
+            );
+          }
+        }
+
+        batch.set(db.collection('auditLogs').doc(), {
+          action: 'PROVISION_OR_REPLACE_FEST_ADMIN',
+          actorId: superAdmin.uid,
+          actorEmail: superAdmin.email,
+          actorRole: superAdmin.role,
+          targetCollection: 'festivals',
+          targetDocId: festivalId,
+          details: { newAdminEmail: email, replacedUid: previousAdminUid || null },
+          timestamp: now,
+        });
+
+        await batch.commit();
+        return { success: true, adminUid: newUid, adminEmail: email, disabled: false };
+      } catch (err) {
+        await auth.deleteUser(newUid).catch(() => {});
+        throw err;
+      }
+    }
+
+    const festUsers = await this.getFestivalUsersForScope(db, base);
+    const targetAdmin =
+      (base.adminUid ? festUsers.find(u => u.id === base.adminUid) : undefined) ||
+      festUsers.find(u => u.role === 'ADMIN' && !u.disabled && u.status !== 'DISABLED') ||
+      festUsers.find(u => u.role === 'ADMIN');
+
+    if (!targetAdmin) {
+      throw new Error('No Festival Admin account is assigned to this festival yet.');
+    }
+
+    if (payload.action === 'TOGGLE_STATUS') {
+      const disabled = Boolean(payload.disabled);
+      await auth.updateUser(targetAdmin.id, { disabled });
+      if (disabled) {
+        await auth.revokeRefreshTokens(targetAdmin.id).catch(() => {});
+      }
+
+      const patch = {
+        disabled,
+        status: disabled ? ('DISABLED' as const) : ('ACTIVE' as const),
+        updatedAt: now,
+      };
+      const batch = db.batch();
+      batch.set(db.collection('users').doc(targetAdmin.id), patch, { merge: true });
+      if (!isPrimaryRoot) {
+        batch.set(db.doc(getFestivalDocPath(scope, 'users', targetAdmin.id)), patch, { merge: true });
+      }
+      batch.set(db.collection('auditLogs').doc(), {
+        action: disabled ? 'SUSPEND_FEST_ADMIN' : 'ENABLE_FEST_ADMIN',
+        actorId: superAdmin.uid,
+        actorEmail: superAdmin.email,
+        actorRole: superAdmin.role,
+        targetCollection: 'festivals',
+        targetDocId: festivalId,
+        details: { adminUid: targetAdmin.id, adminEmail: targetAdmin.email, disabled },
+        timestamp: now,
+      });
+      await batch.commit();
+      return { success: true, adminUid: targetAdmin.id, adminEmail: targetAdmin.email, disabled };
+    }
+
+    if (payload.action === 'RESET_PASSWORD') {
+      if (!payload.password || payload.password.length < 8) {
+        throw new Error('New password must be at least 8 characters.');
+      }
+      await auth.updateUser(targetAdmin.id, { password: payload.password });
+      await auth.revokeRefreshTokens(targetAdmin.id).catch(() => {});
+      await db.collection('auditLogs').doc().set({
+        action: 'RESET_FEST_ADMIN_PASSWORD',
+        actorId: superAdmin.uid,
+        actorEmail: superAdmin.email,
+        actorRole: superAdmin.role,
+        targetCollection: 'festivals',
+        targetDocId: festivalId,
+        details: { adminUid: targetAdmin.id, adminEmail: targetAdmin.email },
+        timestamp: now,
+      });
+      return { success: true, adminUid: targetAdmin.id, adminEmail: targetAdmin.email };
+    }
+
+    throw new Error('Unsupported admin management action.');
+  }
+
+  private static async deleteCollectionDocs(
+    db: FirebaseFirestore.Firestore,
+    collectionPath: string
+  ): Promise<void> {
+    const colRef = db.collection(collectionPath);
+    while (true) {
+      const snap = await colRef.limit(400).get();
+      if (snap.empty) break;
+      const batch = db.batch();
+      for (const docSnap of snap.docs) {
+        batch.delete(docSnap.ref);
+      }
+      await batch.commit();
+      if (snap.size < 400) break;
+    }
+  }
+
+  static async deleteFestival(
+    superAdminIdToken: string,
+    festivalId: string,
+    confirmSlug: string
+  ): Promise<{ success: boolean; deletedFestivalId: string }> {
+    const superAdmin = await AuthService.assertSuperAdmin(superAdminIdToken);
+    const auth = getAdminAuth();
+    const db = getAdminDb();
+    if (!auth || !db) throw new Error('Service Unavailable: Firebase Admin SDK is not initialized.');
+
+    if (!festivalId || festivalId === LEGACY_ROOT_FESTIVAL_ID) {
+      throw new Error('Security Violation: Primary root festival cannot be deleted.');
+    }
+
+    const festRef = db.collection('festivals').doc(festivalId);
+    const festSnap = await festRef.get();
+    if (!festSnap.exists) {
+      throw new Error('Festival not found.');
+    }
+
+    const festival = { ...(festSnap.data() as FestivalRecord), id: festSnap.id };
+    if (festival.isLegacyRoot) {
+      throw new Error('Security Violation: Primary root festival cannot be deleted.');
+    }
+    if (festival.status === 'ACTIVE') {
+      throw new Error('Cannot delete an ACTIVE festival. Change status to DRAFT or ARCHIVED first.');
+    }
+    if (!confirmSlug || confirmSlug.trim().toLowerCase() !== festival.slug.toLowerCase()) {
+      throw new Error(`Confirmation slug mismatch. Expected "${festival.slug}".`);
+    }
+
+    const scope = resolveFestivalScope(festival);
+
+    // 1. Delete scoped auth users + root /users entries for this festival only
+    const rootUsersSnap = await db.collection('users').where('festivalId', '==', festivalId).get();
+    for (const uDoc of rootUsersSnap.docs) {
+      const uData = uDoc.data() as Partial<FirestoreUser>;
+      if (uData.role === 'SUPER_ADMIN') continue;
+      await auth.deleteUser(uDoc.id).catch(() => {});
+      await uDoc.ref.delete().catch(() => {});
+    }
+
+    // 2. Delete all scoped subcollections under festivals/{festivalId}/...
+    for (const colName of FESTIVAL_COLLECTION_NAMES) {
+      await this.deleteCollectionDocs(db, getFestivalCollectionPath(scope, colName));
+    }
+
+    // 3. Delete slug reservation and festival registry doc
+    await db.collection('festivalSlugs').doc(festival.slug).delete().catch(() => {});
+    await festRef.delete();
+
+    await db.collection('auditLogs').doc().set({
+      action: 'DELETE_FESTIVAL',
+      actorId: superAdmin.uid,
+      actorEmail: superAdmin.email,
+      actorRole: superAdmin.role,
+      targetCollection: 'festivals',
+      targetDocId: festivalId,
+      details: { slug: festival.slug, name: festival.name, year: festival.year },
+      timestamp: new Date().toISOString(),
+    });
+
+    return { success: true, deletedFestivalId: festivalId };
+  }
+
+  static async listAuditLogs(
+    superAdminIdToken: string,
+    limitCount: number = 50
+  ): Promise<AuditLogEntry[]> {
+    await AuthService.assertSuperAdmin(superAdminIdToken);
+    const db = getAdminDb();
+    if (!db) return [];
+
+    const safeLimit = Math.max(1, Math.min(200, Math.floor(limitCount)));
+    const snap = await db
+      .collection('auditLogs')
+      .orderBy('timestamp', 'desc')
+      .limit(safeLimit)
+      .get()
+      .catch(async () => db.collection('auditLogs').limit(safeLimit).get());
+
+    return snap.docs
+      .map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<AuditLogEntry, 'id'>),
+      }))
+      .sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
   }
 }

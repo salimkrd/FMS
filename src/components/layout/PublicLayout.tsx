@@ -13,7 +13,7 @@ import {
   resolveEffectiveEnabledLocales,
 } from '@/domain/publicI18n';
 import { collectThemeFontNames, festivalFontStylesheet } from '@/domain/festivalFonts';
-import { Trophy, Sparkles, FileText, UserRound, Image as ImageIcon } from 'lucide-react';
+import { Trophy, Sparkles, FileText, UserRound, Image as ImageIcon, Clock, Archive } from 'lucide-react';
 
 interface PublicLayoutProps {
   children: React.ReactNode;
@@ -140,7 +140,10 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ children, fullBleed 
     activeLocale,
     isRtl,
     festivalScope,
+    festival,
   } = useFest();
+  const isDraftFestival = Boolean(!festivalScope.isLegacyRoot && festival?.status === 'DRAFT');
+  const isArchivedFestival = Boolean(!festivalScope.isLegacyRoot && festival?.status === 'ARCHIVED');
   const publicHomeHref = festivalScope.isLegacyRoot ? '/public' : portalUrls.publicHome;
 
   const t = PUBLIC_I18N[activeLocale];
@@ -283,7 +286,76 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ children, fullBleed 
             : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 pb-24 lg:pb-12'
         }`}
       >
-        {children}
+        {isDraftFestival ? (
+          <div className="max-w-2xl mx-auto my-12 px-4">
+            <div
+              className="rounded-3xl border p-8 sm:p-10 text-center space-y-4 shadow-xl"
+              style={{
+                backgroundColor: 'var(--fest-card, #230D0F)',
+                borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35)',
+              }}
+            >
+              <div
+                className="mx-auto w-14 h-14 rounded-2xl flex items-center justify-center"
+                style={{
+                  backgroundColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.14)',
+                  color: 'var(--fest-accent, #FDBF0F)',
+                }}
+              >
+                <Clock className="w-7 h-7" aria-hidden="true" />
+              </div>
+              <span
+                className="inline-block text-[11px] font-bold uppercase tracking-widest px-3 py-1 rounded-full border"
+                style={{
+                  borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.4)',
+                  color: 'var(--fest-accent, #FDBF0F)',
+                }}
+              >
+                Coming Soon · Preparation Mode
+              </span>
+              <h1 className="text-2xl sm:text-3xl font-bold text-[#F2F3E6] festival-name">
+                {festivalDisplayName}
+              </h1>
+              <p className="text-sm text-[#F2F3E6]/75 leading-relaxed">
+                This festival portal is currently being prepared by the organizing committee.
+                Public schedules, live scoreboards, and results will appear here once published.
+              </p>
+              <div className="pt-2">
+                <Link
+                  href="/login"
+                  className="inline-flex items-center justify-center rounded-xl px-5 py-2.5 text-xs font-bold uppercase tracking-wider transition-opacity hover:opacity-90"
+                  style={{
+                    backgroundColor: 'var(--fest-accent, #FDBF0F)',
+                    color: '#111827',
+                  }}
+                >
+                  Organizer &amp; Staff Login
+                </Link>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <>
+            {isArchivedFestival && (
+              <div
+                className="mb-4 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-4"
+              >
+                <div
+                  className="flex items-center justify-center gap-2 rounded-xl border px-4 py-2 text-xs font-semibold"
+                  style={{
+                    backgroundColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.12)',
+                    borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35)',
+                    color: 'var(--fest-accent, #FDBF0F)',
+                  }}
+                >
+                  <Archive className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Archived Edition — Read-Only Public Record ({festival?.year})</span>
+                </div>
+              </div>
+            )}
+            {children}
+          </>
+        )}
       </main>
 
       <MobileBottomNav />

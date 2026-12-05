@@ -501,6 +501,66 @@ export interface FestivalRecord {
   updatedAt: string;
 }
 
+export interface FestivalOperationalStats {
+  categories: number;
+  teams: number;
+  participants: number;
+  competitions: number;
+  registrations: number;
+  judges: number;
+  results: number;
+  publishedResults: number;
+}
+
+export interface FestivalAdminSummary {
+  uid?: string;
+  email?: string;
+  displayName?: string;
+  status?: 'ACTIVE' | 'DISABLED' | 'PENDING';
+  disabled?: boolean;
+  staffCount: number;
+  teamManagerCount: number;
+}
+
+export interface FestivalProfileSummary {
+  institutionName?: string;
+  timezone?: string;
+  defaultLocale?: FestivalLocale;
+  enabledLocales?: FestivalLocale[];
+  scoringProfileId?: string;
+  scoringProfileName?: string;
+}
+
+export interface FestivalConsoleRecord extends FestivalRecord {
+  stats?: FestivalOperationalStats;
+  adminInfo?: FestivalAdminSummary;
+  profile?: FestivalProfileSummary;
+}
+
+export interface FestivalStaffMemberSummary {
+  uid: string;
+  email: string;
+  displayName?: string;
+  role: 'ADMIN' | 'TEAM_MANAGER' | 'GREEN_ROOM_STAFF';
+  teamId?: string;
+  teamName?: string;
+  status: 'ACTIVE' | 'DISABLED' | 'PENDING';
+  disabled: boolean;
+  createdAt?: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  action: string;
+  actorId?: string;
+  actorEmail?: string;
+  actorRole?: string;
+  targetCollection?: string;
+  targetDocId?: string;
+  details?: Record<string, unknown>;
+  timestamp: string;
+}
+
 export interface PublicThemeSettings {
   /** Public visibility for house-wise championship standings; missing legacy values default to visible. */
   showHouseChampionshipLeaderboard?: boolean;

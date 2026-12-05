@@ -16,22 +16,33 @@ import {
   Users,
   Download,
   Palette,
+  Search,
+  SlidersHorizontal,
+  History,
 } from 'lucide-react';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase/client';
-import type { FestivalLocale, FestivalRecord } from '@/types/fest';
+import { FestioLogo } from '@/components/brand/FestioLogo';
+import { ManageFestDrawer } from '@/components/super-admin/ManageFestDrawer';
+import { AuditLogsDrawer } from '@/components/super-admin/AuditLogsDrawer';
+import styles from '@/components/landing/landing.module.css';
+import type { FestivalConsoleRecord, FestivalLocale } from '@/types/fest';
 
 export default function SuperAdminPage() {
   const router = useRouter();
   const [authChecking, setAuthChecking] = useState(true);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
-  const [festivals, setFestivals] = useState<FestivalRecord[]>([]);
-  const [primaryFestival, setPrimaryFestival] = useState<FestivalRecord | null>(null);
+  const [festivals, setFestivals] = useState<FestivalConsoleRecord[]>([]);
+  const [primaryFestival, setPrimaryFestival] = useState<FestivalConsoleRecord | null>(null);
   const [loadingList, setLoadingList] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [createdFestivalForBuilder, setCreatedFestivalForBuilder] = useState<{ id: string; name: string } | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'DRAFT' | 'ARCHIVED'>('ALL');
+  const [managingFestId, setManagingFestId] = useState<string | null>(null);
+  const [auditLogsOpen, setAuditLogsOpen] = useState(false);
 
   // Create Festival modal/panel state
   const [showCreate, setShowCreate] = useState(false);
@@ -210,7 +221,7 @@ export default function SuperAdminPage() {
     }
   };
 
-  const handleDownloadBackup = async (targetFestival?: FestivalRecord) => {
+  const handleDownloadBackup = async (targetFestival?: FestivalConsoleRecord) => {
     if (!currentUser) return;
     setError('');
     try {
@@ -245,50 +256,78 @@ export default function SuperAdminPage() {
 
   if (authChecking) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center gap-2 text-sm">
-        <Loader2 className="h-4 w-4 animate-spin" />
+      <div
+        className={`${styles.landingRoot} ${styles.heroCanvas} min-h-screen text-[#1E1B4B] flex items-center justify-center gap-2.5 text-sm font-medium`}
+      >
+        <Loader2 className="h-4 w-4 animate-spin text-[#4F46E5]" />
         <span>Verifying Super Admin access...</span>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="border-b border-slate-800 bg-slate-900/70 backdrop-blur">
-        <div className="mx-auto max-w-6xl px-4 py-4 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-lg bg-blue-600 flex items-center justify-center">
-              <ShieldCheck className="h-5 w-5 text-white" />
-            </div>
+    <div className={`${styles.landingRoot} ${styles.heroCanvas} relative min-h-screen text-[#0F172A] overflow-x-hidden`}>
+      {/* Subtle background grid & light accents matching landing page */}
+      <div className={`${styles.subtleGrid} pointer-events-none absolute inset-0 opacity-50`} aria-hidden="true" />
+      <div className={styles.prismRayOne} aria-hidden="true" />
+      <div className={styles.prismRayTwo} aria-hidden="true" />
+
+      <header className="sticky top-0 z-30 border-b border-[#C7D2FE] bg-[#F8FAFF]/90 backdrop-blur-md shadow-[0_6px_24px_-12px_rgba(79,70,229,0.2)]">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <Link
+              href="/"
+              className="inline-flex items-center shrink-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]"
+              aria-label="FESTIO Home"
+            >
+              <FestioLogo variant="icon" size="md" />
+            </Link>
+            <span className="h-7 w-px bg-[#CBD5E1] hidden sm:block" aria-hidden="true" />
             <div>
-              <h1 className="text-base font-bold text-white">Super Admin Console</h1>
-              <p className="text-xs text-slate-400">
+              <div className="flex items-center gap-2">
+                <h1 className="text-base sm:text-lg font-bold tracking-tight text-[#0F172A]">
+                  Super Admin Console
+                </h1>
+                <span className="hidden md:inline-flex items-center gap-1 rounded-full bg-[#E0E7FF] border border-[#C7D2FE] px-2.5 py-0.5 text-[11px] font-semibold text-[#3730A3]">
+                  <ShieldCheck className="h-3 w-3 text-[#4F46E5]" aria-hidden="true" />
+                  Chief Administrator
+                </span>
+              </div>
+              <p className="text-xs text-[#475569]">
                 Chief Administrator · Multi-Festival Provisioning &amp; Control
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setShowCreate(prev => !prev)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 px-3.5 py-2 text-xs font-semibold text-white transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-9 rounded-xl bg-gradient-to-r from-[#4F46E5] to-[#2563EB] hover:from-[#4338CA] hover:to-[#1D4ED8] px-3.5 text-xs font-semibold text-white shadow-[0_8px_20px_-8px_rgba(79,70,229,0.55)] transition-all cursor-pointer"
             >
               <Plus className="h-4 w-4" />
               <span>Add New Festival</span>
             </button>
             <button
               type="button"
-              onClick={() => handleDownloadBackup()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs font-medium text-slate-200 transition cursor-pointer"
+              onClick={() => setAuditLogsOpen(true)}
+              className="inline-flex items-center gap-1.5 h-9 rounded-xl border border-[#C7D2FE] bg-white hover:bg-[#E0E7FF] px-3 text-xs font-semibold text-[#1E1B4B] transition-colors cursor-pointer"
             >
-              <Download className="h-3.5 w-3.5" />
+              <History className="h-3.5 w-3.5 text-[#7C3AED]" />
+              <span>Audit Logs</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleDownloadBackup()}
+              className="inline-flex items-center gap-1.5 h-9 rounded-xl border border-[#C7D2FE] bg-white hover:bg-[#E0E7FF] px-3 text-xs font-semibold text-[#1E1B4B] transition-colors cursor-pointer"
+            >
+              <Download className="h-3.5 w-3.5 text-[#4F46E5]" />
               <span>Platform Backup</span>
             </button>
             <button
               type="button"
               onClick={() => auth && signOut(auth).then(() => router.replace('/login'))}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs font-medium text-slate-200 transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-9 rounded-xl border border-[#FECDD3] bg-[#FFF1F2] hover:bg-[#FFE4E6] px-3 text-xs font-semibold text-[#9F1239] transition-colors cursor-pointer"
             >
               <LogOut className="h-3.5 w-3.5" />
               <span>Sign Out</span>
@@ -297,46 +336,83 @@ export default function SuperAdminPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-8 space-y-6">
-        <section className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Chief Administrator</p>
-            <p className="mt-1 truncate text-xs font-bold text-white">{currentUser?.email || 'Super Admin'}</p>
-          </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Active Festivals</p>
-            <p className="mt-1 text-lg font-bold text-emerald-300">
-              {festivals.filter(f => f.status === 'ACTIVE').length}
-            </p>
-          </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Draft / Archived</p>
-            <p className="mt-1 text-lg font-bold text-amber-300">
-              {festivals.filter(f => f.status !== 'ACTIVE').length}
-            </p>
-          </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Unified Login URL</p>
-            <p className="mt-1 text-xs font-mono text-blue-300">/login</p>
-          </div>
-        </section>
+      <main className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6 py-8 space-y-6">
+        {(() => {
+          const allFests: FestivalConsoleRecord[] = [
+            ...(primaryFestival && !festivals.some(f => f.isLegacyRoot || f.id === 'default')
+              ? [primaryFestival]
+              : []),
+            ...festivals,
+          ];
+          const activeCount = allFests.filter(f => f.status === 'ACTIVE').length;
+          const draftOrArchivedCount = allFests.filter(f => f.status !== 'ACTIVE').length;
+          const totalTeams = allFests.reduce((sum, f) => sum + (f.stats?.teams || 0), 0);
+          const totalParticipants = allFests.reduce((sum, f) => sum + (f.stats?.participants || 0), 0);
+          const totalCompetitions = allFests.reduce((sum, f) => sum + (f.stats?.competitions || 0), 0);
+          const totalPublished = allFests.reduce((sum, f) => sum + (f.stats?.publishedResults || 0), 0);
+
+          return (
+            <section className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+              <div className="rounded-2xl border border-[#C7D2FE] bg-[#F5F7FF]/95 p-4 shadow-[0_12px_28px_-20px_rgba(79,70,229,0.28)]">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#4338CA]">Chief Administrator</p>
+                <p className="mt-1.5 truncate text-xs sm:text-sm font-bold text-[#0F172A]">
+                  {currentUser?.email || 'Super Admin'}
+                </p>
+                <Link
+                  href="/login"
+                  className="mt-1 inline-block text-[11px] font-mono font-semibold text-[#4F46E5] hover:underline"
+                >
+                  Login URL: /login
+                </Link>
+              </div>
+              <div className="rounded-2xl border border-[#A7F3D0] bg-[#ECFDF8]/95 p-4 shadow-[0_12px_28px_-20px_rgba(13,148,136,0.25)]">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#0F766E]">Festivals</p>
+                <p className="mt-1 text-xl font-bold text-[#065F46] tabular-nums">
+                  {activeCount} <span className="text-xs font-semibold text-[#0F766E]">Active</span>
+                </p>
+                <p className="mt-0.5 text-[11px] font-medium text-[#047857]">
+                  {draftOrArchivedCount} Draft / Archived
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#FDE68A] bg-[#FFFBEB]/95 p-4 shadow-[0_12px_28px_-20px_rgba(245,158,11,0.25)]">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#B45309]">Teams &amp; Participants</p>
+                <p className="mt-1 text-xl font-bold text-[#92400E] tabular-nums">
+                  {totalParticipants}
+                </p>
+                <p className="mt-0.5 text-[11px] font-medium text-[#B45309]">
+                  Across {totalTeams} Teams
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#DDD6FE] bg-[#F5F3FF]/95 p-4 shadow-[0_12px_28px_-20px_rgba(124,58,237,0.25)]">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#6D28D9]">Events &amp; Results</p>
+                <p className="mt-1 text-xl font-bold text-[#5B21B6] tabular-nums">
+                  {totalCompetitions}
+                </p>
+                <p className="mt-0.5 text-[11px] font-medium text-[#6D28D9]">
+                  {totalPublished} Published Results
+                </p>
+              </div>
+            </section>
+          );
+        })()}
+
         {error && (
-          <div className="flex items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-xs text-red-200">
-            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-400" />
+          <div className="flex items-start gap-2.5 rounded-2xl border border-[#FECDD3] bg-[#FFF1F2] p-4 text-xs text-[#9F1239] shadow-xs">
+            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-[#F43F5E]" />
             <span>{error}</span>
           </div>
         )}
 
         {successMsg && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs text-emerald-200">
-            <div className="flex items-start gap-2">
-              <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-emerald-400" />
-              <span>{successMsg}</span>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#A7F3D0] bg-[#ECFDF5] p-4 text-xs text-[#065F46] shadow-xs">
+            <div className="flex items-start gap-2.5">
+              <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-[#0D9488]" />
+              <span className="font-medium">{successMsg}</span>
             </div>
             {createdFestivalForBuilder && (
               <Link
                 href={`/super-admin/festivals/${encodeURIComponent(createdFestivalForBuilder.id)}/theme-builder`}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-300 transition"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#F59E0B] hover:bg-[#D97706] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors"
               >
                 <Palette className="h-3.5 w-3.5" />
                 <span>Open Theme Builder for {createdFestivalForBuilder.name}</span>
@@ -348,14 +424,18 @@ export default function SuperAdminPage() {
         {showCreate && (
           <form
             onSubmit={handleCreateFestival}
-            className="rounded-2xl border border-slate-800 bg-slate-900 p-6 space-y-5"
+            className="relative rounded-3xl border border-[#C7D2FE] bg-[#F8FAFF]/95 backdrop-blur-md p-6 sm:p-7 space-y-5 shadow-[0_24px_60px_-28px_rgba(79,70,229,0.24)] overflow-hidden"
           >
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold text-white">Create Client Festival & Admin</h2>
+            <div
+              className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-[#4F46E5] via-[#14B8A6] to-[#F59E0B]"
+              aria-hidden="true"
+            />
+            <div className="flex items-center justify-between pt-1">
+              <h2 className="text-base font-bold text-[#0F172A]">Create Client Festival &amp; Admin</h2>
               <button
                 type="button"
                 onClick={() => setShowCreate(false)}
-                className="text-xs text-slate-400 hover:text-white cursor-pointer"
+                className="rounded-lg border border-[#DCE4F7] bg-white px-3 py-1 text-xs font-semibold text-[#475569] hover:text-[#0F172A] hover:bg-[#EEF2FF] transition-colors cursor-pointer"
               >
                 Cancel
               </button>
@@ -363,7 +443,7 @@ export default function SuperAdminPage() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Festival Name</label>
+                <label className="block text-xs font-semibold text-[#1E293B] mb-1.5">Festival Name</label>
                 <input
                   type="text"
                   required
@@ -380,12 +460,12 @@ export default function SuperAdminPage() {
                     }
                   }}
                   placeholder="e.g. Sahithyolsav 2019"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                  className="w-full rounded-xl border border-[#CBD5E1] bg-white px-3.5 py-2.5 text-sm text-[#0F172A] placeholder-[#94A3B8] focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15 focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-[#1E293B] mb-1.5">
                   URL Slug (domain.com/{slug || 'slug'})
                 </label>
                 <input
@@ -394,39 +474,39 @@ export default function SuperAdminPage() {
                   value={slug}
                   onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
                   placeholder="e.g. 2019 or sahithyolsav-2019"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                  className="w-full rounded-xl border border-[#CBD5E1] bg-white px-3.5 py-2.5 text-sm text-[#0F172A] placeholder-[#94A3B8] focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15 focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Year</label>
+                <label className="block text-xs font-semibold text-[#1E293B] mb-1.5">Year</label>
                 <input
                   type="text"
                   required
                   value={year}
                   onChange={(e) => setYear(e.target.value)}
                   placeholder="2019"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                  className="w-full rounded-xl border border-[#CBD5E1] bg-white px-3.5 py-2.5 text-sm text-[#0F172A] placeholder-[#94A3B8] focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15 focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Institution / Client Name</label>
+                <label className="block text-xs font-semibold text-[#1E293B] mb-1.5">Institution / Client Name</label>
                 <input
                   type="text"
                   value={institutionName}
                   onChange={(e) => setInstitutionName(e.target.value)}
                   placeholder="Campus / Organization Name"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                  className="w-full rounded-xl border border-[#CBD5E1] bg-white px-3.5 py-2.5 text-sm text-[#0F172A] placeholder-[#94A3B8] focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15 focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Default Public Language</label>
+                <label className="block text-xs font-semibold text-[#1E293B] mb-1.5">Default Public Language</label>
                 <select
                   value={defaultLocale}
                   onChange={(e) => setDefaultLocale(e.target.value as FestivalLocale)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                  className="w-full rounded-xl border border-[#CBD5E1] bg-white px-3.5 py-2.5 text-sm text-[#0F172A] focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15 focus:outline-none"
                 >
                   <option value="en">English (en)</option>
                   <option value="ml">Malayalam (ml)</option>
@@ -435,11 +515,11 @@ export default function SuperAdminPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">Initial Scoring / Mark System</label>
+                <label className="block text-xs font-semibold text-[#1E293B] mb-1.5">Initial Scoring / Mark System</label>
                 <select
                   value={scoringPreset}
                   onChange={(e) => setScoringPreset(e.target.value as 'sahithyolsav-v1' | 'custom-blank')}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                  className="w-full rounded-xl border border-[#CBD5E1] bg-white px-3.5 py-2.5 text-sm text-[#0F172A] focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15 focus:outline-none"
                 >
                   <option value="sahithyolsav-v1">Use Sahithyolsav Point System (Preset)</option>
                   <option value="custom-blank">Custom Mark System (Editable in Fest Admin)</option>
@@ -447,12 +527,13 @@ export default function SuperAdminPage() {
               </div>
             </div>
 
-            <div className="border-t border-slate-800 pt-4 space-y-3">
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-200 cursor-pointer">
+            <div className="border-t border-[#DCE4F7] pt-4 space-y-3">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#1E293B] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={createAdminAccount}
                   onChange={(e) => setCreateAdminAccount(e.target.checked)}
+                  className="h-4 w-4 rounded border-[#CBD5E1] text-[#4F46E5] focus:ring-[#4F46E5]"
                 />
                 <span>Provision a dedicated Festival Admin login for this client</span>
               </label>
@@ -464,7 +545,7 @@ export default function SuperAdminPage() {
                     value={adminDisplayName}
                     onChange={(e) => setAdminDisplayName(e.target.value)}
                     placeholder="Admin Name"
-                    className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                    className="rounded-xl border border-[#CBD5E1] bg-white px-3.5 py-2.5 text-sm text-[#0F172A] placeholder-[#94A3B8] focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15 focus:outline-none"
                   />
                   <input
                     type="email"
@@ -472,7 +553,7 @@ export default function SuperAdminPage() {
                     value={adminEmail}
                     onChange={(e) => setAdminEmail(e.target.value)}
                     placeholder="admin@client.com"
-                    className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                    className="rounded-xl border border-[#CBD5E1] bg-white px-3.5 py-2.5 text-sm text-[#0F172A] placeholder-[#94A3B8] focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15 focus:outline-none"
                   />
                   <input
                     type="password"
@@ -481,7 +562,7 @@ export default function SuperAdminPage() {
                     value={adminPassword}
                     onChange={(e) => setAdminPassword(e.target.value)}
                     placeholder="Password (min 8 chars)"
-                    className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                    className="rounded-xl border border-[#CBD5E1] bg-white px-3.5 py-2.5 text-sm text-[#0F172A] placeholder-[#94A3B8] focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15 focus:outline-none"
                   />
                 </div>
               )}
@@ -491,7 +572,7 @@ export default function SuperAdminPage() {
               <button
                 type="submit"
                 disabled={creating}
-                className="inline-flex items-center gap-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-60 px-4 py-2 text-sm font-semibold text-white cursor-pointer"
+                className="inline-flex items-center gap-2 h-10 rounded-xl bg-gradient-to-r from-[#4F46E5] to-[#2563EB] hover:from-[#4338CA] hover:to-[#1D4ED8] disabled:opacity-60 px-5 text-sm font-semibold text-white shadow-[0_10px_24px_-10px_rgba(79,70,229,0.55)] transition-all cursor-pointer"
               >
                 {creating && <Loader2 className="h-4 w-4 animate-spin" />}
                 <span>{creating ? 'Creating Festival...' : 'Create Festival'}</span>
@@ -500,107 +581,235 @@ export default function SuperAdminPage() {
           </form>
         )}
 
-        <section className="space-y-3">
+        <section className="space-y-4">
           {(() => {
-            const visibleFestivals: FestivalRecord[] = [
+            const visibleFestivals: FestivalConsoleRecord[] = [
               ...(primaryFestival && !festivals.some(f => f.isLegacyRoot || f.id === 'default')
                 ? [primaryFestival]
                 : []),
               ...festivals,
             ];
 
+            const normalizedSearch = searchQuery.trim().toLowerCase();
+            const filteredFestivals = visibleFestivals.filter((fest) => {
+              if (statusFilter !== 'ALL' && fest.status !== statusFilter) return false;
+              if (!normalizedSearch) return true;
+              const hay = [
+                fest.name,
+                fest.slug,
+                fest.year,
+                fest.adminEmail,
+                fest.profile?.institutionName,
+              ]
+                .filter(Boolean)
+                .join(' ')
+                .toLowerCase();
+              return hay.includes(normalizedSearch);
+            });
+
+            const managingFest = managingFestId
+              ? visibleFestivals.find((f) => f.id === managingFestId) || null
+              : null;
+
             return (
               <>
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-slate-300">
-                    Festivals ({visibleFestivals.length})
-                  </h2>
-                  {loadingList && <Loader2 className="h-4 w-4 animate-spin text-slate-400" />}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <h2 className="text-sm font-bold text-[#0F172A]">
+                      Festivals
+                    </h2>
+                    <span className="inline-flex items-center justify-center rounded-full bg-[#E0E7FF] border border-[#C7D2FE] px-2.5 py-0.5 text-xs font-bold text-[#3730A3] tabular-nums">
+                      {filteredFestivals.length}
+                      {filteredFestivals.length !== visibleFestivals.length
+                        ? ` / ${visibleFestivals.length}`
+                        : ''}
+                    </span>
+                    {loadingList && <Loader2 className="h-4 w-4 animate-spin text-[#4F46E5]" />}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative">
+                      <Search className="h-3.5 w-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+                      <input
+                        type="search"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Search name, slug, admin..."
+                        className="h-9 w-52 sm:w-60 rounded-xl border border-[#C7D2FE] bg-white pl-8 pr-3 text-xs text-[#0F172A] placeholder-[#94A3B8] focus:border-[#4F46E5] focus:outline-none"
+                      />
+                    </div>
+                    <div className="inline-flex items-center rounded-xl border border-[#C7D2FE] bg-white p-0.5">
+                      {(['ALL', 'ACTIVE', 'DRAFT', 'ARCHIVED'] as const).map((st) => (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() => setStatusFilter(st)}
+                          className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
+                            statusFilter === st
+                              ? 'bg-[#4F46E5] text-white'
+                              : 'text-[#475569] hover:text-[#0F172A]'
+                          }`}
+                        >
+                          {st}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
 
                 {visibleFestivals.length === 0 && !loadingList ? (
-                  <div className="rounded-2xl border border-dashed border-slate-800 bg-slate-900/40 p-10 text-center">
-                    <p className="text-sm font-medium text-slate-300">No festivals configured yet.</p>
-                    <p className="mt-1 text-xs text-slate-500">
+                  <div className="rounded-3xl border border-dashed border-[#C7D2FE] bg-[#F8FAFF]/90 p-10 text-center shadow-xs">
+                    <p className="text-sm font-semibold text-[#0F172A]">No festivals configured yet.</p>
+                    <p className="mt-1 text-xs text-[#475569]">
                       Click &ldquo;Add New Festival&rdquo; to set up your first isolated festival workspace.
+                    </p>
+                  </div>
+                ) : filteredFestivals.length === 0 ? (
+                  <div className="rounded-3xl border border-dashed border-[#C7D2FE] bg-[#F8FAFF]/90 p-8 text-center shadow-xs">
+                    <p className="text-sm font-semibold text-[#0F172A]">No festivals match your filter.</p>
+                    <p className="mt-1 text-xs text-[#475569]">
+                      Try clearing the search query or switching status filter to ALL.
                     </p>
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {visibleFestivals.map((fest) => {
+                    {filteredFestivals.map((fest) => {
                       const isPrimaryRoot = Boolean(fest.isLegacyRoot || fest.id === 'default');
                       const publicHref = isPrimaryRoot ? '/public' : `/${fest.slug}`;
                       const adminHref = isPrimaryRoot ? '/admin' : `/${fest.slug}/admin`;
+                      const adminDisabled = Boolean(fest.adminInfo?.disabled);
+                      const adminEmail = fest.adminInfo?.email || fest.adminEmail;
                       return (
                         <div
                           key={fest.id}
-                          className="rounded-2xl border border-slate-800 bg-slate-900 p-5 flex flex-col justify-between gap-4"
+                          className="rounded-3xl border border-[#C7D2FE] bg-[#F8FAFF]/95 backdrop-blur-xs p-5 sm:p-6 flex flex-col justify-between gap-4 shadow-[0_14px_34px_-22px_rgba(79,70,229,0.22)] hover:border-[#818CF8] transition-all"
                         >
-                          <div>
+                          <div className="space-y-3">
                             <div className="flex items-start justify-between gap-2">
-                              <div>
+                              <div className="min-w-0">
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <h3 className="text-base font-bold text-white">{fest.name}</h3>
+                                  <h3 className="text-base font-bold text-[#0F172A] truncate">{fest.name}</h3>
                                   {isPrimaryRoot && (
-                                    <span className="rounded-full bg-blue-500/15 border border-blue-400/30 px-2 py-0.5 text-[10px] font-semibold text-blue-300">
+                                    <span className="rounded-full bg-[#E0E7FF] border border-[#C7D2FE] px-2.5 py-0.5 text-[10px] font-bold text-[#3730A3]">
                                       Primary Festival
                                     </span>
                                   )}
                                 </div>
-                                <p className="text-xs text-slate-400 mt-0.5">
-                                  URL: <code className="text-blue-300">{publicHref}</code> · Year: {fest.year}
+                                {fest.profile?.institutionName && fest.profile.institutionName !== fest.name && (
+                                  <p className="text-xs font-medium text-[#334155] mt-0.5 truncate">
+                                    {fest.profile.institutionName}
+                                  </p>
+                                )}
+                                <p className="text-xs text-[#475569] mt-1">
+                                  URL:{' '}
+                                  <code className="rounded bg-[#EEF2FF] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#4338CA]">
+                                    {publicHref}
+                                  </code>{' '}
+                                  · Year: <span className="font-semibold text-[#1E293B]">{fest.year}</span>
                                 </p>
                               </div>
                               <span
-                                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                                className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold border ${
                                   fest.status === 'ACTIVE'
-                                    ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                                    ? 'bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0]'
                                     : fest.status === 'DRAFT'
-                                      ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-                                      : 'bg-slate-700 text-slate-300'
+                                      ? 'bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]'
+                                      : 'bg-[#F1F5F9] text-[#475569] border-[#CBD5E1]'
                                 }`}
                               >
                                 {fest.status}
                               </span>
                             </div>
-                            {fest.adminEmail && (
-                              <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-slate-400">
-                                <Users className="h-3.5 w-3.5" />
-                                <span>Festival Admin: {fest.adminEmail}</span>
-                              </p>
-                            )}
+
+                            {/* Live Mini-Stats Row */}
+                            <div className="grid grid-cols-4 gap-2 rounded-2xl border border-[#DCE4F7] bg-white/90 px-3 py-2.5 text-center">
+                              <div>
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">Teams</p>
+                                <p className="text-sm font-bold text-[#0F172A] tabular-nums">{fest.stats?.teams ?? 0}</p>
+                              </div>
+                              <div>
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">Students</p>
+                                <p className="text-sm font-bold text-[#0F172A] tabular-nums">{fest.stats?.participants ?? 0}</p>
+                              </div>
+                              <div>
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">Events</p>
+                                <p className="text-sm font-bold text-[#0F172A] tabular-nums">{fest.stats?.competitions ?? 0}</p>
+                              </div>
+                              <div>
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">Results</p>
+                                <p className="text-sm font-bold text-[#065F46] tabular-nums">
+                                  {fest.stats?.publishedResults ?? 0}/{fest.stats?.results ?? 0}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                              {adminEmail ? (
+                                <p className="inline-flex items-center gap-1.5 text-[#475569] min-w-0">
+                                  <Users className="h-3.5 w-3.5 shrink-0 text-[#4F46E5]" />
+                                  <span className="truncate">Admin: {adminEmail}</span>
+                                  <span
+                                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                                      adminDisabled
+                                        ? 'bg-[#FFF1F2] text-[#9F1239]'
+                                        : 'bg-[#ECFDF5] text-[#065F46]'
+                                    }`}
+                                  >
+                                    {adminDisabled ? 'SUSPENDED' : 'ACTIVE'}
+                                  </span>
+                                </p>
+                              ) : (
+                                <p className="inline-flex items-center gap-1.5 text-[#B45309] font-medium">
+                                  <Users className="h-3.5 w-3.5 shrink-0" />
+                                  <span>No Festival Admin assigned</span>
+                                </p>
+                              )}
+                              {typeof fest.adminInfo?.teamManagerCount === 'number' && (
+                                <span className="text-[11px] font-medium text-[#64748B]">
+                                  {fest.adminInfo.teamManagerCount} Team Mgrs
+                                </span>
+                              )}
+                            </div>
                           </div>
 
-                          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-800">
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-3.5 border-t border-[#DCE4F7]">
                             <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setManagingFestId(fest.id)}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#4F46E5] to-[#2563EB] hover:from-[#4338CA] hover:to-[#1D4ED8] px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition-all cursor-pointer"
+                              >
+                                <SlidersHorizontal className="h-3.5 w-3.5" />
+                                <span>Manage Fest</span>
+                              </button>
                               <Link
                                 href={publicHref}
-                                className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-200"
+                                className="inline-flex items-center gap-1 rounded-xl border border-[#C7D2FE] bg-white hover:bg-[#E0E7FF] px-2.5 py-1.5 text-xs font-semibold text-[#1E1B4B] transition-colors"
                               >
-                                <Globe className="h-3.5 w-3.5" />
+                                <Globe className="h-3.5 w-3.5 text-[#4F46E5]" />
                                 <span>Public Site</span>
-                                <ExternalLink className="h-3 w-3" />
+                                <ExternalLink className="h-3 w-3 opacity-70" />
                               </Link>
                               <Link
                                 href={adminHref}
-                                className="inline-flex items-center gap-1 rounded-lg bg-blue-600/20 border border-blue-500/40 hover:bg-blue-600/30 px-2.5 py-1.5 text-xs font-semibold text-blue-300"
+                                className="inline-flex items-center gap-1 rounded-xl bg-[#EEF2FF] border border-[#818CF8]/50 hover:bg-[#E0E7FF] px-2.5 py-1.5 text-xs font-semibold text-[#3730A3] transition-colors"
                               >
-                                <Settings className="h-3.5 w-3.5" />
+                                <Settings className="h-3.5 w-3.5 text-[#4F46E5]" />
                                 <span>Control Admin</span>
                               </Link>
                               <Link
                                 href={`/super-admin/festivals/${encodeURIComponent(fest.id)}/theme-builder`}
-                                className="inline-flex items-center gap-1 rounded-lg bg-amber-500/15 border border-amber-400/40 hover:bg-amber-500/25 px-2.5 py-1.5 text-xs font-semibold text-amber-300"
+                                className="inline-flex items-center gap-1 rounded-xl bg-[#FFFBEB] border border-[#FCD34D] hover:bg-[#FEF3C7] px-2.5 py-1.5 text-xs font-semibold text-[#B45309] transition-colors"
                               >
-                                <Palette className="h-3.5 w-3.5" />
+                                <Palette className="h-3.5 w-3.5 text-[#D97706]" />
                                 <span>Theme Builder</span>
                               </Link>
                               <button
                                 type="button"
                                 onClick={() => handleDownloadBackup(fest)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-200 cursor-pointer"
+                                className="inline-flex items-center gap-1 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] hover:bg-[#D1FAE5] px-2.5 py-1.5 text-xs font-semibold text-[#065F46] transition-colors cursor-pointer"
                               >
-                                <Download className="h-3.5 w-3.5" />
+                                <Download className="h-3.5 w-3.5 text-[#0D9488]" />
                                 <span>Backup</span>
                               </button>
                             </div>
@@ -612,7 +821,7 @@ export default function SuperAdminPage() {
                                 onChange={(e) =>
                                   handleStatusChange(fest.id, e.target.value as 'ACTIVE' | 'DRAFT' | 'ARCHIVED')
                                 }
-                                className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200"
+                                className="rounded-xl border border-[#CBD5E1] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#0F172A] focus:border-[#4F46E5] focus:outline-none"
                               >
                                 <option value="ACTIVE">ACTIVE</option>
                                 <option value="DRAFT">DRAFT</option>
@@ -624,6 +833,33 @@ export default function SuperAdminPage() {
                       );
                     })}
                   </div>
+                )}
+
+                {managingFest && (
+                  <ManageFestDrawer
+                    key={managingFest.id}
+                    festival={managingFest}
+                    currentUser={currentUser}
+                    onClose={() => setManagingFestId(null)}
+                    onUpdated={async (msg) => {
+                      if (msg) setSuccessMsg(msg);
+                      if (currentUser) await loadFestivals(currentUser);
+                    }}
+                    onDeleted={async (msg) => {
+                      setManagingFestId(null);
+                      setSuccessMsg(msg);
+                      if (currentUser) await loadFestivals(currentUser);
+                    }}
+                    onDownloadBackup={handleDownloadBackup}
+                  />
+                )}
+
+                {auditLogsOpen && (
+                  <AuditLogsDrawer
+                    open={auditLogsOpen}
+                    currentUser={currentUser}
+                    onClose={() => setAuditLogsOpen(false)}
+                  />
                 )}
               </>
             );
