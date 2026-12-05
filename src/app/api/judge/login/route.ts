@@ -240,9 +240,9 @@ export async function POST(req: NextRequest) {
 
   } catch (error: unknown) {
     console.error('[JudgeLogin] Error during authentication:', error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Internal Server Error during juror verification.' },
-      { status: 500 }
-    );
+    const message = error instanceof Error ? error.message : 'Internal Server Error during juror verification.';
+    const lower = message.toLowerCase();
+    const status = lower.includes('not found') ? 404 : lower.includes('unauthorized') ? 403 : 500;
+    return NextResponse.json({ error: message }, { status });
   }
 }

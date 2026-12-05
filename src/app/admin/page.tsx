@@ -65,28 +65,28 @@ export default function AdminDashboardPage() {
       value: participants.length,
       helper: 'Across all participating teams',
       icon: <Users2 className="h-5 w-5" />,
-      iconSurface: 'bg-blue-50 text-blue-700'
+      iconSurface: 'bg-[#EEF2FF] text-[#4F46E5]'
     },
     {
       label: 'Competitions',
       value: competitions.length,
       helper: 'Individual and group events',
       icon: <Trophy className="h-5 w-5" />,
-      iconSurface: 'bg-violet-50 text-violet-700'
+      iconSurface: 'bg-[#F5F3FF] text-[#7C3AED]'
     },
     {
       label: 'Completed',
       value: completedCompetitionsCount,
       helper: 'Competitions marked complete in Green Room',
       icon: <CalendarCheck className="h-5 w-5" />,
-      iconSurface: 'bg-teal-50 text-teal-700'
+      iconSurface: 'bg-[#F0FDFA] text-[#0D9488]'
     },
     {
       label: 'Published results',
       value: publishedResults.length,
       helper: 'Available on the public site',
       icon: <CheckCircle2 className="h-5 w-5" />,
-      iconSurface: 'bg-emerald-50 text-emerald-700'
+      iconSurface: 'bg-[#FFFBEB] text-[#D97706]'
     }
   ];
 
@@ -100,22 +100,22 @@ export default function AdminDashboardPage() {
         />
 
         {/* Page heading */}
-        <section className="flex flex-col gap-5 border-b border-slate-200 pb-6 sm:flex-row sm:items-end sm:justify-between">
+        <section className="flex flex-col gap-5 border-b border-[#DCE4F7] pb-6 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">
+            <p className="mb-2 text-xs font-bold uppercase tracking-[0.14em] text-[#4F46E5]">
               Administration
             </p>
             <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-2xl font-semibold leading-tight tracking-tight text-slate-950 sm:text-3xl">
+              <h1 className="text-2xl font-bold leading-tight tracking-tight text-[#1E1B4B] sm:text-3xl">
                 <span className="festival-name">{theme.festivalName}</span> Workspace
               </h1>
-              <Badge variant="info" size="sm" className="normal-case tracking-normal">
+              <Badge variant="blue" size="sm" className="normal-case tracking-normal">
                 Dashboard
               </Badge>
             </div>
-            <p className="mt-2 text-sm leading-6 text-slate-600">
+            <p className="mt-2 text-sm leading-6 text-[#475569]">
               {theme.institutionName}
-              <span className="mx-2 text-slate-300" aria-hidden="true">/</span>
+              <span className="mx-2 text-[#CBD5E1]" aria-hidden="true">/</span>
               Overview of festival operations and results
             </p>
           </div>
@@ -133,7 +133,7 @@ export default function AdminDashboardPage() {
               href={portalUrls.publicHome}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#4F46E5] px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition-colors hover:bg-[#4338CA] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] focus-visible:ring-offset-2"
             >
               <ExternalLink className="h-4 w-4" />
               Public website
@@ -146,12 +146,12 @@ export default function AdminDashboardPage() {
           {stats.map(stat => (
             <article
               key={stat.label}
-              className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md sm:p-6"
+              className="group rounded-2xl border border-[#DCE4F7] bg-white/95 p-5 shadow-sm shadow-indigo-950/5 transition-all duration-200 hover:-translate-y-0.5 hover:border-[#C7D2FE] hover:shadow-md sm:p-6"
             >
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-slate-600">{stat.label}</p>
-                  <p className="mt-3 text-3xl font-semibold tracking-tight text-slate-950 sm:text-[2.125rem]">
+                  <p className="text-sm font-medium text-[#475569]">{stat.label}</p>
+                  <p className="mt-3 text-3xl font-bold tracking-tight text-[#1E1B4B] sm:text-[2.125rem]">
                     {stat.value.toLocaleString()}
                   </p>
                 </div>
@@ -159,96 +159,96 @@ export default function AdminDashboardPage() {
                   {stat.icon}
                 </div>
               </div>
-              <p className="mt-3 text-sm leading-5 text-slate-500">{stat.helper}</p>
+              <p className="mt-3 text-sm leading-5 text-[#475569]">{stat.helper}</p>
             </article>
           ))}
         </section>
 
         {/* Schedule and published results */}
         <section className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-          <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-            <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-start sm:justify-between">
+          <article className="rounded-2xl border border-[#DCE4F7] bg-white/95 p-5 shadow-sm shadow-indigo-950/5 sm:p-6">
+            <div className="flex flex-col gap-3 border-b border-[#EEF2FF] pb-4 sm:flex-row sm:items-start sm:justify-between">
               <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EEF2FF] text-[#4F46E5]">
                   <CalendarDays className="h-5 w-5" />
                 </div>
                 <div>
-                  <h2 className="text-base font-semibold tracking-tight text-slate-900">Live &amp; upcoming schedule</h2>
-                  <p className="mt-1 text-sm text-slate-500">The next activities on your timetable</p>
+                  <h2 className="text-base font-bold tracking-tight text-[#1E1B4B]">Live &amp; upcoming schedule</h2>
+                  <p className="mt-1 text-sm text-[#475569]">The next activities on your timetable</p>
                 </div>
               </div>
-              <Link href={`${adminBase}/schedule`} className="inline-flex items-center gap-1 self-start text-sm font-semibold text-blue-700 transition-colors hover:text-blue-800">
+              <Link href={`${adminBase}/schedule`} className="inline-flex items-center gap-1 self-start text-sm font-semibold text-[#4F46E5] transition-colors hover:text-[#4338CA]">
                 Full schedule <ChevronRight className="h-4 w-4" />
               </Link>
             </div>
 
             <div className="mt-4 space-y-3">
               {upcomingSchedules.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-8 text-center">
-                  <CalendarDays className="mx-auto h-6 w-6 text-slate-400" />
-                  <p className="mt-2 text-sm font-medium text-slate-700">No live or upcoming activities</p>
-                  <p className="mt-1 text-sm text-slate-500">Scheduled activities will appear here.</p>
+                <div className="rounded-xl border border-dashed border-[#DCE4F7] bg-[#F8FAFF] px-4 py-8 text-center">
+                  <CalendarDays className="mx-auto h-6 w-6 text-[#94A3B8]" />
+                  <p className="mt-2 text-sm font-medium text-[#1E1B4B]">No live or upcoming activities</p>
+                  <p className="mt-1 text-sm text-[#475569]">Scheduled activities will appear here.</p>
                 </div>
               ) : (
                 upcomingSchedules.map(slot => (
                   <div
                     key={slot.id}
-                    className="flex flex-col gap-3 rounded-xl border border-slate-200 p-4 transition-colors hover:border-slate-300 hover:bg-slate-50/70 sm:flex-row sm:items-center sm:justify-between"
+                    className="flex flex-col gap-3 rounded-xl border border-[#DCE4F7] p-4 transition-colors hover:border-[#C7D2FE] hover:bg-[#F8FAFF] sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-sm font-semibold leading-5 text-slate-900">{slot.competitionName}</h3>
-                        <Badge variant={slot.status === 'LIVE' ? 'error' : 'info'} size="sm">
+                        <h3 className="text-sm font-semibold leading-5 text-[#1E1B4B]">{slot.competitionName}</h3>
+                        <Badge variant={slot.status === 'LIVE' ? 'error' : 'blue'} size="sm">
                           {slot.status === 'LIVE' ? 'Live now' : 'Scheduled'}
                         </Badge>
                       </div>
-                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-500">
+                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[#475569]">
                         <span className="inline-flex items-center gap-1.5">
-                          <MapPin className="h-3.5 w-3.5 text-slate-400" />
+                          <MapPin className="h-3.5 w-3.5 text-[#4F46E5]" />
                           {slot.stageName}
                         </span>
-                        <span className="hidden text-slate-300 sm:inline" aria-hidden="true">•</span>
+                        <span className="hidden text-[#CBD5E1] sm:inline" aria-hidden="true">•</span>
                         <span>{slot.categoryName} · {slot.type === 'GROUP' ? 'Group' : 'Individual'}</span>
                       </div>
                     </div>
                     <div className="flex shrink-0 items-baseline gap-2 sm:block sm:text-right">
-                      <p className="text-sm font-semibold tabular-nums text-slate-900">{slot.startTime}</p>
-                      <p className="text-xs tabular-nums text-slate-500">Until {slot.endTime}</p>
+                      <p className="text-sm font-semibold tabular-nums text-[#1E1B4B]">{slot.startTime}</p>
+                      <p className="text-xs tabular-nums text-[#475569]">Until {slot.endTime}</p>
                     </div>
                   </div>
                 ))
               )}
             </div>
 
-            <div className="mt-4 border-t border-slate-100 pt-4">
-              <Link href={`${adminBase}/stages`} className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 transition-colors hover:text-blue-700">
+            <div className="mt-4 border-t border-[#EEF2FF] pt-4">
+              <Link href={`${adminBase}/stages`} className="inline-flex items-center gap-1.5 text-sm font-medium text-[#475569] transition-colors hover:text-[#4F46E5]">
                 Manage stages &amp; venues <ArrowUpRight className="h-4 w-4" />
               </Link>
             </div>
           </article>
 
-          <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-            <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-start sm:justify-between">
+          <article className="rounded-2xl border border-[#DCE4F7] bg-white/95 p-5 shadow-sm shadow-indigo-950/5 sm:p-6">
+            <div className="flex flex-col gap-3 border-b border-[#EEF2FF] pb-4 sm:flex-row sm:items-start sm:justify-between">
               <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F0FDFA] text-[#0D9488]">
                   <CheckCircle2 className="h-5 w-5" />
                 </div>
                 <div>
-                  <h2 className="text-base font-semibold tracking-tight text-slate-900">Recently published results</h2>
-                  <p className="mt-1 text-sm text-slate-500">Latest official results released to the public</p>
+                  <h2 className="text-base font-bold tracking-tight text-[#1E1B4B]">Recently published results</h2>
+                  <p className="mt-1 text-sm text-[#475569]">Latest official results released to the public</p>
                 </div>
               </div>
-              <Link href={`${adminBase}/results`} className="inline-flex items-center gap-1 self-start text-sm font-semibold text-blue-700 transition-colors hover:text-blue-800">
+              <Link href={`${adminBase}/results`} className="inline-flex items-center gap-1 self-start text-sm font-semibold text-[#4F46E5] transition-colors hover:text-[#4338CA]">
                 Results manager <ChevronRight className="h-4 w-4" />
               </Link>
             </div>
 
             <div className="mt-4 space-y-3">
               {recentPublished.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-8 text-center">
-                  <CheckCircle2 className="mx-auto h-6 w-6 text-slate-400" />
-                  <p className="mt-2 text-sm font-medium text-slate-700">No results published yet</p>
-                  <p className="mt-1 text-sm text-slate-500">Reviewed results will appear here once published.</p>
+                <div className="rounded-xl border border-dashed border-[#DCE4F7] bg-[#F8FAFF] px-4 py-8 text-center">
+                  <CheckCircle2 className="mx-auto h-6 w-6 text-[#94A3B8]" />
+                  <p className="mt-2 text-sm font-medium text-[#1E1B4B]">No results published yet</p>
+                  <p className="mt-1 text-sm text-[#475569]">Reviewed results will appear here once published.</p>
                 </div>
               ) : (
                 recentPublished.map(result => {
@@ -256,28 +256,28 @@ export default function AdminDashboardPage() {
                   return (
                     <div
                       key={result.id}
-                      className="flex flex-col gap-3 rounded-xl border border-slate-200 p-4 transition-colors hover:border-slate-300 hover:bg-slate-50/70 sm:flex-row sm:items-center sm:justify-between"
+                      className="flex flex-col gap-3 rounded-xl border border-[#DCE4F7] p-4 transition-colors hover:border-[#C7D2FE] hover:bg-[#F8FAFF] sm:flex-row sm:items-center sm:justify-between"
                     >
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <h3 className="text-sm font-semibold leading-5 text-slate-900">{result.competitionName}</h3>
-                          <span className="font-mono text-xs text-slate-500">{result.competitionCode}</span>
+                          <h3 className="text-sm font-semibold leading-5 text-[#1E1B4B]">{result.competitionName}</h3>
+                          <span className="font-mono text-xs text-[#475569]">{result.competitionCode}</span>
                         </div>
                         {winner ? (
-                          <p className="mt-2 text-sm leading-5 text-slate-600">
-                            Winner: <span className="font-semibold text-slate-900">{winner.candidateName}</span>
-                            <span className="mx-1 text-slate-300">·</span>
+                          <p className="mt-2 text-sm leading-5 text-[#475569]">
+                            Winner: <span className="font-semibold text-[#1E1B4B]">{winner.candidateName}</span>
+                            <span className="mx-1 text-[#CBD5E1]">·</span>
                             {winner.teamCode}
-                            <span className="mx-1 text-slate-300">·</span>
-                            <span className="font-semibold text-blue-700">{winner.score} pts</span>
+                            <span className="mx-1 text-[#CBD5E1]">·</span>
+                            <span className="font-semibold text-[#4F46E5]">{winner.score} pts</span>
                           </p>
                         ) : (
-                          <p className="mt-2 text-sm text-slate-500">Official result published</p>
+                          <p className="mt-2 text-sm text-[#475569]">Official result published</p>
                         )}
                       </div>
                       <div className="flex shrink-0 items-center justify-between gap-3 sm:flex-col sm:items-end">
                         <Badge variant="success" size="sm">Published</Badge>
-                        <span className="text-xs tabular-nums text-slate-500">{result.publishedDate}</span>
+                        <span className="text-xs tabular-nums text-[#475569]">{result.publishedDate}</span>
                       </div>
                     </div>
                   );
@@ -285,8 +285,8 @@ export default function AdminDashboardPage() {
               )}
             </div>
 
-            <div className="mt-4 border-t border-slate-100 pt-4">
-              <Link href={`${adminBase}/media`} className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 transition-colors hover:text-blue-700">
+            <div className="mt-4 border-t border-[#EEF2FF] pt-4">
+              <Link href={`${adminBase}/media`} className="inline-flex items-center gap-1.5 text-sm font-medium text-[#475569] transition-colors hover:text-[#4F46E5]">
                 Create winners’ posters <ArrowUpRight className="h-4 w-4" />
               </Link>
             </div>
@@ -295,28 +295,28 @@ export default function AdminDashboardPage() {
 
         {/* Standings and shortcuts */}
         <section className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-          <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 xl:col-span-7">
-            <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-start sm:justify-between">
+          <article className="rounded-2xl border border-[#DCE4F7] bg-white/95 p-5 shadow-sm shadow-indigo-950/5 sm:p-6 xl:col-span-7">
+            <div className="flex flex-col gap-3 border-b border-[#EEF2FF] pb-4 sm:flex-row sm:items-start sm:justify-between">
               <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FFFBEB] text-[#D97706]">
                   <Trophy className="h-5 w-5" />
                 </div>
                 <div>
-                  <h2 className="text-base font-semibold tracking-tight text-slate-900">Championship standings</h2>
-                  <p className="mt-1 text-sm text-slate-500">Top-performing teams by total points</p>
+                  <h2 className="text-base font-bold tracking-tight text-[#1E1B4B]">Championship standings</h2>
+                  <p className="mt-1 text-sm text-[#475569]">Top-performing teams by total points</p>
                 </div>
               </div>
-              <Link href={`${adminBase}/teams`} className="inline-flex items-center gap-1 self-start text-sm font-semibold text-blue-700 transition-colors hover:text-blue-800">
+              <Link href={`${adminBase}/teams`} className="inline-flex items-center gap-1 self-start text-sm font-semibold text-[#4F46E5] transition-colors hover:text-[#4338CA]">
                 All teams ({teams.length}) <ChevronRight className="h-4 w-4" />
               </Link>
             </div>
 
             <div className="mt-4 space-y-3">
               {topTeams.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-8 text-center">
-                  <Users2 className="mx-auto h-6 w-6 text-slate-400" />
-                  <p className="mt-2 text-sm font-medium text-slate-700">No teams added yet</p>
-                  <p className="mt-1 text-sm text-slate-500">Create teams to start tracking standings.</p>
+                <div className="rounded-xl border border-dashed border-[#DCE4F7] bg-[#F8FAFF] px-4 py-8 text-center">
+                  <Users2 className="mx-auto h-6 w-6 text-[#94A3B8]" />
+                  <p className="mt-2 text-sm font-medium text-[#1E1B4B]">No teams added yet</p>
+                  <p className="mt-1 text-sm text-[#475569]">Create teams to start tracking standings.</p>
                 </div>
               ) : (
                 topTeams.map((team, index) => {
@@ -325,30 +325,30 @@ export default function AdminDashboardPage() {
                   const rankStyle = index === 0
                     ? 'bg-amber-100 text-amber-800 ring-amber-200'
                     : index === 1
-                      ? 'bg-slate-100 text-slate-700 ring-slate-200'
+                      ? 'bg-[#EEF2FF] text-[#4F46E5] ring-[#C7D2FE]'
                       : 'bg-orange-50 text-orange-800 ring-orange-100';
 
                   return (
-                    <div key={team.id} className="rounded-xl border border-slate-200 p-4">
+                    <div key={team.id} className="rounded-xl border border-[#DCE4F7] p-4">
                       <div className="flex items-center justify-between gap-4">
                         <div className="flex min-w-0 items-center gap-3">
                           <span className={'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold ring-1 ' + rankStyle}>
                             {index + 1}
                           </span>
                           <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-slate-900">{team.name}</p>
-                            <p className="mt-0.5 text-xs text-slate-500">Team code: {team.code}</p>
+                            <p className="truncate text-sm font-semibold text-[#1E1B4B]">{team.name}</p>
+                            <p className="mt-0.5 text-xs text-[#475569]">Team code: {team.code}</p>
                           </div>
                         </div>
                         <p className="shrink-0 text-right">
-                          <span className="text-lg font-semibold tabular-nums tracking-tight text-slate-900">{team.totalPoints.toLocaleString()}</span>
-                          <span className="ml-1 text-xs font-medium text-slate-500">pts</span>
+                          <span className="text-lg font-bold tabular-nums tracking-tight text-[#1E1B4B]">{team.totalPoints.toLocaleString()}</span>
+                          <span className="ml-1 text-xs font-medium text-[#475569]">pts</span>
                         </p>
                       </div>
-                      <div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-100">
+                      <div className="mt-4 h-2 overflow-hidden rounded-full bg-[#EEF2FF]">
                         <div
                           className="h-full rounded-full transition-all duration-500"
-                          style={{ width: String(percent) + '%', backgroundColor: team.color || '#2563EB' }}
+                          style={{ width: String(percent) + '%', backgroundColor: team.color || '#4F46E5' }}
                         />
                       </div>
                     </div>
@@ -358,65 +358,65 @@ export default function AdminDashboardPage() {
             </div>
           </article>
 
-          <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 xl:col-span-5">
-            <div className="flex items-start gap-3 border-b border-slate-100 pb-4">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-700">
+          <article className="rounded-2xl border border-[#DCE4F7] bg-white/95 p-5 shadow-sm shadow-indigo-950/5 sm:p-6 xl:col-span-5">
+            <div className="flex items-start gap-3 border-b border-[#EEF2FF] pb-4">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F5F3FF] text-[#7C3AED]">
                 <Activity className="h-5 w-5" />
               </div>
               <div>
-                <h2 className="text-base font-semibold tracking-tight text-slate-900">Quick actions</h2>
-                <p className="mt-1 text-sm text-slate-500">Common tasks for festival administration</p>
+                <h2 className="text-base font-bold tracking-tight text-[#1E1B4B]">Quick actions</h2>
+                <p className="mt-1 text-sm text-[#475569]">Common tasks for festival administration</p>
               </div>
             </div>
 
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Link
                 href={`${adminBase}/competitions`}
-                className="group flex min-h-28 flex-col rounded-xl border border-slate-200 p-4 transition-all hover:border-blue-300 hover:bg-blue-50/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+                className="group flex min-h-28 flex-col rounded-xl border border-[#DCE4F7] p-4 transition-all hover:border-[#C7D2FE] hover:bg-[#EEF2FF]/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] focus-visible:ring-offset-2"
               >
-                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-blue-700 transition-colors group-hover:bg-blue-100">
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EEF2FF] text-[#4F46E5] transition-colors group-hover:bg-[#E0E7FF]">
                   <PlusCircle className="h-4.5 w-4.5" />
                 </span>
-                <span className="mt-3 text-sm font-semibold text-slate-900">Manage competitions</span>
-                <span className="mt-1 text-xs leading-5 text-slate-500">Create and configure events</span>
+                <span className="mt-3 text-sm font-semibold text-[#1E1B4B]">Manage competitions</span>
+                <span className="mt-1 text-xs leading-5 text-[#475569]">Create and configure events</span>
               </Link>
 
               <Link
                 href={`${adminBase}/registration`}
-                className="group flex min-h-28 flex-col rounded-xl border border-slate-200 p-4 transition-all hover:border-blue-300 hover:bg-blue-50/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+                className="group flex min-h-28 flex-col rounded-xl border border-[#DCE4F7] p-4 transition-all hover:border-[#99F6E4] hover:bg-[#F0FDFA]/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] focus-visible:ring-offset-2"
               >
-                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-blue-700 transition-colors group-hover:bg-blue-100">
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F0FDFA] text-[#0D9488] transition-colors group-hover:bg-[#CCFBF1]">
                   <ClipboardList className="h-4.5 w-4.5" />
                 </span>
-                <span className="mt-3 text-sm font-semibold text-slate-900">Competition registration</span>
-                <span className="mt-1 text-xs leading-5 text-slate-500">Review and manage entries</span>
+                <span className="mt-3 text-sm font-semibold text-[#1E1B4B]">Competition registration</span>
+                <span className="mt-1 text-xs leading-5 text-[#475569]">Review and manage entries</span>
               </Link>
 
               <Link
                 href={`${adminBase}/mark-entry`}
-                className="group flex min-h-28 flex-col rounded-xl border border-slate-200 p-4 transition-all hover:border-blue-300 hover:bg-blue-50/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+                className="group flex min-h-28 flex-col rounded-xl border border-[#DCE4F7] p-4 transition-all hover:border-[#DDD6FE] hover:bg-[#F5F3FF]/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] focus-visible:ring-offset-2"
               >
-                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-blue-700 transition-colors group-hover:bg-blue-100">
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F5F3FF] text-[#7C3AED] transition-colors group-hover:bg-[#EDE9FE]">
                   <PencilLine className="h-4.5 w-4.5" />
                 </span>
-                <span className="mt-3 text-sm font-semibold text-slate-900">Enter marks</span>
-                <span className="mt-1 text-xs leading-5 text-slate-500">Review judge submissions</span>
+                <span className="mt-3 text-sm font-semibold text-[#1E1B4B]">Enter marks</span>
+                <span className="mt-1 text-xs leading-5 text-[#475569]">Review judge submissions</span>
               </Link>
 
               <Link
                 href={`${adminBase}/export`}
-                className="group flex min-h-28 flex-col rounded-xl border border-slate-200 p-4 transition-all hover:border-blue-300 hover:bg-blue-50/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+                className="group flex min-h-28 flex-col rounded-xl border border-[#DCE4F7] p-4 transition-all hover:border-[#FDE68A] hover:bg-[#FFFBEB]/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F59E0B] focus-visible:ring-offset-2"
               >
-                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-blue-700 transition-colors group-hover:bg-blue-100">
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#FFFBEB] text-[#D97706] transition-colors group-hover:bg-[#FEF3C7]">
                   <FileSpreadsheet className="h-4.5 w-4.5" />
                 </span>
-                <span className="mt-3 text-sm font-semibold text-slate-900">Export center</span>
-                <span className="mt-1 text-xs leading-5 text-slate-500">Download PDF and CSV reports</span>
+                <span className="mt-3 text-sm font-semibold text-[#1E1B4B]">Export center</span>
+                <span className="mt-1 text-xs leading-5 text-[#475569]">Download PDF and CSV reports</span>
               </Link>
             </div>
 
-            <div className="mt-4 flex items-center gap-2 border-t border-slate-100 pt-4 text-sm text-slate-500">
-              <span className="flex h-2 w-2 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
+            <div className="mt-4 flex items-center gap-2 border-t border-[#EEF2FF] pt-4 text-sm text-[#475569]">
+              <span className="flex h-2 w-2 shrink-0 rounded-full bg-[#0D9488]" aria-hidden="true" />
               Data updates are synchronized across devices
             </div>
           </article>

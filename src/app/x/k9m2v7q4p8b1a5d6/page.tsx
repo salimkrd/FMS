@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useFest } from '@/context/FestContext';
 import { FestivalLogo, FestivalStatusBadge } from '@/components/domain/FestivalBrand';
+import { FestioPlatformBadge } from '@/components/brand/FestioLogo';
 import { auth } from '@/lib/firebase/client';
 import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import './staff-login.css';
@@ -380,6 +381,9 @@ function StaffLoginForm() {
               <span>Cryptographically Verified Multi-Role Security</span>
             </footer>
           </section>
+        </div>
+        <div className="mt-5 flex justify-center">
+          <FestioPlatformBadge tone="dark" compact />
         </div>
       </div>
     </main>

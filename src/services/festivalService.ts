@@ -27,6 +27,7 @@ import {
   LEGACY_ROOT_FESTIVAL_ID,
   getFestivalCollectionPath,
   getFestivalDocPath,
+  isLegacyRootFestivalEnabled,
   resolveFestivalScope,
   type FestivalCollectionName,
 } from '@/lib/firebase/festivalScope';
@@ -84,10 +85,13 @@ export class FestivalService {
     }
 
     const snap = await db.collection('festivals').get();
-    const list = snap.docs.map(doc => {
-      const data = doc.data() as FestivalRecord;
-      return { ...data, id: doc.id, themeBuilderEnabled: data.themeBuilderEnabled === true };
-    });
+    const allowLegacy = isLegacyRootFestivalEnabled();
+    const list = snap.docs
+      .map(doc => {
+        const data = doc.data() as FestivalRecord;
+        return { ...data, id: doc.id, themeBuilderEnabled: data.themeBuilderEnabled === true };
+      })
+      .filter(fest => allowLegacy || (!fest.isLegacyRoot && fest.id !== LEGACY_ROOT_FESTIVAL_ID));
     return list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
   }
 
@@ -176,17 +180,25 @@ export class FestivalService {
 
   static async getFestivalById(festivalId: string): Promise<FestivalRecord | null> {
     await syncWorkloadIdentityToken().catch(() => {});
+    const allowLegacy = isLegacyRootFestivalEnabled();
+    if (festivalId === LEGACY_ROOT_FESTIVAL_ID && !allowLegacy) {
+      return null;
+    }
+
     const db = getAdminDb();
-    if (!db) return festivalId === LEGACY_ROOT_FESTIVAL_ID ? this.getPrimaryRootFestival() : null;
+    if (!db) return festivalId === LEGACY_ROOT_FESTIVAL_ID && allowLegacy ? this.getPrimaryRootFestival() : null;
 
     const festDoc = await db.collection('festivals').doc(festivalId).get();
     if (!festDoc.exists) {
-      if (festivalId === LEGACY_ROOT_FESTIVAL_ID) {
+      if (festivalId === LEGACY_ROOT_FESTIVAL_ID && allowLegacy) {
         return this.getPrimaryRootFestival();
       }
       return null;
     }
     const data = festDoc.data() as FestivalRecord;
+    if ((data.isLegacyRoot || festDoc.id === LEGACY_ROOT_FESTIVAL_ID) && !allowLegacy) {
+      return null;
+    }
     return { ...data, id: festDoc.id, themeBuilderEnabled: data.themeBuilderEnabled === true };
   }
 
@@ -611,13 +623,14 @@ export class FestivalService {
 
   static async listFestivalsWithSummary(requesterIdToken: string): Promise<{
     festivals: FestivalConsoleRecord[];
-    primaryFestival: FestivalConsoleRecord;
+    primaryFestival: FestivalConsoleRecord | null;
   }> {
     await AuthService.assertSuperAdmin(requesterIdToken);
     const db = getAdminDb();
+    const includePrimaryRoot = isLegacyRootFestivalEnabled();
     const [festivals, primaryRoot] = await Promise.all([
       this.listFestivals(requesterIdToken),
-      this.getPrimaryRootFestival(),
+      includePrimaryRoot ? this.getPrimaryRootFestival() : Promise.resolve(null),
     ]);
 
     if (!db) {
@@ -625,10 +638,12 @@ export class FestivalService {
     }
 
     const [enrichedPrimary, enrichedFestivals] = await Promise.all([
-      this.buildFestivalConsoleSummary(db, primaryRoot).then((summary) => ({
-        ...primaryRoot,
-        ...summary,
-      })),
+      primaryRoot
+        ? this.buildFestivalConsoleSummary(db, primaryRoot).then((summary) => ({
+            ...primaryRoot,
+            ...summary,
+          }))
+        : Promise.resolve(null),
       Promise.all(
         festivals.map(async (fest) => {
           const summary = await this.buildFestivalConsoleSummary(db, fest);

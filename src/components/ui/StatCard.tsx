@@ -19,11 +19,11 @@ export const StatCard: React.FC<StatCardProps> = ({
   badge
 }) => {
   return (
-    <div className="bg-white rounded-xl border border-[#E1E7EF] p-5 flex flex-col justify-between transition-all hover:border-neutral-300">
+    <div className="bg-white/95 rounded-2xl border border-[#DCE4F7] p-5 flex flex-col justify-between shadow-xs shadow-indigo-950/5 transition-all hover:border-[#C7D2FE]">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold text-[#526070] uppercase tracking-wider">{label}</span>
+        <span className="text-xs font-semibold text-[#475569] uppercase tracking-wider">{label}</span>
         {icon && (
-          <div className="w-9 h-9 rounded-lg bg-[#F8FAFC] border border-[#E1E7EF] flex items-center justify-center text-[#2563EB]">
+          <div className="w-9 h-9 rounded-xl bg-[#EEF2FF] border border-[#DCE4F7] flex items-center justify-center text-[#4F46E5]">
             {icon}
           </div>
         )}
@@ -31,16 +31,16 @@ export const StatCard: React.FC<StatCardProps> = ({
 
       <div className="mt-3">
         <div className="flex items-baseline gap-2">
-          <span className="text-2xl sm:text-3xl font-bold text-[#111111] tracking-tight">{value}</span>
+          <span className="text-2xl sm:text-3xl font-bold text-[#1E1B4B] tracking-tight">{value}</span>
           {badge && (
-            <span className="text-xs font-medium px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
+            <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-[#EEF2FF] text-[#4F46E5] border border-[#C7D2FE]">
               {badge}
             </span>
           )}
         </div>
         {(subValue || trend) && (
-          <div className="mt-1 flex items-center gap-1.5 text-xs text-[#526070]">
-            {trend && <span className="font-medium text-emerald-600">{trend}</span>}
+          <div className="mt-1 flex items-center gap-1.5 text-xs text-[#475569]">
+            {trend && <span className="font-semibold text-[#0D9488]">{trend}</span>}
             {subValue && <span>{subValue}</span>}
           </div>
         )}

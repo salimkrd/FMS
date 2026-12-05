@@ -1,4 +1,5 @@
 import React from 'react';
+import Link from 'next/link';
 import { FESTIO_BRAND } from '@/lib/brand';
 
 export type FestioLogoVariant = 'horizontal' | 'stacked' | 'icon' | 'mono' | 'reversed';
@@ -201,5 +202,66 @@ export function FestioLogo({
         ) : null}
       </span>
     </span>
+  );
+}
+
+export interface FestioPlatformBadgeProps {
+  prefix?: string;
+  tone?: 'light' | 'dark';
+  href?: string | null;
+  compact?: boolean;
+  className?: string;
+}
+
+/**
+ * Compact platform attribution badge ("Powered by FESTIO") used across
+ * internal role workspaces, Theme Builder, and login screens while keeping
+ * public festival pages and printed exports cleanly festival-branded.
+ */
+export function FestioPlatformBadge({
+  prefix = 'Powered by',
+  tone = 'light',
+  href = '/',
+  compact = false,
+  className = '',
+}: FestioPlatformBadgeProps) {
+  const pillClasses =
+    tone === 'dark'
+      ? 'border-white/15 bg-slate-950/65 text-slate-200 hover:border-white/30 hover:bg-slate-900/80'
+      : 'border-slate-200/90 bg-white/90 text-slate-600 hover:border-blue-300 hover:text-slate-900 shadow-2xs';
+
+  const prefixClasses = tone === 'dark' ? 'text-slate-300/80' : 'text-slate-500';
+  const nameClasses = tone === 'dark' ? 'text-white' : 'text-[#0F172A]';
+
+  const content = (
+    <span
+      className={`group print:hidden inline-flex items-center gap-1.5 rounded-full border backdrop-blur-sm transition-colors ${
+        compact ? 'px-2.5 py-1 text-[10px]' : 'px-3 py-1.5 text-[11px]'
+      } ${pillClasses} ${className}`}
+      title={`${FESTIO_BRAND.name} — ${FESTIO_BRAND.productName}`}
+    >
+      <FestioGeometricMark pixelSize={compact ? 14 : 16} tone="color" />
+      {prefix ? <span className={`font-medium ${prefixClasses}`}>{prefix}</span> : null}
+      <span
+        className={`font-bold tracking-[0.11em] uppercase leading-none ${nameClasses}`}
+        style={WORDMARK_FONT_STYLE}
+      >
+        {FESTIO_BRAND.name}
+      </span>
+    </span>
+  );
+
+  if (!href) {
+    return content;
+  }
+
+  return (
+    <Link
+      href={href}
+      aria-label={`${prefix ? `${prefix} ` : ''}${FESTIO_BRAND.name} — ${FESTIO_BRAND.productName}`}
+      className="print:hidden inline-flex rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+    >
+      {content}
+    </Link>
   );
 }

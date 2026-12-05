@@ -18,23 +18,23 @@ export const Badge: React.FC<BadgeProps> = ({
   dot = false,
 }) => {
   const variantStyles = {
-    default: 'bg-[#F8FAFC] text-[#526070] border-[#E1E7EF]',
-    success: 'bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0]',
-    warning: 'bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]',
-    error: 'bg-[#FEF2F2] text-[#991B1B] border-[#FECACA]',
-    info: 'bg-[#EFF6FF] text-[#1E40AF] border-[#BFDBFE]',
-    purple: 'bg-[#FAF5FF] text-[#6B21A8] border-[#E9D5FF]',
-    blue: 'bg-[#2563EB]/10 text-[#2563EB] border-[#2563EB]/20',
+    default: 'bg-[#EEF2FF]/70 text-[#475569] border-[#DCE4F7]',
+    success: 'bg-[#F0FDFA] text-[#0F766E] border-[#99F6E4]',
+    warning: 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]',
+    error: 'bg-[#FFF1F2] text-[#BE123C] border-[#FECDD3]',
+    info: 'bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]',
+    purple: 'bg-[#F5F3FF] text-[#6D28D9] border-[#DDD6FE]',
+    blue: 'bg-[#EEF2FF] text-[#4F46E5] border-[#C7D2FE]',
   };
 
   const dotColors = {
-    default: 'bg-[#526070]',
-    success: 'bg-[#10B981]',
+    default: 'bg-[#475569]',
+    success: 'bg-[#0D9488]',
     warning: 'bg-[#F59E0B]',
-    error: 'bg-[#EF4444]',
-    info: 'bg-[#3B82F6]',
-    purple: 'bg-[#8B5CF6]',
-    blue: 'bg-[#2563EB]',
+    error: 'bg-[#F43F5E]',
+    info: 'bg-[#2563EB]',
+    purple: 'bg-[#7C3AED]',
+    blue: 'bg-[#4F46E5]',
   };
 
   const sizeStyles = {

@@ -10,6 +10,30 @@ import type { FestivalRecord } from '@/types/fest';
 
 export const LEGACY_ROOT_FESTIVAL_ID = 'default';
 
+export const LEGACY_ROOT_DISABLED_MESSAGE =
+  'Primary root festival is reserved for local testing only and is disabled in production.';
+
+/**
+ * Legacy root festival (`default` -> `/public`, `/admin`, `/team`, `/judge`, `/participant`)
+ * is enabled ONLY for local development/testing (`NODE_ENV !== 'production'`, local emulator,
+ * or explicit `ALLOW_LEGACY_ROOT_FESTIVAL=true`). In live production builds, only newly
+ * created festivals under `/{slug}` are exposed.
+ */
+export function isLegacyRootFestivalEnabled(): boolean {
+  const rawDisable =
+    process.env.DISABLE_LEGACY_ROOT_FESTIVAL ||
+    process.env.NEXT_PUBLIC_DISABLE_LEGACY_ROOT_FESTIVAL;
+  if (rawDisable === 'true') return false;
+
+  const rawAllow =
+    process.env.ALLOW_LEGACY_ROOT_FESTIVAL ||
+    process.env.NEXT_PUBLIC_ALLOW_LEGACY_ROOT_FESTIVAL;
+  if (rawAllow === 'true') return true;
+
+  if (Boolean(process.env.FIRESTORE_EMULATOR_HOST?.trim())) return true;
+  return process.env.NODE_ENV !== 'production';
+}
+
 export const FESTIVAL_COLLECTION_NAMES = [
   'users',
   'categories',

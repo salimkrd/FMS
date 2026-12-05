@@ -117,4 +117,60 @@ describe('FESTIO Brand SVG Assets and Logo Component', () => {
     expect(mailto.startsWith('mailto:festio%40gmail.com?subject=')).toBe(true);
     expect(mailto).toContain('Crescent%20Arts%20College');
   });
+
+  it('wires FestioPlatformBadge across screen-only workspaces and login pages while keeping public pages and printables white-label', () => {
+    const logoComponent = readProjectFile('src/components/brand/FestioLogo.tsx');
+    expect(logoComponent).toContain('export function FestioPlatformBadge');
+    expect(logoComponent).toContain('print:hidden');
+
+    const brandedScreenFiles = [
+      'src/components/layout/AdminLayout.tsx',
+      'src/components/layout/TeamLayout.tsx',
+      'src/components/layout/JudgeLayout.tsx',
+      'src/components/domain/ElementorThemeBuilder.tsx',
+      'src/app/participant/page.tsx',
+      'src/components/auth/FestivalThemedLoginPage.tsx',
+      'src/app/judge/login/page.tsx',
+      'src/app/participant/login/page.tsx',
+      'src/app/x/k9m2v7q4p8b1a5d6/page.tsx',
+      'src/app/team/activate/page.tsx',
+    ];
+
+    for (const file of brandedScreenFiles) {
+      expect(readProjectFile(file)).toContain('FestioPlatformBadge');
+    }
+
+    const whiteLabelOrPrintFiles = [
+      'src/components/layout/PublicFooter.tsx',
+      'src/components/layout/PublicLayout.tsx',
+      'src/components/domain/IdCardBadge.tsx',
+      'src/components/domain/GreenRoomCodeSlip.tsx',
+    ];
+
+    for (const file of whiteLabelOrPrintFiles) {
+      const content = readProjectFile(file);
+      expect(content).not.toContain('FestioPlatformBadge');
+      expect(content).not.toContain('FESTIO_BRAND');
+    }
+  });
+
+  it('applies the FESTIO indigo/teal design system across Admin, Team, Participant, and Judge portals + Judge Login', () => {
+    const globalsCss = readProjectFile('src/app/globals.css');
+    expect(globalsCss).toContain('.festio-workspace-canvas');
+    expect(globalsCss).toContain('#4F46E5');
+    expect(globalsCss).toContain('#DCE4F7');
+
+    const adminLayout = readProjectFile('src/components/layout/AdminLayout.tsx');
+    const teamLayout = readProjectFile('src/components/layout/TeamLayout.tsx');
+    const judgeLayout = readProjectFile('src/components/layout/JudgeLayout.tsx');
+    const participantPortal = readProjectFile('src/app/participant/page.tsx');
+    const judgeLogin = readProjectFile('src/app/judge/login/page.tsx');
+
+    expect(adminLayout).toContain('festio-workspace-canvas');
+    expect(teamLayout).toContain('festio-workspace-canvas');
+    expect(judgeLayout).toContain('festio-workspace-canvas');
+    expect(participantPortal).toContain('festio-workspace-canvas');
+    expect(judgeLogin).toContain('FestioLogo');
+    expect(judgeLogin).toContain('styles.heroCanvas');
+  });
 });

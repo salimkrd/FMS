@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { isLegacyRootFestivalEnabled } from '@/lib/firebase/festivalScope';
 
 export const metadata: Metadata = {
-  title: 'Staff Portal | INSPIRATH',
+  title: 'Staff Portal | FESTIO',
   description: 'Authorized Staff Access Gateway',
   robots: {
     index: false,
@@ -16,5 +18,8 @@ export const metadata: Metadata = {
 };
 
 export default function StaffLoginLayout({ children }: { children: React.ReactNode }) {
+  if (!isLegacyRootFestivalEnabled()) {
+    notFound();
+  }
   return children;
 }

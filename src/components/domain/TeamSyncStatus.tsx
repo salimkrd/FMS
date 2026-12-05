@@ -65,9 +65,9 @@ export function TeamSyncStatus({ sources, className = '' }: TeamSyncStatusProps)
       <div
         role="status"
         aria-live="polite"
-        className={`flex items-center gap-2.5 rounded-xl border border-blue-100 bg-blue-50/70 px-3.5 py-3 text-xs leading-5 text-blue-800 ${className}`}
+        className={`flex items-center gap-2.5 rounded-xl border border-[#C7D2FE] bg-[#EEF2FF]/80 px-3.5 py-3 text-xs leading-5 text-[#4F46E5] ${className}`}
       >
-        <RefreshCw className="h-4 w-4 shrink-0 animate-spin text-blue-700" />
+        <RefreshCw className="h-4 w-4 shrink-0 animate-spin text-[#4F46E5]" />
         <span>Connecting to live festival data…</span>
       </div>
     );
@@ -77,9 +77,9 @@ export function TeamSyncStatus({ sources, className = '' }: TeamSyncStatusProps)
     <div
       role="status"
       aria-live="polite"
-      className={`flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50/70 px-3.5 py-2.5 text-xs font-medium text-emerald-800 ${className}`}
+      className={`flex items-center gap-2 rounded-xl border border-[#99F6E4] bg-[#F0FDFA]/85 px-3.5 py-2.5 text-xs font-medium text-[#0F766E] ${className}`}
     >
-      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
+      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#0D9488]" />
       <span>Live data synced</span>
     </div>
   );

@@ -2,59 +2,103 @@
 
 @layer base {
   :root {
-    --primary-blue: #2563EB;
-    --primary-hover: #1D4ED8;
-    --secondary-black: #111111;
+    --primary-blue: #4F46E5;
+    --primary-hover: #4338CA;
+    --secondary-black: #1E1B4B;
     --destructive-red: #DC2626;
-    --text-primary: #111111;
-    --text-secondary: #526070;
-    --border-neutral: #E1E7EF;
-    --surface-base: #FFFFFF;
-    --surface-pale: #F8FAFC;
+    --text-primary: #0F172A;
+    --text-secondary: #475569;
+    --border-neutral: #DCE4F7;
+    --surface-base: #F8FAFF;
+    --surface-pale: #EEF2FF;
     --font-montserrat: 'Montserrat';
 
     /* Dynamic Theme Variables for Public Results */
-    --fest-primary: #2563EB;
-    --fest-accent: #D97706;
+    --fest-primary: #4F46E5;
+    --fest-accent: #F59E0B;
     --fest-font: 'Montserrat', sans-serif;
   }
 
   body {
     background-color: #FFFFFF;
-    color: #111111;
-    font-family: var(--font-montserrat), sans-serif;
+    color: #0F172A;
+    font-family: 'DM Sans', var(--font-montserrat), sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 }
 
-/* Custom Utilities for Corporate/Modern Stitch UI */
+/* Custom Utilities for FESTIO Brand Workspaces */
+.festio-workspace-canvas {
+  font-family: 'DM Sans', 'Montserrat', system-ui, -apple-system, sans-serif;
+  background-color: #EEF2FF;
+  background-image:
+    radial-gradient(760px 520px at 12% 8%, rgba(99, 102, 241, 0.14), transparent 65%),
+    radial-gradient(680px 460px at 90% 14%, rgba(20, 184, 166, 0.11), transparent 65%),
+    linear-gradient(180deg, #EEF2FF 0%, #F5F7FF 55%, #F0FDFA 100%);
+  color: #0F172A;
+}
+
+.festio-workspace-canvas h1,
+.festio-workspace-canvas h2,
+.festio-workspace-canvas h3,
+.festio-workspace-canvas h4 {
+  font-family: 'Plus Jakarta Sans', 'DM Sans', 'Montserrat', system-ui, -apple-system, sans-serif;
+}
+
 .bg-surface-base {
-  background-color: #FFFFFF;
+  background-color: #F8FAFF;
 }
 
 .bg-surface-pale {
-  background-color: #F8FAFC;
+  background-color: #EEF2FF;
 }
 
 .text-text-primary {
-  color: #111111;
+  color: #0F172A;
 }
 
 .text-text-secondary {
-  color: #526070;
+  color: #475569;
 }
 
 .border-border-neutral {
-  border-color: #E1E7EF;
+  border-color: #DCE4F7;
 }
 
 .bg-primary-blue {
-  background-color: #2563EB;
+  background-color: #4F46E5;
 }
 
 .bg-primary-hover:hover {
-  background-color: #1D4ED8;
+  background-color: #4338CA;
+}
+
+@media screen {
+  .festio-workspace-canvas .border-\[\#E1E7EF\],
+  .festio-workspace-canvas .border-slate-200 {
+    border-color: #DCE4F7;
+  }
+
+  .festio-workspace-canvas .bg-\[\#F8FAFC\] {
+    background-color: #F8FAFF;
+  }
+
+  .festio-workspace-canvas .text-\[\#2563EB\] {
+    color: #4F46E5;
+  }
+
+  .festio-workspace-canvas .bg-\[\#2563EB\] {
+    background-color: #4F46E5;
+  }
+
+  .festio-workspace-canvas .hover\:bg-\[\#1D4ED8\]:hover {
+    background-color: #4338CA;
+  }
+
+  .festio-workspace-canvas .text-\[\#526070\] {
+    color: #475569;
+  }
 }
 
 .bg-destructive-red {

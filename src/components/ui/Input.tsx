@@ -25,28 +25,28 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(({
   return (
     <div className="w-full">
       {label && (
-        <label htmlFor={inputId} className="block text-xs font-semibold text-[#111111] uppercase tracking-wider mb-1.5">
+        <label htmlFor={inputId} className="block text-xs font-semibold text-[#1E1B4B] uppercase tracking-wider mb-1.5">
           {label} {required && <span className="text-[#DC2626]">*</span>}
         </label>
       )}
-      <div className="relative rounded-lg">
+      <div className="relative rounded-xl">
         {leftIcon && (
-          <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#526070]">
+          <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#475569]">
             {leftIcon}
           </div>
         )}
         <input
           ref={ref}
           id={inputId}
-          className={`w-full min-h-[44px] px-3.5 py-2.5 bg-white text-[#111111] placeholder:text-[#8E9CAE] text-sm rounded-lg border transition-colors
-            ${error ? 'border-[#DC2626] focus:border-[#DC2626] focus:ring-1 focus:ring-[#DC2626]' : 'border-[#E1E7EF] focus:border-[#2563EB] focus:ring-1 focus:ring-[#2563EB]'}
+          className={`w-full min-h-[44px] px-3.5 py-2.5 bg-white text-[#0F172A] placeholder:text-[#94A3B8] text-sm rounded-xl border transition-colors
+            ${error ? 'border-[#DC2626] focus:border-[#DC2626] focus:ring-2 focus:ring-[#DC2626]/20' : 'border-[#DCE4F7] focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/20'}
             ${leftIcon ? 'pl-10' : ''}
             ${rightIcon ? 'pr-10' : ''}
-            focus:outline-none disabled:bg-[#F8FAFC] disabled:cursor-not-allowed ${className}`}
+            focus:outline-none disabled:bg-[#EEF2FF]/60 disabled:cursor-not-allowed ${className}`}
           {...props}
         />
         {rightIcon && (
-          <div className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[#526070]">
+          <div className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[#475569]">
             {rightIcon}
           </div>
         )}

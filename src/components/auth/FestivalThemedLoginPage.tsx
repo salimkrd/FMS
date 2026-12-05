@@ -23,6 +23,7 @@ import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { useFest } from '@/context/FestContext';
 import { PublicLayout } from '@/components/layout/PublicLayout';
 import { FestivalLogo, FestivalStatusBadge } from '@/components/domain/FestivalBrand';
+import { FestioPlatformBadge } from '@/components/brand/FestioLogo';
 import { formatPublicFestivalDates } from '@/components/layout/PublicIcon';
 import { auth } from '@/lib/firebase/client';
 
@@ -385,6 +386,9 @@ export function FestivalThemedLoginPage() {
                     <span>{submitting ? 'Verifying...' : 'Sign In'}</span>
                   </button>
                 </form>
+              </div>
+              <div className="mt-4 flex justify-center">
+                <FestioPlatformBadge tone="dark" compact />
               </div>
             </div>
           </div>
