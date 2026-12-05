@@ -16,7 +16,7 @@ import { useFest } from '@/context/FestContext';
 import { FestivalLogo, FestivalStatusBadge } from '@/components/domain/FestivalBrand';
 import { auth } from '@/lib/firebase/client';
 import { signOut } from 'firebase/auth';
-import { UNIFIED_LOGIN_ROUTE, UNIFIED_STAFF_LOGIN_ROUTE, buildUnifiedLoginUrl } from '@/lib/authRoutes';
+import { UNIFIED_LOGIN_ROUTE, UNIFIED_STAFF_LOGIN_ROUTE, buildFestivalLoginUrl, buildUnifiedLoginUrl } from '@/lib/authRoutes';
 
 interface TeamLayoutProps {
   children: React.ReactNode;
@@ -28,8 +28,15 @@ export const TeamLayout: React.FC<TeamLayoutProps> = ({ children }) => {
   const { currentTeamUser, teams, setCurrentTeamUser, theme, themeSyncState, festivalScope, portalUrls } = useFest();
   const [authChecking, setAuthChecking] = React.useState(true);
   const [verifiedRole, setVerifiedRole] = React.useState<string | null>(null);
-  const loginRedirectRoute = pathname?.startsWith('/x/') ? UNIFIED_STAFF_LOGIN_ROUTE : UNIFIED_LOGIN_ROUTE;
-  const disabledLoginRoute = buildUnifiedLoginUrl({ error: 'disabled' });
+  const loginRedirectRoute = pathname?.startsWith('/x/')
+    ? UNIFIED_STAFF_LOGIN_ROUTE
+    : !festivalScope.isLegacyRoot
+      ? portalUrls.login
+      : UNIFIED_LOGIN_ROUTE;
+  const disabledLoginRoute =
+    !festivalScope.isLegacyRoot && festivalScope.slug
+      ? buildFestivalLoginUrl(festivalScope.slug, { error: 'disabled' })
+      : buildUnifiedLoginUrl({ error: 'disabled' });
 
   const matchedTeam = currentTeamUser
     ? teams.find(candidate => candidate.id === currentTeamUser.id) || currentTeamUser

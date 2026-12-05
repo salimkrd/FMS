@@ -23,6 +23,12 @@ export default function SuperAdminSetupPage() {
   const [success, setSuccess] = useState('');
 
   useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.title = 'Super Admin Setup | FESTIO — Festival Management Suite';
+    }
+  }, []);
+
+  useEffect(() => {
     fetch('/api/super-admin/bootstrap', { cache: 'no-store' })
       .then(res => res.json())
       .then(data => {

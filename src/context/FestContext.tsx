@@ -723,10 +723,12 @@ export function FestProvider({
   children,
   initialFestival = null,
   initialTheme = null,
+  disableDocumentBranding = false,
 }: {
   children: React.ReactNode;
   initialFestival?: FestivalRecord | null;
   initialTheme?: PublicThemeSettings | null;
+  disableDocumentBranding?: boolean;
 }) {
   const festivalScope = useMemo(
     () => resolveFestivalScope(initialFestival),
@@ -885,9 +887,13 @@ export function FestProvider({
     }
   }, [effectiveTheme.festivalNameFont]);
 
-  // Browser title and favicon follow the published festival identity.
+  // Browser title and favicon follow the published festival identity on festival routes.
   useEffect(() => {
     if (typeof document === 'undefined') return;
+    if (disableDocumentBranding) {
+      document.querySelector<HTMLLinkElement>('link[data-festival-icon="true"]')?.remove();
+      return;
+    }
     document.title = localizedTheme.festivalName.trim()
       ? localizedTheme.festivalName + ' | Festival Management'
       : 'Festival Management';
@@ -901,7 +907,7 @@ export function FestProvider({
     } else {
       existing?.remove();
     }
-  }, [localizedTheme.festivalName, effectiveTheme.logoUrl]);
+  }, [disableDocumentBranding, localizedTheme.festivalName, effectiveTheme.logoUrl]);
 
   const [categoriesSyncState, setCategoriesSyncState] = useState<'loading' | 'ready' | 'error' | 'idle'>(isIsolatedDemoOrTest ? 'ready' : 'loading');
 

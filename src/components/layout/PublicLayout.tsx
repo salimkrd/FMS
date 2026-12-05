@@ -18,6 +18,7 @@ import { Trophy, Sparkles, FileText, UserRound, Image as ImageIcon, Clock, Archi
 interface PublicLayoutProps {
   children: React.ReactNode;
   fullBleed?: boolean;
+  allowDraftAccess?: boolean;
 }
 
 function PublicNavLinks() {
@@ -131,7 +132,11 @@ function MobileBottomNav() {
   );
 }
 
-export const PublicLayout: React.FC<PublicLayoutProps> = ({ children, fullBleed = false }) => {
+export const PublicLayout: React.FC<PublicLayoutProps> = ({
+  children,
+  fullBleed = false,
+  allowDraftAccess = false,
+}) => {
   const {
     theme,
     localizedTheme,
@@ -142,7 +147,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ children, fullBleed 
     festivalScope,
     festival,
   } = useFest();
-  const isDraftFestival = Boolean(!festivalScope.isLegacyRoot && festival?.status === 'DRAFT');
+  const isDraftFestival = Boolean(!allowDraftAccess && !festivalScope.isLegacyRoot && festival?.status === 'DRAFT');
   const isArchivedFestival = Boolean(!festivalScope.isLegacyRoot && festival?.status === 'ARCHIVED');
   const publicHomeHref = festivalScope.isLegacyRoot ? '/public' : portalUrls.publicHome;
 

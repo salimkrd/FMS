@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -14,19 +14,52 @@ import {
 } from 'lucide-react';
 import { useFest } from '@/context/FestContext';
 import { FestivalLogo, FestivalStatusBadge } from '@/components/domain/FestivalBrand';
+import { buildThemeCssVariables, resolveEffectiveEnabledLocales } from '@/domain/publicI18n';
+import { collectThemeFontNames, festivalFontStylesheet } from '@/domain/festivalFonts';
 import './participant-login.css';
 
 export default function ParticipantLoginPage() {
   const router = useRouter();
-  const { theme, themeSyncState, portalUrls, scopedHeaders } = useFest();
+  const { theme, localizedTheme, themeSyncState, portalUrls, scopedHeaders, activeLocale, isRtl } = useFest();
   const [bib, setBib] = useState('');
   const [dob, setDob] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const festivalName = theme.festivalName?.trim()
+  const cssVars = useMemo(() => buildThemeCssVariables(theme), [theme]);
+  const enabledLocales = useMemo(() => resolveEffectiveEnabledLocales(theme), [theme]);
+  const themeFontsKey = useMemo(() => collectThemeFontNames(theme).join('|'), [theme]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (enabledLocales.includes('ml') || enabledLocales.includes('ar')) {
+      const id = 'fest-multilingual-fonts';
+      if (!document.getElementById(id)) {
+        const link = document.createElement('link');
+        link.id = id;
+        link.rel = 'stylesheet';
+        link.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;600;700&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap';
+        document.head.appendChild(link);
+      }
+    }
+    const fontHref = festivalFontStylesheet(themeFontsKey ? themeFontsKey.split('|') : []);
+    if (fontHref) {
+      let themeLink = document.getElementById('fest-theme-fonts') as HTMLLinkElement | null;
+      if (!themeLink) {
+        themeLink = document.createElement('link');
+        themeLink.id = 'fest-theme-fonts';
+        themeLink.rel = 'stylesheet';
+        document.head.appendChild(themeLink);
+      }
+      if (themeLink.href !== fontHref) {
+        themeLink.href = fontHref;
+      }
+    }
+  }, [enabledLocales, themeFontsKey]);
+
+  const festivalName = localizedTheme.festivalName?.trim() || theme.festivalName?.trim()
     || (themeSyncState === 'loading' ? 'Loading festival…' : 'Festival Portal');
-  const institutionName = theme.institutionName?.trim()
+  const institutionName = localizedTheme.institutionName?.trim() || theme.institutionName?.trim()
     || (themeSyncState === 'loading' ? 'Loading institution…' : 'Official participant access');
 
   const handleLogin = async (event: React.FormEvent) => {
@@ -53,7 +86,12 @@ export default function ParticipantLoginPage() {
   };
 
   return (
-    <main className="participant-login">
+    <main
+      dir={isRtl ? 'rtl' : 'ltr'}
+      lang={activeLocale}
+      className="participant-login"
+      style={cssVars as React.CSSProperties}
+    >
       <div className="participant-login__ambient participant-login__ambient--one" aria-hidden="true" />
       <div className="participant-login__ambient participant-login__ambient--two" aria-hidden="true" />
 

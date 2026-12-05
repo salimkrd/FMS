@@ -5,12 +5,12 @@
  * Every selector is scoped to .participant-login so no other portal is affected.
  */
 .participant-login {
-  --participant-ruby: #4A0A1C;
-  --participant-ruby-mid: #86152C;
-  --participant-crimson: #BA1912;
-  --participant-gold: #FDBF0F;
+  --participant-ruby: var(--fest-primary, #4A0A1C);
+  --participant-ruby-mid: var(--fest-primary, #86152C);
+  --participant-crimson: var(--fest-secondary, #BA1912);
+  --participant-gold: var(--fest-accent, #FDBF0F);
   --participant-ivory: #FFF8EE;
-  --participant-espresso: #1B090B;
+  --participant-espresso: var(--fest-surface, #1B090B);
   position: relative;
   isolation: isolate;
   display: flex;
@@ -20,22 +20,26 @@
   padding: clamp(20px, 4vw, 48px);
   color: var(--participant-ivory);
   background:
-    radial-gradient(ellipse at 78% 16%, rgba(186, 25, 18, 0.25), transparent 34rem),
-    radial-gradient(ellipse at 10% 92%, rgba(253, 191, 15, 0.08), transparent 28rem),
-    linear-gradient(135deg, #1B090B 0%, #2B0C14 48%, #4A0A1C 100%);
-  font-family: 'Sora', sans-serif;
+    radial-gradient(ellipse at 78% 16%, rgba(var(--fest-secondary-rgb, 186, 25, 18), 0.25), transparent 34rem),
+    radial-gradient(ellipse at 10% 92%, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.1), transparent 28rem),
+    linear-gradient(135deg, var(--fest-surface, #1B090B) 0%, var(--fest-card, #2B0C14) 48%, var(--fest-primary, #4A0A1C) 100%);
+  font-family: var(--fest-body-font, 'Sora', sans-serif);
   -webkit-font-smoothing: antialiased;
 }
 
 .participant-login,
 .participant-login * {
   box-sizing: border-box;
-  font-family: 'Sora', sans-serif;
+  font-family: var(--fest-body-font, 'Sora', sans-serif);
+}
+
+.participant-login h2 {
+  font-family: var(--fest-heading-font, var(--fest-body-font, 'Sora', sans-serif));
 }
 
 .participant-login .festival-name,
 .participant-login .participant-login__festival-name {
-  font-family: var(--festival-name-font, 'Sora'), sans-serif !important;
+  font-family: var(--festival-name-font, var(--fest-heading-font, 'Sora')), sans-serif !important;
 }
 
 .participant-login__ambient {
@@ -52,13 +56,13 @@
 .participant-login__ambient--one {
   top: -18rem;
   right: -8rem;
-  background: rgba(186, 25, 18, 0.65);
+  background: rgba(var(--fest-secondary-rgb, 186, 25, 18), 0.65);
 }
 
 .participant-login__ambient--two {
   bottom: -22rem;
   left: 24%;
-  background: rgba(253, 191, 15, 0.22);
+  background: rgba(var(--fest-accent-rgb, 253, 191, 15), 0.22);
 }
 
 .participant-login__shell {

@@ -130,10 +130,16 @@ export class FestivalService {
       }
 
       if (adminsSnap) {
-        const rootAdmins = adminsSnap.docs.filter(d => {
-          const u = d.data() as Partial<FirestoreUser>;
-          return !u.festivalId || u.festivalId === LEGACY_ROOT_FESTIVAL_ID;
-        });
+        const rootAdmins = adminsSnap.docs
+          .filter(d => {
+            const u = d.data() as Partial<FirestoreUser>;
+            return !u.festivalId || u.festivalId === LEGACY_ROOT_FESTIVAL_ID;
+          })
+          .sort((a, b) => {
+            const ua = a.data() as Partial<FirestoreUser>;
+            const ub = b.data() as Partial<FirestoreUser>;
+            return (ub.createdAt || '').localeCompare(ua.createdAt || '');
+          });
         const rootAdmin =
           rootAdmins.find(d => {
             const u = d.data() as Partial<FirestoreUser>;
@@ -518,10 +524,14 @@ export class FestivalService {
       | Partial<ScoringProfileSettings>
       | undefined;
 
+    const sortedAdminCandidates = festUsers
+      .filter(u => u.role === 'ADMIN')
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+
     const matchedAdmin =
       (festival.adminUid ? festUsers.find(u => u.id === festival.adminUid) : undefined) ||
-      festUsers.find(u => u.role === 'ADMIN' && !u.disabled && u.status !== 'DISABLED') ||
-      festUsers.find(u => u.role === 'ADMIN');
+      sortedAdminCandidates.find(u => !u.disabled && u.status !== 'DISABLED') ||
+      sortedAdminCandidates[0];
 
     const teamManagerCount = festUsers.filter(u => u.role === 'TEAM_MANAGER').length;
     const staffCount = festUsers.filter(

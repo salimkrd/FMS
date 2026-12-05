@@ -40,7 +40,11 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
   const pathname = usePathname();
   const router = useRouter();
   const { theme, themeSyncState, festivalScope, portalUrls } = useFest();
-  const loginRedirectRoute = pathname?.startsWith('/x/') ? UNIFIED_STAFF_LOGIN_ROUTE : UNIFIED_LOGIN_ROUTE;
+  const loginRedirectRoute = pathname?.startsWith('/x/')
+    ? UNIFIED_STAFF_LOGIN_ROUTE
+    : !festivalScope.isLegacyRoot
+      ? portalUrls.login
+      : UNIFIED_LOGIN_ROUTE;
   const adminBase = portalUrls.adminDashboard;
 
   const navGroups = useMemo(() => [

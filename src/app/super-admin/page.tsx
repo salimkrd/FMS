@@ -80,6 +80,12 @@ export default function SuperAdminPage() {
   }, []);
 
   useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.title = 'Super Admin Console | FESTIO — Festival Management Suite';
+    }
+  }, []);
+
+  useEffect(() => {
     if (!auth) {
       router.replace('/login');
       return;

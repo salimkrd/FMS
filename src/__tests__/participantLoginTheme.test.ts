@@ -25,7 +25,7 @@ describe('Participant login public-theme redesign', () => {
     expect(page).toContain('theme.institutionName');
     expect(page).toContain('<FestivalLogo');
     expect(page).toContain('<FestivalStatusBadge');
-    expect(page).toContain('href="/"');
+    expect(page).toContain('href={portalUrls.publicHome}');
   });
 
   it('preserves the participant credentials, validation, API request, and redirect flow', () => {
@@ -34,7 +34,7 @@ describe('Participant login public-theme redesign', () => {
     expect(page).toContain('required');
     expect(page).toContain("fetch('/api/participant/login'");
     expect(page).toContain("body: JSON.stringify({ bib: bib.trim(), dob })");
-    expect(page).toContain("router.replace('/participant')");
+    expect(page).toContain('router.replace(portalUrls.participantPortal)');
     expect(page).toContain('setSubmitting(false)');
     expect(page).toContain('role="alert"');
   });

@@ -17,11 +17,13 @@ import { GET as getSuperAdminFestivalTheme } from '@/app/api/super-admin/festiva
 describe('Unified Portal & Role Label Boundaries (Static)', () => {
   const read = (rel: string) => fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
 
-  it('redirects all scoped login entry points to /login as a single unified portal', () => {
-    expect(read('src/app/[festSlug]/login/page.tsx')).toContain('buildUnifiedLoginUrl');
-    expect(read('src/app/[festSlug]/admin/login/page.tsx')).toContain('buildUnifiedLoginUrl');
-    expect(read('src/app/[festSlug]/team/login/page.tsx')).toContain('buildUnifiedLoginUrl');
+  it('renders festival public-themed login at /[festSlug]/login and routes scoped admin/team login there without festival lock', () => {
+    expect(read('src/app/[festSlug]/login/page.tsx')).toContain('FestivalThemedLoginPage');
+    expect(read('src/app/[festSlug]/admin/login/page.tsx')).toContain('buildFestivalLoginUrl');
+    expect(read('src/app/[festSlug]/team/login/page.tsx')).toContain('buildFestivalLoginUrl');
     expect(read('src/components/auth/PlatformLoginForm.tsx')).not.toContain('expectedFestivalSlug');
+    expect(read('src/components/auth/FestivalThemedLoginPage.tsx')).not.toContain('expectedFestivalSlug');
+    expect(read('src/components/auth/FestivalThemedLoginPage.tsx')).toContain('PublicLayout');
   });
 
   it('removes Demo Admin and labels Chief Administrator in Super Admin vs Festival Admin in AdminLayout', () => {

@@ -36,6 +36,12 @@ export function PlatformLoginForm() {
   const [needsSuperAdminSetup, setNeedsSuperAdminSetup] = useState(false);
 
   useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.title = 'Sign In | FESTIO — Festival Management Suite';
+    }
+  }, []);
+
+  useEffect(() => {
     let active = true;
     fetch('/api/super-admin/bootstrap', { cache: 'no-store' })
       .then(res => res.json())

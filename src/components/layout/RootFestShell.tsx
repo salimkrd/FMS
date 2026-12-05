@@ -24,5 +24,10 @@ export function RootFestShell({ children }: { children: React.ReactNode }) {
     return <>{children}</>;
   }
 
-  return <FestProvider>{children}</FestProvider>;
+  const isPlatformRoute =
+    pathname === '/login' ||
+    pathname === '/super-admin' ||
+    pathname.startsWith('/super-admin/');
+
+  return <FestProvider disableDocumentBranding={isPlatformRoute}>{children}</FestProvider>;
 }
