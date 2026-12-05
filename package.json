@@ -6,7 +6,7 @@
     "node": "24.x"
   },
   "scripts": {
-    "dev": "next dev --webpack --hostname 0.0.0.0",
+    "dev": "node scripts/startDevServer.mjs",
     "build": "next build && node scripts/prepareStandalone.mjs",
     "start": "node scripts/startStandalone.mjs",
     "lint": "eslint",
@@ -30,6 +30,7 @@
     "html5-qrcode": "^2.3.8",
     "jspdf": "^4.2.1",
     "lucide-react": "^1.58.0",
+    "motion": "^15.0.1",
     "next": "16.4.2",
     "qrcode": "^1.5.4",
     "react": "19.3.0",
@@ -44,7 +45,6 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.2",
-    "firebase-tools": "^15.35.0",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5",

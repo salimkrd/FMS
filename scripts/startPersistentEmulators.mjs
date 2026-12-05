@@ -23,9 +23,12 @@ if (existsSync(metaFile)) {
   console.log(`[Emulators] Starting fresh emulator; data will export to ${relDataDir} on clean exit.`);
 }
 
-const bin = process.platform === 'win32' ? '.\\node_modules\\.bin\\firebase.cmd' : './node_modules/.bin/firebase';
+const localBin = process.platform === 'win32' ? '.\\node_modules\\.bin\\firebase.cmd' : './node_modules/.bin/firebase';
+const hasLocalBin = existsSync(resolve(projectRoot, localBin));
+const bin = hasLocalBin ? localBin : (process.platform === 'win32' ? 'npx.cmd' : 'npx');
+const spawnArgs = hasLocalBin ? args : ['-y', 'firebase-tools', ...args];
 
-const child = spawn(bin, args, {
+const child = spawn(bin, spawnArgs, {
   cwd: projectRoot,
   stdio: 'inherit',
   shell: process.platform === 'win32',

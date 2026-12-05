@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   // Required by Google AI Studio / Cloud Run for a self-contained Node.js server.
   output: "standalone",
   serverExternalPackages: ["firebase-admin"],
+  allowedDevOrigins: ["*.run.app", "localhost", "127.0.0.1"],
   async redirects() {
     return [
       // Retire legacy staff login entry points and redirect to the unified staff login route.
