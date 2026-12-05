@@ -11,7 +11,9 @@ export const metadata: Metadata = {
   title: FESTIO_BRAND.metaTitle,
   description: FESTIO_BRAND.metaDescription,
   icons: {
-    icon: FESTIO_BRAND.assets.mark,
+    icon: FESTIO_BRAND.assets.favicon,
+    shortcut: FESTIO_BRAND.assets.favicon,
+    apple: FESTIO_BRAND.assets.appIcon,
   },
   openGraph: {
     title: FESTIO_BRAND.metaTitle,

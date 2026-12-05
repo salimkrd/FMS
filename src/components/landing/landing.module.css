@@ -1,7 +1,7 @@
 .landingRoot {
   font-family: 'DM Sans', 'Montserrat', system-ui, -apple-system, sans-serif;
-  background-color: #f7f9fc;
-  color: #14213d;
+  background-color: #eef2ff;
+  color: #0f172a;
 }
 
 .landingRoot h1,
@@ -11,22 +11,309 @@
   font-family: 'Plus Jakarta Sans', 'DM Sans', 'Montserrat', system-ui, sans-serif;
 }
 
-.heroBackdrop {
-  background-image:
-    radial-gradient(760px 440px at 84% 12%, rgba(37, 99, 235, 0.065), transparent 70%),
-    radial-gradient(560px 380px at 14% 92%, rgba(20, 184, 166, 0.055), transparent 68%);
+/* Rich light tinted surfaces — never dark, never plain stark white */
+.heroCanvas {
+  background:
+    radial-gradient(760px 520px at 14% 12%, rgba(99, 102, 241, 0.22), transparent 65%),
+    radial-gradient(720px 480px at 88% 18%, rgba(20, 184, 166, 0.18), transparent 65%),
+    radial-gradient(620px 420px at 56% 92%, rgba(245, 158, 11, 0.14), transparent 70%),
+    linear-gradient(180deg, #eef2ff 0%, #f3f6ff 55%, #ecfdf8 100%);
 }
 
-.engineeringGrid {
-  background-image:
-    linear-gradient(to right, rgba(20, 33, 61, 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(20, 33, 61, 0.04) 1px, transparent 1px);
-  background-size: 28px 28px;
+.tintedSectionIndigo {
+  background:
+    radial-gradient(580px 360px at 90% 10%, rgba(99, 102, 241, 0.12), transparent 70%),
+    radial-gradient(520px 320px at 8% 88%, rgba(244, 63, 94, 0.08), transparent 70%),
+    linear-gradient(180deg, #f3f5ff 0%, #eef2ff 100%);
 }
 
-.navyGrid {
+.tintedSectionMint {
+  background:
+    radial-gradient(640px 360px at 12% 20%, rgba(20, 184, 166, 0.14), transparent 70%),
+    radial-gradient(560px 360px at 86% 80%, rgba(59, 130, 246, 0.12), transparent 70%),
+    linear-gradient(180deg, #ecfdf8 0%, #f0f9ff 100%);
+}
+
+.tintedSectionWarm {
+  background:
+    radial-gradient(620px 380px at 82% 16%, rgba(245, 158, 11, 0.14), transparent 70%),
+    radial-gradient(540px 360px at 15% 84%, rgba(124, 58, 237, 0.11), transparent 70%),
+    linear-gradient(180deg, #fff9ee 0%, #f5f3ff 100%);
+}
+
+.tintedSectionLavender {
+  background:
+    radial-gradient(680px 420px at 50% 0%, rgba(79, 70, 229, 0.14), transparent 70%),
+    radial-gradient(560px 340px at 85% 85%, rgba(20, 184, 166, 0.12), transparent 70%),
+    linear-gradient(180deg, #f1f4ff 0%, #e9eeff 100%);
+}
+
+.subtleGrid {
   background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.055) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.055) 1px, transparent 1px);
-  background-size: 36px 36px;
+    linear-gradient(to right, rgba(79, 70, 229, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(79, 70, 229, 0.06) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* Dribbble-inspired volumetric diagonal prism rays (light mode) */
+.prismRayOne {
+  position: absolute;
+  top: -22%;
+  right: 6%;
+  width: 340px;
+  height: 150%;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.68) 0%,
+    rgba(165, 180, 252, 0.24) 48%,
+    transparent 100%
+  );
+  transform: rotate(-24deg);
+  filter: blur(18px);
+  pointer-events: none;
+  animation: rayDrift 9s ease-in-out infinite;
+}
+
+.prismRayTwo {
+  position: absolute;
+  top: -18%;
+  right: 26%;
+  width: 220px;
+  height: 140%;
+  background: linear-gradient(
+    180deg,
+    rgba(153, 246, 228, 0.35) 0%,
+    rgba(191, 219, 254, 0.2) 55%,
+    transparent 100%
+  );
+  transform: rotate(-24deg);
+  filter: blur(22px);
+  pointer-events: none;
+  animation: rayDriftReverse 11s ease-in-out infinite;
+}
+
+/* Rising colorful ambient sparkles */
+.sparkleDot {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  animation: sparkleFloat 6.5s ease-in-out infinite;
+}
+
+.sparkleRise {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  animation: particleRise 5.4s linear infinite;
+}
+
+/* Floating & hanging tag motion */
+.floatPrimary {
+  animation: floatY 6.4s ease-in-out infinite;
+}
+
+.floatSecondary {
+  animation: floatYReverse 7.6s ease-in-out infinite;
+}
+
+.floatTertiary {
+  animation: floatY 8.8s ease-in-out 1s infinite;
+}
+
+.hangTagLeft {
+  animation: hangSwayLeft 5.8s ease-in-out infinite;
+  transform-origin: top center;
+}
+
+.hangTagRight {
+  animation: hangSwayRight 6.4s ease-in-out 0.6s infinite;
+  transform-origin: top center;
+}
+
+/* Glowing node pulse & SVG circuit signal flow */
+.nodePulse {
+  animation: nodeBeat 2.6s ease-in-out infinite;
+}
+
+.circuitTraceFlow {
+  stroke-dasharray: 10 14;
+  animation: traceDash 2.4s linear infinite;
+}
+
+.circuitTraceFlowSlow {
+  stroke-dasharray: 8 16;
+  animation: traceDash 3.4s linear infinite;
+}
+
+.hubAura {
+  animation: hubBreath 4s ease-in-out infinite;
+}
+
+.progressFillAnimate {
+  transition: width 700ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Scroll reveal */
+.reveal {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition:
+    opacity 560ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 560ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.revealPending {
+  opacity: 0;
+  transform: translate3d(0, 20px, 0);
+}
+
+/* Keyframes */
+@keyframes floatY {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -9px, 0);
+  }
+}
+
+@keyframes floatYReverse {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, 8px, 0);
+  }
+}
+
+@keyframes hangSwayLeft {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(-3.5deg);
+  }
+  50% {
+    transform: translate3d(0, -7px, 0) rotate(-1.5deg);
+  }
+}
+
+@keyframes hangSwayRight {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(3deg);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0) rotate(1deg);
+  }
+}
+
+@keyframes rayDrift {
+  0%,
+  100% {
+    transform: rotate(-24deg) translate3d(0, 0, 0);
+    opacity: 0.78;
+  }
+  50% {
+    transform: rotate(-22deg) translate3d(18px, 10px, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes rayDriftReverse {
+  0%,
+  100% {
+    transform: rotate(-24deg) translate3d(0, 0, 0);
+    opacity: 0.65;
+  }
+  50% {
+    transform: rotate(-26deg) translate3d(-14px, 12px, 0);
+    opacity: 0.92;
+  }
+}
+
+@keyframes sparkleFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translate3d(6px, -14px, 0) scale(1.25);
+    opacity: 1;
+  }
+}
+
+@keyframes particleRise {
+  0% {
+    transform: translate3d(0, 18px, 0) scale(0.7);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.85;
+  }
+  80% {
+    opacity: 0.75;
+  }
+  100% {
+    transform: translate3d(0, -68px, 0) scale(1.1);
+    opacity: 0;
+  }
+}
+
+@keyframes nodeBeat {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(79, 70, 229, 0.35);
+  }
+  50% {
+    transform: scale(1.12);
+    box-shadow: 0 0 0 8px rgba(79, 70, 229, 0);
+  }
+}
+
+@keyframes traceDash {
+  to {
+    stroke-dashoffset: -48;
+  }
+}
+
+@keyframes hubBreath {
+  0%,
+  100% {
+    box-shadow:
+      0 18px 42px -12px rgba(79, 70, 229, 0.45),
+      0 0 0 0 rgba(99, 102, 241, 0.28);
+  }
+  50% {
+    box-shadow:
+      0 22px 52px -10px rgba(37, 99, 235, 0.52),
+      0 0 0 14px rgba(99, 102, 241, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prismRayOne,
+  .prismRayTwo,
+  .sparkleDot,
+  .sparkleRise,
+  .floatPrimary,
+  .floatSecondary,
+  .floatTertiary,
+  .hangTagLeft,
+  .hangTagRight,
+  .nodePulse,
+  .circuitTraceFlow,
+  .circuitTraceFlowSlow,
+  .hubAura {
+    animation: none !important;
+  }
+
+  .reveal,
+  .revealPending {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
 }

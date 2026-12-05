@@ -16,6 +16,7 @@ import {
   LogIn,
 } from 'lucide-react';
 import { useFest } from '@/context/FestContext';
+import { WhatsAppEnquiryButton } from '@/components/brand/WhatsAppEnquiryButton';
 import { auth } from '@/lib/firebase/client';
 import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
 
@@ -268,6 +269,13 @@ export function PlatformLoginForm() {
             <span>{submitting ? 'Verifying...' : 'Sign In'}</span>
           </button>
         </form>
+
+        <div className="mt-6 pt-5 border-t border-slate-800 space-y-2.5">
+          <p className="text-xs text-slate-400 text-center">
+            Need a new festival portal or login assistance?
+          </p>
+          <WhatsAppEnquiryButton variant="dark" label="WhatsApp Enquiry" />
+        </div>
       </div>
     </div>
   );

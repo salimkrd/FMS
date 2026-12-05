@@ -88,3 +88,26 @@ export function formatEnquirySummary(data: EnquiryFormData): string {
   lines.push('', 'Message:', normalized.message);
   return lines.join('\n');
 }
+
+export function buildEnquirySubject(data: EnquiryFormData): string {
+  const normalized = normalizeEnquiryData(data);
+  const org = normalized.institution || normalized.name || 'Festival';
+  return `FESTIO Enquiry — ${org}`;
+}
+
+export function buildEnquiryMailtoUrl(data: EnquiryFormData, recipientEmail: string): string {
+  const subject = encodeURIComponent(buildEnquirySubject(data));
+  const body = encodeURIComponent(formatEnquirySummary(data));
+  return `mailto:${encodeURIComponent(recipientEmail.trim())}?subject=${subject}&body=${body}`;
+}
+
+export function buildGmailComposeUrl(data: EnquiryFormData, recipientEmail: string): string {
+  const params = new URLSearchParams({
+    view: 'cm',
+    fs: '1',
+    to: recipientEmail.trim(),
+    su: buildEnquirySubject(data),
+    body: formatEnquirySummary(data),
+  });
+  return `https://mail.google.com/mail/?${params.toString()}`;
+}
