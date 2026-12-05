@@ -4,6 +4,9 @@ import { UNIFIED_STAFF_LOGIN_ROUTE } from "./src/lib/authRoutes";
 const nextConfig: NextConfig = {
   // Required by Google AI Studio / Cloud Run for a self-contained Node.js server.
   output: "standalone",
+  experimental: {
+    agentUpgrade: "security",
+  },
   serverExternalPackages: ["firebase-admin"],
   allowedDevOrigins: ["*.run.app", "localhost", "127.0.0.1"],
   async redirects() {
