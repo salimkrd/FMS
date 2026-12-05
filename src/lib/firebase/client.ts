@@ -38,13 +38,36 @@ if (typeof window !== 'undefined' || isFirebaseConfigured()) {
       const globalAny = globalThis as unknown as { _firebaseEmulatorsConnected?: boolean };
       if (isEmulatorEnabled && !globalAny._firebaseEmulatorsConnected) {
         try {
-          const authHost = process.env.NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST || '127.0.0.1:9099';
-          const [firestoreHost, firestorePort] = (process.env.NEXT_PUBLIC_FIRESTORE_EMULATOR_HOST || '127.0.0.1:8080').split(':');
-          const [storageHost, storagePort] = (process.env.NEXT_PUBLIC_FIREBASE_STORAGE_EMULATOR_HOST || '127.0.0.1:9199').split(':');
+          const resolveEmulatorEndpoint = (raw: string | undefined, fallback: string): [string, number] => {
+            const [rawHost, rawPort] = (raw || fallback).split(':');
+            const port = parseInt(rawPort || fallback.split(':')[1], 10);
+            const browserHost =
+              typeof window !== 'undefined' &&
+              (rawHost === '127.0.0.1' || rawHost === 'localhost') &&
+              window.location.hostname &&
+              window.location.hostname !== '127.0.0.1' &&
+              window.location.hostname !== 'localhost'
+                ? window.location.hostname
+                : rawHost;
+            return [browserHost, port];
+          };
 
-          if (auth) connectAuthEmulator(auth, `http://${authHost}`, { disableWarnings: true });
-          if (db) connectFirestoreEmulator(db, firestoreHost, parseInt(firestorePort, 10));
-          if (storage) connectStorageEmulator(storage, storageHost, parseInt(storagePort, 10));
+          const [authHost, authPort] = resolveEmulatorEndpoint(
+            process.env.NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST,
+            '127.0.0.1:9099'
+          );
+          const [firestoreHost, firestorePort] = resolveEmulatorEndpoint(
+            process.env.NEXT_PUBLIC_FIREBASE_FIRESTORE_EMULATOR_HOST,
+            '127.0.0.1:8080'
+          );
+          const [storageHost, storagePort] = resolveEmulatorEndpoint(
+            process.env.NEXT_PUBLIC_FIREBASE_STORAGE_EMULATOR_HOST,
+            '127.0.0.1:9199'
+          );
+
+          if (auth) connectAuthEmulator(auth, `http://${authHost}:${authPort}`, { disableWarnings: true });
+          if (db) connectFirestoreEmulator(db, firestoreHost, firestorePort);
+          if (storage) connectStorageEmulator(storage, storageHost, storagePort);
 
           globalAny._firebaseEmulatorsConnected = true;
           console.log('[Firebase Client] Successfully connected to Local Firebase Emulators');
