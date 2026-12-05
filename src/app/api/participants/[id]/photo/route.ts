@@ -1,10 +1,10 @@
-import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { AuthService } from '@/services/authService';
 import { getParticipantSession } from '@/services/participantPortalAuth';
-import { getAdminDb, getAdminStorage, syncWorkloadIdentityToken } from '@/lib/firebase/admin';
+import { getAdminDb, syncWorkloadIdentityToken } from '@/lib/firebase/admin';
 import { getAdminFestivalDoc, resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import { getFestivalStoragePath, type FestivalScopeTarget } from '@/lib/firebase/festivalScope';
+import { ObjectStorageService } from '@/services/objectStorageService';
 
 export const runtime = 'nodejs';
 
@@ -32,8 +32,7 @@ export async function POST(
 
     await syncWorkloadIdentityToken();
     const db = getAdminDb();
-    const storage = getAdminStorage();
-    if (!db || !storage) {
+    if (!db || !ObjectStorageService.isAvailable()) {
       return NextResponse.json({ error: 'Photo storage is currently unavailable.' }, { status: 503 });
     }
 
@@ -83,25 +82,17 @@ export async function POST(
       return NextResponse.json({ error: 'The selected file is not a valid image of the declared type.' }, { status: 400 });
     }
 
-    const bucket = storage.bucket();
-    if (!bucket.name) {
-      return NextResponse.json({ error: 'Firebase Storage bucket is not configured.' }, { status: 503 });
-    }
-
     const filePath = getFestivalStoragePath(scope, `participants/${id}/profile.${definition.extension}`);
+    const expectedParticipantPrefix = getFestivalStoragePath(scope, `participants/${id}/`);
     const previousStoragePath = typeof participant.photoStoragePath === 'string' ? participant.photoStoragePath : '';
-    const downloadToken = randomUUID();
-    const object = bucket.file(filePath);
-    await object.save(bytes, {
-      resumable: false,
-      metadata: {
-        contentType: mime,
-        cacheControl: 'private, max-age=3600',
-        metadata: { firebaseStorageDownloadTokens: downloadToken }
-      }
+    const uploaded = await ObjectStorageService.uploadObject({
+      storagePath: filePath,
+      bytes,
+      contentType: mime,
+      cacheControl: 'private, max-age=3600',
+      requestOrigin: req.nextUrl.origin,
     });
-
-    const photoUrl = `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(filePath)}?alt=media&token=${downloadToken}`;
+    const photoUrl = uploaded.url;
     await participantRef.update({
       photoUrl,
       photoUpdatedAt: new Date().toISOString(),
@@ -110,8 +101,8 @@ export async function POST(
 
     // Remove only a previous upload owned by this participant, after the new
     // photo URL has been committed successfully.
-    if (previousStoragePath.startsWith(`participants/${id}/`) && previousStoragePath !== filePath) {
-      await bucket.file(previousStoragePath).delete({ ignoreNotFound: true }).catch(error => {
+    if (previousStoragePath.startsWith(expectedParticipantPrefix) && previousStoragePath !== filePath) {
+      await ObjectStorageService.deleteObject(previousStoragePath).catch(error => {
         console.warn('[ParticipantPhotoUpload] Old photo cleanup skipped:', error instanceof Error ? error.message : 'unknown');
       });
     }

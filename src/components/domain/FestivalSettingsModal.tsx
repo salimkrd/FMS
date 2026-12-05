@@ -2,10 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { useFest } from '@/context/FestContext';
-import { auth, storage } from '@/lib/firebase/client';
-import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
+import { auth } from '@/lib/firebase/client';
 import { normalizeFestivalSettings } from '@/domain/festivalSettings';
-import { getFestivalStoragePath } from '@/lib/firebase/festivalScope';
 import {
   PUBLIC_SECTION_KEYS,
   SUPPORTED_FESTIVAL_LOCALES,
@@ -40,7 +38,7 @@ interface Props {
 }
 
 export function FestivalSettingsModal({ isOpen, onClose, initialTab }: Props) {
-  const { theme, themeSyncState, updateTheme, festivalScope } = useFest();
+  const { theme, themeSyncState, updateTheme, scopedHeaders } = useFest();
   const [activeTab, setActiveTab] = useState<FestivalSettingsTab>(initialTab || 'identity');
 
   useEffect(() => {
@@ -237,7 +235,6 @@ export function FestivalSettingsModal({ isOpen, onClose, initialTab }: Props) {
 
       if (logoFile) {
         if (!auth?.currentUser) throw new Error('Sign in as Festival Admin to upload the logo.');
-        if (!storage) throw new Error('Firebase Storage is not configured for this environment.');
         const extensionByType: Record<string, string> = {
           'image/png': 'png',
           'image/jpeg': 'jpg',
@@ -263,16 +260,21 @@ export function FestivalSettingsModal({ isOpen, onClose, initialTab }: Props) {
         ) {
           throw new Error('Selected file content does not match its image type.');
         }
-        const logoPath = getFestivalStoragePath(
-          festivalScope,
-          'branding/festival-logo-' + crypto.randomUUID() + '.' + extension
-        );
-        const logoRef = ref(storage, logoPath);
-        const uploaded = await uploadBytes(logoRef, logoFile, {
-          contentType: logoFile.type,
-          customMetadata: { uploadedBy: auth.currentUser.uid },
+        const token = await auth.currentUser.getIdToken();
+        const formData = new FormData();
+        formData.append('file', logoFile);
+        formData.append('kind', 'logo');
+        formData.append('prefix', 'festival-logo');
+        const uploadRes = await fetch('/api/admin/storage/upload', {
+          method: 'POST',
+          headers: scopedHeaders({ Authorization: `Bearer ${token}` }),
+          body: formData,
         });
-        changes.logoUrl = await getDownloadURL(uploaded.ref);
+        const uploadData = await uploadRes.json().catch(() => ({}));
+        if (!uploadRes.ok || !uploadData.url) {
+          throw new Error(uploadData.error || 'Could not upload festival logo.');
+        }
+        changes.logoUrl = String(uploadData.url);
       }
 
       if (changes.logoUrl && !logoFile) {

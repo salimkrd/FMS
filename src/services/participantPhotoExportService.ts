@@ -1,6 +1,7 @@
 import { lookup } from 'node:dns/promises';
 import { request } from 'node:https';
 import { isIP } from 'node:net';
+import { ObjectStorageService, isValidStorageObjectPath } from '@/services/objectStorageService';
 
 const MAX_PHOTO_BYTES = 6 * 1024 * 1024;
 const ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
@@ -111,5 +112,14 @@ async function getPhoto(source: string, redirects: number): Promise<{ bytes: Buf
 }
 
 export async function loadParticipantPhotoForExport(source: string): Promise<{ bytes: Buffer; contentType: string }> {
+  const trimmed = (source || '').trim();
+  if (trimmed.startsWith('/api/storage/object?') || trimmed.includes('/api/storage/object?key=')) {
+    const parsed = new URL(trimmed, 'https://localhost');
+    const key = (parsed.searchParams.get('key') || '').trim();
+    if (isValidStorageObjectPath(key)) {
+      const obj = await ObjectStorageService.readObject(key);
+      if (obj) return obj;
+    }
+  }
   return getPhoto(source, 0);
 }

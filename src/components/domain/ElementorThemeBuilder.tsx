@@ -3,8 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
-import { auth, storage } from '@/lib/firebase/client';
+import { auth } from '@/lib/firebase/client';
 import { FestivalFontPicker } from '@/components/domain/FestivalFontPicker';
 import {
   DEFAULT_FESTIVAL_NAME_FONT,
@@ -653,7 +652,7 @@ export function ElementorThemeBuilder({ festivalId }: { festivalId: string }) {
   };
 
   const uploadBrandingAsset = async (file: File, prefix: string): Promise<string | null> => {
-    if (!currentUser || !storage) return null;
+    if (!currentUser) return null;
     const extByType: Record<string, string> = {
       'image/png': 'png',
       'image/jpeg': 'jpg',
@@ -671,17 +670,28 @@ export function ElementorThemeBuilder({ festivalId }: { festivalId: string }) {
     setUploadingImage(true);
     setStatusMessage(null);
     try {
-      const storagePath = festival?.isLegacyRoot
-        ? `branding/${prefix}-${crypto.randomUUID()}.${ext}`
-        : `festivals/${festivalId}/branding/${prefix}-${crypto.randomUUID()}.${ext}`;
-      const storageRef = ref(storage, storagePath);
-      const uploaded = await uploadBytes(storageRef, file, {
-        contentType: file.type,
-        customMetadata: { uploadedBy: currentUser.uid },
+      const token = await currentUser.getIdToken();
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('kind', 'builder');
+      formData.append('prefix', prefix);
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${token}`,
+      };
+      if (festival && !festival.isLegacyRoot && festivalId) {
+        headers['x-festival-id'] = festivalId;
+      }
+      const res = await fetch('/api/admin/storage/upload', {
+        method: 'POST',
+        headers,
+        body: formData,
       });
-      const url = await getDownloadURL(uploaded.ref);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.url) {
+        throw new Error(data.error || 'Image upload failed.');
+      }
       setStatusMessage({ tone: 'success', text: 'Image uploaded cleanly into festival storage.' });
-      return url;
+      return String(data.url);
     } catch (err: unknown) {
       setStatusMessage({
         tone: 'error',

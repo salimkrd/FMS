@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { getAdminDb, getAdminStorage } from '@/lib/firebase/admin';
+import { getAdminDb } from '@/lib/firebase/admin';
 import { getAdminFestivalCollection, getAdminFestivalDoc } from '@/lib/firebase/festivalApiScope';
 import { getFestivalStoragePath, resolveFestivalScope, type FestivalScopeTarget } from '@/lib/firebase/festivalScope';
 import { AuthService } from '@/services/authService';
+import { ObjectStorageService } from '@/services/objectStorageService';
 import { isGalleryAlbumId, isGalleryStatus, type GalleryAlbumId, type GalleryImage, type GalleryStatus } from '@/domain/gallery';
 
 function database() {
@@ -85,6 +86,7 @@ export class GalleryService {
       caption: unknown;
       altText: unknown;
       scope?: FestivalScopeTarget;
+      requestOrigin?: string | null;
     },
   ): Promise<GalleryImage> {
     const admin = await AuthService.assertAdmin(adminIdToken);
@@ -98,26 +100,21 @@ export class GalleryService {
     const altText = cleanText(input.altText || title, 'Alternative text', 300, true);
     if (!input.bytes.length) throw new Error('Validation error: The selected image is empty.');
 
-    const storage = getAdminStorage();
-    if (!storage) throw new Error('Gallery image storage is unavailable. Please try again later.');
-    const bucket = storage.bucket();
-    if (!bucket.name) throw new Error('Gallery image storage bucket is not configured.');
+    if (!ObjectStorageService.isAvailable()) {
+      throw new Error('Gallery image storage is unavailable. Please try again later.');
+    }
 
     const id = randomUUID();
     const storagePath = getFestivalStoragePath(scope, `gallery/${input.albumId}/${id}.${input.extension}`);
-    const downloadToken = randomUUID();
-    const object = bucket.file(storagePath);
-    const imageUrl = `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(storagePath)}?alt=media&token=${downloadToken}`;
-    const now = new Date().toISOString();
-
-    await object.save(input.bytes, {
-      resumable: false,
-      metadata: {
-        contentType: input.mimeType,
-        cacheControl: 'public, max-age=31536000, immutable',
-        metadata: { firebaseStorageDownloadTokens: downloadToken },
-      },
+    const uploaded = await ObjectStorageService.uploadObject({
+      storagePath,
+      bytes: input.bytes,
+      contentType: input.mimeType,
+      cacheControl: 'public, max-age=31536000, immutable',
+      requestOrigin: input.requestOrigin,
     });
+    const imageUrl = uploaded.url;
+    const now = new Date().toISOString();
 
     const record = {
       albumId: input.albumId,
@@ -137,7 +134,7 @@ export class GalleryService {
     try {
       await getAdminFestivalDoc(database(), scope, 'galleryImages', id).set(record);
     } catch (error) {
-      await object.delete({ ignoreNotFound: true }).catch(() => undefined);
+      await ObjectStorageService.deleteObject(storagePath).catch(() => undefined);
       throw error;
     }
 
@@ -242,8 +239,7 @@ export class GalleryService {
     const storagePath = snapshot.data()?.storagePath;
     const expectedPrefix = getFestivalStoragePath(scope, 'gallery/');
     if (typeof storagePath === 'string' && storagePath.startsWith(expectedPrefix)) {
-      const storage = getAdminStorage();
-      if (storage) await storage.bucket().file(storagePath).delete({ ignoreNotFound: true });
+      await ObjectStorageService.deleteObject(storagePath);
     }
     await ref.delete();
   }

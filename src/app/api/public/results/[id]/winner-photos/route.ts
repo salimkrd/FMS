@@ -7,8 +7,10 @@ export const revalidate = 0;
 
 function safePublicPhotoUrl(value: unknown): string | null {
   if (typeof value !== 'string' || !value.trim()) return null;
+  const trimmed = value.trim();
+  if (trimmed.startsWith('/api/storage/object?key=')) return trimmed;
   try {
-    const url = new URL(value.trim());
+    const url = new URL(trimmed);
     if (url.protocol !== 'https:' || url.username || url.password) return null;
     return url.toString();
   } catch {
@@ -97,7 +99,7 @@ export async function GET(
     return NextResponse.json({ photos }, {
       headers: {
         'Cache-Control': 'public, max-age=30, s-maxage=30, stale-while-revalidate=60',
-        'Vary': 'Accept-Encoding',
+        'Vary': 'Accept-Encoding, x-festival-id',
       },
     });
   } catch {

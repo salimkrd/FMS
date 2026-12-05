@@ -9,7 +9,10 @@ export const runtime = 'nodejs';
 export const maxDuration = 60;
 
 const noStore = { 'Cache-Control': 'no-store, max-age=0' };
-const publicCache = { 'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=300' };
+const publicCache = {
+  'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=300',
+  Vary: 'x-festival-id',
+};
 
 const IMAGE_TYPES = {
   'image/jpeg': {
@@ -140,6 +143,7 @@ export async function POST(request: NextRequest) {
       caption: form.get('caption') || '',
       altText: form.get('altText') || form.get('title'),
       scope,
+      requestOrigin: request.nextUrl.origin,
     });
     return NextResponse.json({ image }, { status: 201, headers: noStore });
   } catch (error) {

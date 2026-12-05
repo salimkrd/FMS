@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
     const logo = await loadParticipantPhotoForExport(logoUrl);
     return new NextResponse(new Uint8Array(logo.bytes), {
       headers: { 'Content-Type': logo.contentType, 'Content-Disposition': 'inline',
-        'Cache-Control': 'public, max-age=30', 'X-Content-Type-Options': 'nosniff' }
+        'Cache-Control': 'public, max-age=30', Vary: 'x-festival-id', 'X-Content-Type-Options': 'nosniff' }
     });
   } catch {
     return NextResponse.json({ error: 'Festival logo is unavailable for export.' }, { status: 503 });
