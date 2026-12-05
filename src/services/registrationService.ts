@@ -7,6 +7,28 @@ import { isParticipantEligibleForCategory } from '@/domain/eligibility';
 import { Category, Participant } from '@/types/fest';
 import { FirestoreRegistration } from '@/types/firestore';
 
+type RegistrationStatus = 'APPROVED' | 'PENDING' | 'REJECTED' | 'CANCELLED';
+
+function extractRegistrationParticipantIds(data: Record<string, unknown>): string[] {
+  const leaderOrSolo = typeof data.participantId === 'string' && data.participantId.trim()
+    ? data.participantId.trim()
+    : (typeof data.groupLeaderId === 'string' && data.groupLeaderId.trim() ? data.groupLeaderId.trim() : '');
+  const groupMembers = Array.isArray(data.groupMembers) ? data.groupMembers : [];
+  const groupMemberIds = Array.isArray(data.groupMemberIds) ? data.groupMemberIds : [];
+  return Array.from(new Set(
+    [leaderOrSolo, ...groupMembers, ...groupMemberIds]
+      .map(value => (typeof value === 'string' ? value.trim() : ''))
+      .filter(Boolean)
+  ));
+}
+
+function registrationHasParticipant(data: Record<string, unknown>, participantId: string): boolean {
+  return data.participantId === participantId ||
+    data.groupLeaderId === participantId ||
+    (Array.isArray(data.groupMembers) && data.groupMembers.includes(participantId)) ||
+    (Array.isArray(data.groupMemberIds) && data.groupMemberIds.includes(participantId));
+}
+
 interface CreateRegistrationInput {
   competitionId: string;
   participantId?: string;
@@ -260,6 +282,311 @@ export class RegistrationService {
       });
 
       return registrations;
+    });
+  }
+
+  /**
+   * Lists registration IDs currently locked because they have a Green Room
+   * assignment. Never exposes Code Letters so Team Managers can inspect lock
+   * state without breaching Green Room anonymity.
+   */
+  static async getLockedRegistrationIds(
+    idToken: string,
+    scopeOverride?: FestivalScopeTarget
+  ): Promise<string[]> {
+    const caller = await AuthService.verifySession(idToken);
+    if (!['ADMIN', 'SUPER_ADMIN', 'GREEN_ROOM_STAFF', 'TEAM_MANAGER'].includes(caller.role)) {
+      throw new Error('Unauthorized: Insufficient permissions to inspect registration lock state.');
+    }
+    const scope = scopeOverride ?? resolveFestivalScope(
+      caller.festivalId ? { id: caller.festivalId, slug: caller.festivalSlug, isLegacyRoot: false } : null
+    );
+    const db = getAdminDb();
+    if (!db) return [];
+
+    const col = getAdminFestivalCollection(db, scope, 'greenRoomAssignments');
+    const snap = caller.role === 'TEAM_MANAGER' && caller.teamId
+      ? await col.where('teamId', '==', caller.teamId).get()
+      : caller.role === 'TEAM_MANAGER'
+        ? null
+        : await col.get();
+
+    if (!snap) return [];
+
+    const ids = new Set<string>();
+    snap.docs.forEach(doc => {
+      const regId = String(doc.data().registrationId || '').trim();
+      if (regId) ids.add(regId);
+    });
+    return Array.from(ids);
+  }
+
+  /**
+   * Atomically revokes/deletes a registration ONLY if it has NOT been assigned
+   * a Green Room Code Letter and is NOT referenced by any competition result.
+   */
+  static async deleteRegistration(
+    idToken: string,
+    registrationId: string,
+    scopeOverride?: FestivalScopeTarget
+  ): Promise<{ deleted: boolean; registrationId: string; competitionId?: string; wasApproved?: boolean; affectedParticipantIds?: string[] }> {
+    const caller = await AuthService.verifySession(idToken);
+    if (!['ADMIN', 'SUPER_ADMIN', 'TEAM_MANAGER'].includes(caller.role)) {
+      throw new Error('Unauthorized: Only administrators or assigned team managers can delete registrations.');
+    }
+
+    const scope = scopeOverride ?? resolveFestivalScope(
+      caller.festivalId ? { id: caller.festivalId, slug: caller.festivalSlug, isLegacyRoot: false } : null
+    );
+    const db = getAdminDb();
+    if (!db) throw new Error('Database Unavailable: Cannot delete registration.');
+    if (!registrationId?.trim()) {
+      throw new Error('Validation Error: registrationId is required.');
+    }
+
+    const regRef = getAdminFestivalDoc(db, scope, 'registrations', registrationId);
+
+    return db.runTransaction(async transaction => {
+      const regSnap = await transaction.get(regRef);
+      if (!regSnap.exists) {
+        return { deleted: false, registrationId };
+      }
+
+      const regData = regSnap.data() as Record<string, unknown>;
+      const teamId = String(regData.teamId || '').trim();
+      if (caller.role === 'TEAM_MANAGER') {
+        if (!caller.teamId || caller.teamId !== teamId) {
+          throw new Error('Unauthorized: Cross-team access denied while deleting registration.');
+        }
+        const teamDoc = await transaction.get(getAdminFestivalDoc(db, scope, 'teams', teamId));
+        if (teamDoc.exists && teamDoc.data()?.status === 'DISABLED') {
+          throw new Error('Unauthorized: Team contingent is currently disabled by fest administration.');
+        }
+      }
+
+      const targetCompId = String(regData.competitionId || '').trim();
+      const wasApproved = regData.status === 'APPROVED' || !regData.status;
+      const affectedParticipantIds = extractRegistrationParticipantIds(regData);
+
+      const deterministicAssignmentRef = targetCompId
+        ? getAdminFestivalDoc(db, scope, 'greenRoomAssignments', `${targetCompId}_${registrationId}`)
+        : null;
+      const assignmentQuery = getAdminFestivalCollection(db, scope, 'greenRoomAssignments')
+        .where('registrationId', '==', registrationId);
+      const resultsQuery = targetCompId
+        ? getAdminFestivalCollection(db, scope, 'results').where('competitionId', '==', targetCompId)
+        : null;
+      const compRegsQuery = targetCompId
+        ? getAdminFestivalCollection(db, scope, 'registrations').where('competitionId', '==', targetCompId)
+        : null;
+
+      const [detAssignSnap, assignQuerySnap, resultsSnap, compRegsSnap, compSnap, ...partSnaps] = await Promise.all([
+        deterministicAssignmentRef ? transaction.get(deterministicAssignmentRef) : Promise.resolve(null),
+        transaction.get(assignmentQuery),
+        resultsQuery ? transaction.get(resultsQuery) : Promise.resolve(null),
+        compRegsQuery ? transaction.get(compRegsQuery) : Promise.resolve(null),
+        targetCompId && wasApproved
+          ? transaction.get(getAdminFestivalDoc(db, scope, 'competitions', targetCompId))
+          : Promise.resolve(null),
+        ...affectedParticipantIds.map(pId => transaction.get(getAdminFestivalDoc(db, scope, 'participants', pId)))
+      ]);
+
+      const assignedDoc = detAssignSnap?.exists ? detAssignSnap : assignQuerySnap.docs[0];
+      if (assignedDoc && assignedDoc.exists) {
+        const codeLetter = String(assignedDoc.data()?.codeLetter || '').trim();
+        throw new Error(
+          `Validation Error: Cannot delete registration "${String(regData.code || registrationId)}" because it is already assigned in the Green Room${codeLetter ? ` (Code Letter ${codeLetter})` : ''}.`
+        );
+      }
+
+      if (resultsSnap) {
+        const referencedInResult = resultsSnap.docs.some(doc => {
+          const ranks = doc.data()?.ranks;
+          return Array.isArray(ranks) && ranks.some((rank: unknown) =>
+            Boolean(rank && typeof rank === 'object' && (rank as Record<string, unknown>).registrationId === registrationId)
+          );
+        });
+        if (referencedInResult) {
+          throw new Error(
+            `Validation Error: Cannot delete registration "${String(regData.code || registrationId)}" because competition results already reference it.`
+          );
+        }
+      }
+
+      const otherActiveCompRegs = compRegsSnap
+        ? compRegsSnap.docs
+            .filter(doc => doc.id !== registrationId)
+            .map(doc => doc.data() as Record<string, unknown>)
+            .filter(data => data.status !== 'REJECTED' && data.status !== 'CANCELLED')
+        : [];
+
+      transaction.delete(regRef);
+
+      if (wasApproved && compSnap && compSnap.exists) {
+        const currentEntries = Number(compSnap.data()?.entriesCount ?? 0);
+        transaction.update(getAdminFestivalDoc(db, scope, 'competitions', targetCompId), {
+          entriesCount: Math.max(0, currentEntries - 1)
+        });
+      }
+
+      partSnaps.forEach((pSnap, idx) => {
+        if (pSnap.exists && targetCompId) {
+          const pId = affectedParticipantIds[idx];
+          const hasOtherActive = otherActiveCompRegs.some(other => registrationHasParticipant(other, pId));
+          if (!hasOtherActive) {
+            const existingEvents: string[] = Array.isArray(pSnap.data()?.registeredEventIds)
+              ? (pSnap.data()!.registeredEventIds as string[])
+              : [];
+            transaction.update(getAdminFestivalDoc(db, scope, 'participants', pId), {
+              registeredEventIds: existingEvents.filter(eId => eId !== targetCompId)
+            });
+          }
+        }
+      });
+
+      return {
+        deleted: true,
+        registrationId,
+        competitionId: targetCompId || undefined,
+        wasApproved,
+        affectedParticipantIds
+      };
+    });
+  }
+
+  /**
+   * Updates registration status while preventing downgrading any registration
+   * already checked into the Green Room away from APPROVED.
+   */
+  static async updateRegistrationStatus(
+    idToken: string,
+    registrationId: string,
+    status: RegistrationStatus,
+    scopeOverride?: FestivalScopeTarget
+  ): Promise<{ registrationId: string; status: RegistrationStatus; competitionId?: string; prevStatus?: string; affectedParticipantIds?: string[] }> {
+    const admin = await AuthService.assertAdmin(idToken);
+    const scope = scopeOverride ?? resolveFestivalScope(
+      admin.festivalId ? { id: admin.festivalId, slug: admin.festivalSlug, isLegacyRoot: false } : null
+    );
+    const db = getAdminDb();
+    if (!db) throw new Error('Database Unavailable: Cannot update registration status.');
+    if (!registrationId?.trim()) {
+      throw new Error('Validation Error: registrationId is required.');
+    }
+
+    const regRef = getAdminFestivalDoc(db, scope, 'registrations', registrationId);
+
+    return db.runTransaction(async transaction => {
+      const regSnap = await transaction.get(regRef);
+      if (!regSnap.exists) {
+        throw new Error(`Validation Error: Registration "${registrationId}" was not found.`);
+      }
+
+      const regData = regSnap.data() as Record<string, unknown>;
+      const prevStatus = String(regData.status || 'PENDING');
+      const targetCompId = String(regData.competitionId || '').trim();
+      const affectedParticipantIds = extractRegistrationParticipantIds(regData);
+
+      if (prevStatus === status) {
+        return {
+          registrationId,
+          status,
+          competitionId: targetCompId || undefined,
+          prevStatus,
+          affectedParticipantIds
+        };
+      }
+
+      const detAssignRef = targetCompId && status !== 'APPROVED'
+        ? getAdminFestivalDoc(db, scope, 'greenRoomAssignments', `${targetCompId}_${registrationId}`)
+        : null;
+      const assignQuery = status !== 'APPROVED'
+        ? getAdminFestivalCollection(db, scope, 'greenRoomAssignments').where('registrationId', '==', registrationId)
+        : null;
+      const compRegsQuery = targetCompId
+        ? getAdminFestivalCollection(db, scope, 'registrations').where('competitionId', '==', targetCompId)
+        : null;
+
+      const wasApproved = prevStatus === 'APPROVED';
+      const isApproved = status === 'APPROVED';
+
+      const [detAssignSnap, assignQuerySnap, compRegsSnap, compSnap, ...partSnaps] = await Promise.all([
+        detAssignRef ? transaction.get(detAssignRef) : Promise.resolve(null),
+        assignQuery ? transaction.get(assignQuery) : Promise.resolve(null),
+        compRegsQuery ? transaction.get(compRegsQuery) : Promise.resolve(null),
+        targetCompId && wasApproved !== isApproved
+          ? transaction.get(getAdminFestivalDoc(db, scope, 'competitions', targetCompId))
+          : Promise.resolve(null),
+        ...affectedParticipantIds.map(pId => transaction.get(getAdminFestivalDoc(db, scope, 'participants', pId)))
+      ]);
+
+      if (status !== 'APPROVED') {
+        const assignedDoc = detAssignSnap?.exists ? detAssignSnap : assignQuerySnap?.docs[0];
+        if (assignedDoc && assignedDoc.exists) {
+          const codeLetter = String(assignedDoc.data()?.codeLetter || '').trim();
+          throw new Error(
+            `Validation Error: Cannot change status to ${status} because this registration is already assigned in the Green Room${codeLetter ? ` (Code Letter ${codeLetter})` : ''}.`
+          );
+        }
+      }
+
+      const otherActiveCompRegs = compRegsSnap
+        ? compRegsSnap.docs
+            .filter(doc => doc.id !== registrationId)
+            .map(doc => doc.data() as Record<string, unknown>)
+            .filter(data => data.status !== 'REJECTED' && data.status !== 'CANCELLED')
+        : [];
+
+      transaction.update(regRef, { status });
+
+      if (wasApproved && !isApproved && compSnap && compSnap.exists) {
+        const currentEntries = Number(compSnap.data()?.entriesCount ?? 0);
+        transaction.update(getAdminFestivalDoc(db, scope, 'competitions', targetCompId), {
+          entriesCount: Math.max(0, currentEntries - 1)
+        });
+      } else if (!wasApproved && isApproved && compSnap && compSnap.exists) {
+        const currentEntries = Number(compSnap.data()?.entriesCount ?? 0);
+        transaction.update(getAdminFestivalDoc(db, scope, 'competitions', targetCompId), {
+          entriesCount: currentEntries + 1
+        });
+      }
+
+      if (status === 'REJECTED' || status === 'CANCELLED') {
+        partSnaps.forEach((pSnap, idx) => {
+          if (pSnap.exists && targetCompId) {
+            const pId = affectedParticipantIds[idx];
+            const hasOtherActive = otherActiveCompRegs.some(other => registrationHasParticipant(other, pId));
+            if (!hasOtherActive) {
+              const existingEvents: string[] = Array.isArray(pSnap.data()?.registeredEventIds)
+                ? (pSnap.data()!.registeredEventIds as string[])
+                : [];
+              transaction.update(getAdminFestivalDoc(db, scope, 'participants', pId), {
+                registeredEventIds: existingEvents.filter(eId => eId !== targetCompId)
+              });
+            }
+          }
+        });
+      } else if (status === 'APPROVED' || status === 'PENDING') {
+        partSnaps.forEach((pSnap, idx) => {
+          if (pSnap.exists && targetCompId) {
+            const pId = affectedParticipantIds[idx];
+            const existingEvents: string[] = Array.isArray(pSnap.data()?.registeredEventIds)
+              ? (pSnap.data()!.registeredEventIds as string[])
+              : [];
+            transaction.update(getAdminFestivalDoc(db, scope, 'participants', pId), {
+              registeredEventIds: Array.from(new Set([...existingEvents, targetCompId]))
+            });
+          }
+        });
+      }
+
+      return {
+        registrationId,
+        status,
+        competitionId: targetCompId || undefined,
+        prevStatus,
+        affectedParticipantIds
+      };
     });
   }
 }

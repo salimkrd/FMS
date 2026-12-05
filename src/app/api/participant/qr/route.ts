@@ -10,16 +10,17 @@ export async function GET(req: NextRequest) {
     if (!session) return NextResponse.json({ error: 'Authentication required.' }, { status: 401 });
     const bib = session.data.bib;
     if (typeof bib !== 'string' || !bib) {
-      return NextResponse.json({ error: 'Participant has no assigned bib number.' }, { status: 400 });
+      return NextResponse.json({ error: 'Participant has no assigned chest number.' }, { status: 400 });
     }
     const regsCol = getAdminFestivalCollection(session.db, session.scope, 'registrations');
-    const [soloRegistrations, leaderRegistrations, legacyGroupRegistrations] = await Promise.all([
+    const [soloRegistrations, leaderRegistrations, groupMemberRegistrations, legacyGroupRegistrations] = await Promise.all([
       regsCol.where('participantId', '==', session.id).get(),
       regsCol.where('groupLeaderId', '==', session.id).get(),
+      regsCol.where('groupMemberIds', 'array-contains', session.id).get(),
       regsCol.where('groupMembers', 'array-contains', session.id).get()
     ]);
     const registrationDocs = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
-    [...soloRegistrations.docs, ...leaderRegistrations.docs, ...legacyGroupRegistrations.docs]
+    [...soloRegistrations.docs, ...leaderRegistrations.docs, ...groupMemberRegistrations.docs, ...legacyGroupRegistrations.docs]
       .forEach(registration => registrationDocs.set(registration.id, registration));
     const registeredCompetitionsCount = countParticipantRegisteredCompetitions(
       Array.from(registrationDocs.values(), registration => registration.data()),

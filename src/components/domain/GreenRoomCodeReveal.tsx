@@ -4,6 +4,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Printer, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
+import { GroupRosterDisplay } from '@/components/domain/GroupRosterDisplay';
+import { useFest } from '@/context/FestContext';
 import type { FirestoreGreenRoomAssignment } from '@/types/firestore';
 
 interface GreenRoomCodeRevealProps {
@@ -102,6 +104,7 @@ export const GreenRoomCodeReveal: React.FC<GreenRoomCodeRevealProps> = ({
   onClose,
   onPrint
 }) => {
+  const { participants, registrations } = useFest();
   const [phase, setPhase] = useState<RevealPhase>('rolling');
   const [rotation, setRotation] = useState(0);
   const [isSpinning, setIsSpinning] = useState(false);
@@ -117,9 +120,6 @@ export const GreenRoomCodeReveal: React.FC<GreenRoomCodeRevealProps> = ({
   useEffect(() => {
     if (!isOpen || !assignment) return;
 
-    let startTimer: ReturnType<typeof setTimeout> | undefined;
-    let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
-
     if (isExisting) {
       setRotation(finalRotation);
       setIsSpinning(false);
@@ -132,19 +132,19 @@ export const GreenRoomCodeReveal: React.FC<GreenRoomCodeRevealProps> = ({
     setRotation(0);
 
     // Allow the zero-degree state to paint before starting the 5-second transition.
-    startTimer = setTimeout(() => {
+    const startTimer = setTimeout(() => {
       setIsSpinning(true);
       setRotation(finalRotation);
     }, 50);
 
     // Transition-end is the normal completion signal; this is a defensive fallback.
-    fallbackTimer = setTimeout(() => {
+    const fallbackTimer = setTimeout(() => {
       setPhase('complete');
     }, SPIN_DURATION_MS + 700);
 
     return () => {
-      if (startTimer) clearTimeout(startTimer);
-      if (fallbackTimer) clearTimeout(fallbackTimer);
+      clearTimeout(startTimer);
+      clearTimeout(fallbackTimer);
     };
   }, [isOpen, assignment?.id, assignment?.codeLetter, isExisting, finalRotation]);
 
@@ -213,6 +213,16 @@ export const GreenRoomCodeReveal: React.FC<GreenRoomCodeRevealProps> = ({
                 <p className="mt-1 text-[11px] font-medium text-slate-500">
                   Chest #{assignment.chestNumber}
                 </p>
+              )}
+              {assignment.type === 'GROUP' && (
+                <GroupRosterDisplay
+                  source={assignment}
+                  fallbackSource={registrations.find(reg => reg.id === assignment.registrationId)}
+                  participants={participants}
+                  previewLimit={Infinity}
+                  compact
+                  className="mt-2.5"
+                />
               )}
             </div>
             {isExisting ? (

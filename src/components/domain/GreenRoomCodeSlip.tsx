@@ -76,6 +76,11 @@ export const GreenRoomCodeSlip: React.FC<GreenRoomCodeSlipProps> = ({
             <p className="text-[11px] text-[#526070] mt-0.5">
               Category: <strong>{assignment.categoryName}</strong> · Stage: <strong>{assignment.stageName}</strong>
             </p>
+            {assignment.type === 'GROUP' && (
+              <div className="mt-1.5 inline-flex items-center px-2 py-0.5 rounded bg-purple-50 text-purple-800 border border-purple-200 text-[10px] font-bold uppercase tracking-wide">
+                Group Entry{assignment.groupSize ? ` · ${assignment.groupSize} Members` : ''}
+              </div>
+            )}
           </div>
 
           {/* GIANT Code Letter Box */}

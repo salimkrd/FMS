@@ -275,7 +275,7 @@ export function ParticipantProfileEditor({ participantId, profile, onSaved }: Pr
               <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
                 <p className="text-[11px] leading-5 text-slate-600">
-                  Bib number, date of birth, team, category, ID status, registrations and results are protected and cannot be edited here.
+                  Chest number, date of birth, team, category, ID status, registrations and results are protected and cannot be edited here.
                 </p>
               </div>
 

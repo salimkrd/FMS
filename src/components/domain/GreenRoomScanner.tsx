@@ -19,7 +19,25 @@ interface Html5QrcodeInstance {
     onError: () => void
   ) => Promise<unknown>;
   stop: () => Promise<void>;
+  clear?: () => void;
   scanFile: (file: File, showImage?: boolean) => Promise<string>;
+}
+
+interface NativeBarcodeDetector {
+  detect: (source: ImageBitmapSource) => Promise<Array<{ rawValue?: string }>>;
+}
+
+async function decodeQrWithBarcodeDetector(file: File): Promise<string> {
+  const DetectorCtor = (globalThis as { BarcodeDetector?: new (opts: { formats: string[] }) => NativeBarcodeDetector }).BarcodeDetector;
+  if (!DetectorCtor || typeof createImageBitmap !== 'function') return '';
+  const bitmap = await createImageBitmap(file);
+  try {
+    const detector = new DetectorCtor({ formats: ['qr_code'] });
+    const barcodes = await detector.detect(bitmap);
+    return barcodes.find(item => typeof item.rawValue === 'string' && item.rawValue.trim())?.rawValue?.trim() || '';
+  } finally {
+    bitmap.close();
+  }
 }
 
 export const GreenRoomScanner: React.FC<GreenRoomScannerProps> = ({
@@ -33,18 +51,42 @@ export const GreenRoomScanner: React.FC<GreenRoomScannerProps> = ({
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
 
   const scannerRef = useRef<Html5QrcodeInstance | null>(null);
+  const fileScannerRef = useRef<Html5QrcodeInstance | null>(null);
   const readerElementId = 'green-room-qr-reader';
+  const fileReaderElementId = 'green-room-qr-file-reader';
   const fileInputRef = useRef<HTMLInputElement>(null);
   const lastScannedTimeRef = useRef<number>(0);
   const scanLockedRef = useRef(false);
+  const lockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isPausedRef = useRef(isProcessing || isPaused);
   const onScanSuccessRef = useRef(onScanSuccess);
-  isPausedRef.current = isProcessing || isPaused;
-  onScanSuccessRef.current = onScanSuccess;
+
+  useEffect(() => {
+    isPausedRef.current = isProcessing || isPaused;
+    onScanSuccessRef.current = onScanSuccess;
+  }, [isProcessing, isPaused, onScanSuccess]);
+
+  const emitDecodedQr = (decodedText: string) => {
+    scanLockedRef.current = true;
+    lastScannedTimeRef.current = Date.now();
+    if (lockTimerRef.current) clearTimeout(lockTimerRef.current);
+    // Ensure scanner never stays locked permanently if caller returns early before setting isProcessing.
+    lockTimerRef.current = setTimeout(() => {
+      if (!isPausedRef.current) scanLockedRef.current = false;
+    }, 2500);
+    setSuccessNotice('QR Code Captured. Verifying credentials...');
+    setTimeout(() => setSuccessNotice(''), 2000);
+    onScanSuccessRef.current(decodedText);
+  };
 
   const startScanner = async (desiredFacingMode = facingMode) => {
     if (isPausedRef.current) return;
     setErrorMessage('');
+    if (typeof window !== 'undefined' && (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia)) {
+      setCameraActive(false);
+      setErrorMessage('Camera requires HTTPS or localhost. Open via localhost/HTTPS or upload a QR photo below.');
+      return;
+    }
     try {
       const { Html5Qrcode } = await import('html5-qrcode');
 
@@ -69,11 +111,7 @@ export const GreenRoomScanner: React.FC<GreenRoomScannerProps> = ({
           const now = Date.now();
           // Debounce 2 seconds between scans of identical data
           if (!isPausedRef.current && !scanLockedRef.current && now - lastScannedTimeRef.current > 2000) {
-            scanLockedRef.current = true;
-            lastScannedTimeRef.current = now;
-            setSuccessNotice('QR Code Captured. Verifying credentials...');
-            setTimeout(() => setSuccessNotice(''), 2000);
-            onScanSuccessRef.current(decodedText);
+            emitDecodedQr(decodedText);
           }
         },
         () => {
@@ -122,21 +160,21 @@ export const GreenRoomScanner: React.FC<GreenRoomScannerProps> = ({
 
     setErrorMessage('');
     try {
-      const { Html5Qrcode } = await import('html5-qrcode');
-      const tempScanner = scannerRef.current || new Html5Qrcode(readerElementId);
-      scannerRef.current = tempScanner;
-
-      if (tempScanner.isScanning) {
-        await tempScanner.stop();
-        setCameraActive(false);
+      let decodedText = '';
+      try {
+        const { Html5Qrcode } = await import('html5-qrcode');
+        const tempScanner = fileScannerRef.current || new Html5Qrcode(fileReaderElementId);
+        fileScannerRef.current = tempScanner;
+        decodedText = await tempScanner.scanFile(file, false);
+      } catch {
+        // Fallback to native BarcodeDetector when available (often succeeds on full Digital ID card PNGs)
+        decodedText = await decodeQrWithBarcodeDetector(file).catch(() => '');
       }
 
-      const decodedText = await tempScanner.scanFile(file, true);
       if (decodedText) {
-        scanLockedRef.current = true;
-        setSuccessNotice('QR Code Captured. Verifying credentials...');
-        setTimeout(() => setSuccessNotice(''), 2000);
-        onScanSuccessRef.current(decodedText);
+        emitDecodedQr(decodedText);
+      } else {
+        setErrorMessage('Could not find a valid QR code in this image. Please upload the Digital ID PNG or a clear cropped QR photo.');
       }
     } catch (err: unknown) {
       console.warn('[GreenRoomScanner] File scan error:', err);
@@ -152,11 +190,13 @@ export const GreenRoomScanner: React.FC<GreenRoomScannerProps> = ({
 
   useEffect(() => {
     return () => {
+      if (lockTimerRef.current) clearTimeout(lockTimerRef.current);
       if (scannerRef.current && scannerRef.current.isScanning) {
         scannerRef.current.stop().catch(() => {}).finally(() => {
           scannerRef.current = null;
         });
       }
+      fileScannerRef.current = null;
     };
   }, []);
 
@@ -201,6 +241,7 @@ export const GreenRoomScanner: React.FC<GreenRoomScannerProps> = ({
       {/* Viewfinder Area */}
       <div className="w-full max-w-[340px] aspect-square relative rounded-xl overflow-hidden bg-neutral-900 border-2 border-dashed border-[#CBD5E1] flex items-center justify-center shadow-inner">
         <div id={readerElementId} className="w-full h-full object-cover" />
+        <div id={fileReaderElementId} className="hidden" aria-hidden="true" />
 
         {!cameraActive && (
           <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-neutral-900/90 text-white z-10">

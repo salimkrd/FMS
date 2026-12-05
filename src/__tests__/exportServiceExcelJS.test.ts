@@ -209,17 +209,17 @@ describe('ExportService - ExcelJS Official Winners Export', () => {
       'Category',
       'Event Type',
       '1st Place Winner',
-      '1st Bib',
+      '1st Chest No',
       '1st Team',
       '1st Grade',
       '1st Points',
       '2nd Place Winner',
-      '2nd Bib',
+      '2nd Chest No',
       '2nd Team',
       '2nd Grade',
       '2nd Points',
       '3rd Place Winner',
-      '3rd Bib',
+      '3rd Chest No',
       '3rd Team',
       '3rd Grade',
       '3rd Points',
@@ -232,17 +232,17 @@ describe('ExportService - ExcelJS Official Winners Export', () => {
       14, // Category
       10, // Event Type
       24, // 1st Place Winner
-      10, // 1st Bib
+      12, // 1st Chest No
       18, // 1st Team
       10, // 1st Grade
       10, // 1st Points
       24, // 2nd Place Winner
-      10, // 2nd Bib
+      12, // 2nd Chest No
       18, // 2nd Team
       10, // 2nd Grade
       10, // 2nd Points
       24, // 3rd Place Winner
-      10, // 3rd Bib
+      12, // 3rd Chest No
       18, // 3rd Team
       10, // 3rd Grade
       10, // 3rd Points

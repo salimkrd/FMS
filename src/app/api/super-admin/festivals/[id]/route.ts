@@ -47,6 +47,9 @@ export async function PATCH(
     if (body?.status !== undefined && !['DRAFT', 'ACTIVE', 'ARCHIVED'].includes(body.status)) {
       return NextResponse.json({ error: 'Invalid festival status.' }, { status: 400 });
     }
+    if (body?.themeBuilderEnabled !== undefined && typeof body.themeBuilderEnabled !== 'boolean') {
+      return NextResponse.json({ error: 'themeBuilderEnabled must be a boolean.' }, { status: 400 });
+    }
     const festival = await FestivalService.updateFestivalProfile(idToken, id, {
       ...(body?.status !== undefined ? { status: body.status } : {}),
       ...(body?.name !== undefined ? { name: String(body.name) } : {}),
@@ -55,6 +58,7 @@ export async function PATCH(
       ...(body?.timezone !== undefined ? { timezone: String(body.timezone) } : {}),
       ...(body?.defaultLocale !== undefined ? { defaultLocale: body.defaultLocale } : {}),
       ...(Array.isArray(body?.enabledLocales) ? { enabledLocales: body.enabledLocales } : {}),
+      ...(body?.themeBuilderEnabled !== undefined ? { themeBuilderEnabled: body.themeBuilderEnabled } : {}),
     });
     return NextResponse.json({ success: true, festival });
   } catch (err: unknown) {

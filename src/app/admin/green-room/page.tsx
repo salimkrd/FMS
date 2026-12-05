@@ -9,6 +9,7 @@ import { query, where, onSnapshot } from 'firebase/firestore';
 import { GreenRoomScanner } from '@/components/domain/GreenRoomScanner';
 import { GreenRoomCodeSlip } from '@/components/domain/GreenRoomCodeSlip';
 import { GreenRoomCodeReveal } from '@/components/domain/GreenRoomCodeReveal';
+import { GroupRosterDisplay } from '@/components/domain/GroupRosterDisplay';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
@@ -25,7 +26,7 @@ import {
 } from 'lucide-react';
 
 export default function GreenRoomPage() {
-  const { competitions, registrations, schedules, festCol, scopedHeaders } = useFest();
+  const { competitions, registrations, registrationsSyncState, participants, schedules, festCol, scopedHeaders } = useFest();
 
   const [selectedCompId, setSelectedCompId] = useState<string>('');
   const [competitionSearch, setCompetitionSearch] = useState<string>('');
@@ -39,6 +40,7 @@ export default function GreenRoomPage() {
   const [selectedManualRegistrationId, setSelectedManualRegistrationId] = useState<string>('');
   const [isCheckingIn, setIsCheckingIn] = useState<boolean>(false);
   const checkInInFlightRef = useRef(false);
+  const competitionPickerRef = useRef<HTMLDivElement>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Modals state
@@ -63,6 +65,18 @@ export default function GreenRoomPage() {
   const [isProvisioningStaff, setIsProvisioningStaff] = useState<boolean>(false);
 
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [rosterSearch, setRosterSearch] = useState<string>('');
+
+  useEffect(() => {
+    if (!competitionPickerOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (competitionPickerRef.current && !competitionPickerRef.current.contains(event.target as Node)) {
+        setCompetitionPickerOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => document.removeEventListener('mousedown', handlePointerDown);
+  }, [competitionPickerOpen]);
 
   // Restrict staff provisioning UI to Chief Administrator. The API separately
   // enforces this permission using authoritative Firestore role validation.
@@ -139,7 +153,7 @@ export default function GreenRoomPage() {
     return () => unsubscribe();
   }, [effectiveCompId, festCol]);
 
-  // Candidate matches for manual search
+  // Candidate matches for manual search (supports solo contestants as well as group leaders & members)
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q || !selectedCompetition) return [];
@@ -149,9 +163,17 @@ export default function GreenRoomPage() {
       const matchChest = (r.chestNumber || '').toLowerCase().includes(q);
       const matchCode = (r.code || '').toLowerCase().includes(q);
       const matchTeam = (r.teamName || '').toLowerCase().includes(q) || (r.teamCode || '').toLowerCase().includes(q);
-      return matchName || matchChest || matchCode || matchTeam;
+      const matchGroupMembers = (r.groupMemberSnapshots || []).some(member =>
+        (member.name || '').toLowerCase().includes(q) || (member.bib || '').toLowerCase().includes(q)
+      );
+      return matchName || matchChest || matchCode || matchTeam || matchGroupMembers;
     }).slice(0, 5);
   }, [searchQuery, currentCompRegistrations, selectedCompetition]);
+
+  const registrationById = useMemo(
+    () => new Map(currentCompRegistrations.map(registration => [registration.id, registration])),
+    [currentCompRegistrations]
+  );
 
   const selectedManualRegistration = useMemo(
     () => currentCompRegistrations.find(registration => registration.id === selectedManualRegistrationId) || null,
@@ -389,17 +411,44 @@ export default function GreenRoomPage() {
     }
   };
 
+  // Never display deleted or non-approved registrations in the Green Room lineup.
+  const validRoster = useMemo(() => {
+    if (registrationsSyncState === 'loading' && currentCompRegistrations.length === 0) {
+      return [];
+    }
+    return roster.filter(item => registrationById.has(item.registrationId));
+  }, [roster, registrationById, registrationsSyncState, currentCompRegistrations.length]);
+
+  const effectiveLoadingRoster =
+    loadingRoster || (registrationsSyncState === 'loading' && currentCompRegistrations.length === 0);
+
   // Stats calculation
   const totalEnrolled = currentCompRegistrations.length;
-  const checkedInCount = roster.length;
+  const checkedInCount = validRoster.length;
   const awaitingCount = Math.max(0, totalEnrolled - checkedInCount);
-  const onStageCount = roster.filter(r => r.status === 'ON_STAGE').length;
-  const completedCount = roster.filter(r => r.status === 'COMPLETED').length;
+  const onStageCount = validRoster.filter(r => r.status === 'ON_STAGE').length;
+  const completedCount = validRoster.filter(r => r.status === 'COMPLETED').length;
 
   const filteredRoster = useMemo(() => {
-    if (statusFilter === 'ALL') return roster;
-    return roster.filter(r => r.status === statusFilter);
-  }, [roster, statusFilter]);
+    const q = rosterSearch.trim().toLowerCase();
+    return validRoster.filter(item => {
+      if (statusFilter !== 'ALL' && item.status !== statusFilter) return false;
+      if (!q) return true;
+      const fallbackReg = registrationById.get(item.registrationId);
+      const snapshots = item.groupMemberSnapshots?.length
+        ? item.groupMemberSnapshots
+        : fallbackReg?.groupMemberSnapshots || [];
+      return [
+        item.codeLetter,
+        item.participantName,
+        item.teamName,
+        item.teamCode,
+        item.chestNumber,
+        item.registrationCode,
+        ...snapshots.flatMap(member => [member.name, member.bib])
+      ].some(value => String(value || '').toLowerCase().includes(q));
+    });
+  }, [validRoster, statusFilter, rosterSearch, registrationById]);
 
   return (
     <AdminLayout>
@@ -428,7 +477,7 @@ export default function GreenRoomPage() {
               <label htmlFor="comp-selector" className="text-[10px] uppercase font-bold text-[#526070] mb-1">
                 Active Competition Desk:
               </label>
-              <div className="relative w-full">
+              <div ref={competitionPickerRef} className="relative w-full">
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                   <input
@@ -657,7 +706,7 @@ export default function GreenRoomPage() {
                 <div className="relative">
                   <Input
                     label="Search Contestant or Group"
-                    placeholder="Search by Name, Bib #, Chest #, or Team..."
+                    placeholder="Search by Name, Chest #, Member, or Team..."
                     value={searchQuery}
                     onChange={(e) => {
                       setSearchQuery(e.target.value);
@@ -670,7 +719,7 @@ export default function GreenRoomPage() {
                   {searchResults.length > 0 && !selectedManualRegistration && (
                     <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-[#CBD5E1] rounded-xl shadow-lg z-30 overflow-hidden divide-y divide-[#E1E7EF]">
                       {searchResults.map((reg) => {
-                        const isAssigned = roster.some(r => r.registrationId === reg.id);
+                        const isAssigned = validRoster.some(r => r.registrationId === reg.id);
                         return (
                           <button
                             type="button"
@@ -687,6 +736,11 @@ export default function GreenRoomPage() {
                                 </span>
                               </span>
                               <span className="block text-[11px] text-[#526070] mt-0.5">{reg.teamName} ({reg.teamCode})</span>
+                              {reg.type === 'GROUP' && reg.groupMemberSnapshots?.length ? (
+                                <span className="block text-[11px] text-slate-600 mt-0.5 truncate">
+                                  Members: {reg.groupMemberSnapshots.map(member => member.bib ? `${member.name} (${member.bib})` : member.name).join(', ')}
+                                </span>
+                              ) : null}
                             </span>
 
                             {isAssigned ? (
@@ -715,6 +769,15 @@ export default function GreenRoomPage() {
                           {selectedManualRegistration.teamName} ({selectedManualRegistration.teamCode})
                           {selectedManualRegistration.chestNumber ? ` · Chest #${selectedManualRegistration.chestNumber}` : ''}
                         </p>
+                        {selectedManualRegistration.type === 'GROUP' && (
+                          <GroupRosterDisplay
+                            source={selectedManualRegistration}
+                            participants={participants}
+                            previewLimit={Infinity}
+                            compact
+                            className="mt-2.5"
+                          />
+                        )}
                       </div>
                       <button
                         type="button"
@@ -725,7 +788,7 @@ export default function GreenRoomPage() {
                         Change
                       </button>
                     </div>
-                    {roster.some(item => item.registrationId === selectedManualRegistration.id) && (
+                    {validRoster.some(item => item.registrationId === selectedManualRegistration.id) && (
                       <p className="mt-2 text-[11px] font-semibold text-emerald-700">
                         Already checked in — the existing Code Letter will be shown without reassignment.
                       </p>
@@ -746,7 +809,7 @@ export default function GreenRoomPage() {
                 >
                   {isCheckingIn
                     ? 'Checking In…'
-                    : selectedManualRegistration && roster.some(item => item.registrationId === selectedManualRegistration.id)
+                    : selectedManualRegistration && validRoster.some(item => item.registrationId === selectedManualRegistration.id)
                       ? 'View Existing Code Letter'
                       : 'Check In & Assign Random Code'}
                 </Button>
@@ -768,19 +831,31 @@ export default function GreenRoomPage() {
           <div className="min-w-0 xl:col-span-7 space-y-4">
             <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
               {/* Table Header & Filters */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E1E7EF]">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-[#E1E7EF]">
                 <div>
                   <h3 className="text-base font-extrabold text-[#111111]">Stage Entry Lineup</h3>
                   <p className="text-xs text-[#526070] mt-0.5">
-                    {roster.length} contestants checked into green room
+                    {validRoster.length} active contestants checked into green room
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full lg:w-auto">
+                  <div className="relative flex-1 sm:w-56">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="search"
+                      aria-label="Filter stage lineup"
+                      placeholder="Filter by Code, Name, Member..."
+                      value={rosterSearch}
+                      onChange={(e) => setRosterSearch(e.target.value)}
+                      className="w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] py-2 pl-8 pr-2.5 text-xs font-medium text-[#111111] placeholder:text-slate-400 focus:bg-white focus:border-[#2563EB] focus:outline-none"
+                    />
+                  </div>
                   <select
+                    aria-label="Filter lineup status"
                     value={statusFilter}
                     onChange={(e) => setStatusFilter(e.target.value)}
-                    className="px-2.5 py-1.5 bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg text-xs font-semibold text-[#111111]"
+                    className="px-3 py-2 bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg text-xs font-semibold text-[#111111] focus:bg-white focus:border-[#2563EB] focus:outline-none"
                   >
                     <option value="ALL">All Statuses</option>
                     <option value="CHECKED_IN">Waiting (Checked In)</option>
@@ -792,7 +867,7 @@ export default function GreenRoomPage() {
               </div>
 
               {/* Mobile roster cards */}
-              {!loadingRoster && filteredRoster.length > 0 && (
+              {!effectiveLoadingRoster && filteredRoster.length > 0 && (
                 <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3 md:hidden">
                   {filteredRoster.map((item) => (
                     <article key={item.id} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
@@ -803,6 +878,15 @@ export default function GreenRoomPage() {
                         </div>
                         <span className="shrink-0 rounded-lg border border-slate-200 bg-white px-2 py-1 font-mono text-[10px] text-slate-600">#{item.codeIndex + 1}</span>
                       </div>
+                      {item.type === 'GROUP' && (
+                        <GroupRosterDisplay
+                          source={item}
+                          fallbackSource={registrationById.get(item.registrationId)}
+                          participants={participants}
+                          previewLimit={2}
+                          compact
+                        />
+                      )}
                       <div className="flex items-center justify-between gap-2 text-xs text-slate-500"><span>{item.chestNumber ? `Chest #${item.chestNumber}` : item.registrationCode}</span><span>{new Date(item.checkedInAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>
                       <select value={item.status} onChange={(e) => handleUpdateStatus(item.registrationId, e.target.value as GreenRoomContestantStatus)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-100">
                         <option value="CHECKED_IN">Waiting (Checked In)</option><option value="ON_STAGE">On Stage</option><option value="COMPLETED">Completed</option><option value="ABSENT">Absent</option>
@@ -816,15 +900,15 @@ export default function GreenRoomPage() {
                 </div>
               )}
 
-              {(loadingRoster || filteredRoster.length === 0) && (
+              {(effectiveLoadingRoster || filteredRoster.length === 0) && (
                 <div className="mt-4 rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-10 text-center md:hidden">
-                  {loadingRoster ? <><div className="mx-auto mb-3 h-6 w-6 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" /><p className="text-xs font-medium text-slate-500">Syncing Green Room queue…</p></> : <><DoorOpen className="mx-auto mb-2 h-8 w-8 text-slate-400" /><p className="text-sm font-semibold text-slate-800">No contestants found</p><p className="mt-1 text-xs text-slate-500">Check in an approved contestant to begin the lineup.</p></>}
+                  {effectiveLoadingRoster ? <><div className="mx-auto mb-3 h-6 w-6 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" /><p className="text-xs font-medium text-slate-500">Syncing Green Room queue…</p></> : <><DoorOpen className="mx-auto mb-2 h-8 w-8 text-slate-400" /><p className="text-sm font-semibold text-slate-800">No contestants found</p><p className="mt-1 text-xs text-slate-500">Check in an approved contestant to begin the lineup.</p></>}
                 </div>
               )}
 
               {/* Contestants Table */}
               <div className="mt-4 hidden overflow-x-auto md:block">
-                {loadingRoster ? (
+                {effectiveLoadingRoster ? (
                   <div className="py-12 text-center text-xs text-[#526070]">
                     <div className="w-6 h-6 border-2 border-[#2563EB] border-t-transparent rounded-full animate-spin mx-auto mb-2" />
                     Synchronizing Green Room Queue...
@@ -881,6 +965,16 @@ export default function GreenRoomPage() {
                                   {item.chestNumber ? `#${item.chestNumber}` : item.registrationCode}
                                 </span>
                               </div>
+                              {item.type === 'GROUP' && (
+                                <GroupRosterDisplay
+                                  source={item}
+                                  fallbackSource={registrationById.get(item.registrationId)}
+                                  participants={participants}
+                                  previewLimit={2}
+                                  compact
+                                  className="mt-1.5"
+                                />
+                              )}
                             </td>
 
                             {/* Check-In Timestamp */}

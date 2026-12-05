@@ -495,6 +495,8 @@ export interface FestivalRecord {
   status: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
   isDefault: boolean;
   isLegacyRoot: boolean;
+  /** When true, the Festival Admin may access the Elementor Theme Builder for this festival. */
+  themeBuilderEnabled?: boolean;
   adminUid?: string;
   adminEmail?: string;
   createdAt: string;

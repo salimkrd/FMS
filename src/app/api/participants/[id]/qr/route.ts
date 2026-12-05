@@ -64,7 +64,7 @@ export async function GET(
 
     if (!bib) {
       return NextResponse.json(
-        { error: `Validation Error: Participant "${participantId}" lacks an assigned bib number.` },
+        { error: `Validation Error: Participant "${participantId}" lacks an assigned chest number.` },
         { status: 400 }
       );
     }
@@ -74,13 +74,14 @@ export async function GET(
 
     // 3. Count unique active competition registrations from the authoritative registration records.
     const regsCol = getAdminFestivalCollection(db, scope, 'registrations');
-    const [soloRegistrations, leaderRegistrations, legacyGroupRegistrations] = await Promise.all([
+    const [soloRegistrations, leaderRegistrations, groupMemberRegistrations, legacyGroupRegistrations] = await Promise.all([
       regsCol.where('participantId', '==', participantId).get(),
       regsCol.where('groupLeaderId', '==', participantId).get(),
+      regsCol.where('groupMemberIds', 'array-contains', participantId).get(),
       regsCol.where('groupMembers', 'array-contains', participantId).get()
     ]);
     const registrationDocs = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
-    [...soloRegistrations.docs, ...leaderRegistrations.docs, ...legacyGroupRegistrations.docs]
+    [...soloRegistrations.docs, ...leaderRegistrations.docs, ...groupMemberRegistrations.docs, ...legacyGroupRegistrations.docs]
       .forEach(registration => registrationDocs.set(registration.id, registration));
     const registeredCompetitionsCount = countParticipantRegisteredCompetitions(
       Array.from(registrationDocs.values(), registration => registration.data()),

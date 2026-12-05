@@ -934,7 +934,7 @@ export default function FestivalPublicHomePage() {
                                 <div>
                                   <h5 className="text-lg font-bold text-[#FFF8EE]">{matchedRecord.rank.candidateName}</h5>
                                   <p className="text-[13px] text-[#FFF8EE]/90 mt-0.5 font-medium">
-                                    Bib #{matchedRecord.rank.bib} • {matchedRecord.rank.teamName} • {matchedRecord.result.categoryName}
+                                    Chest #{matchedRecord.rank.bib} • {matchedRecord.rank.teamName} • {matchedRecord.result.categoryName}
                                   </p>
                                   <p className="text-sm font-semibold mt-1" style={{ color: 'var(--fest-accent, #FDBF0F)' }}>
                                     {matchedRecord.result.competitionName}
@@ -1082,7 +1082,7 @@ export default function FestivalPublicHomePage() {
                                     <div className="min-w-0">
                                       <h4 className="text-[13px] font-bold text-[#FFF8EE] truncate">{rk.candidateName}</h4>
                                       <p className="text-xs text-[#FFF8EE]/80 truncate">
-                                        Bib #{rk.bib} • {rk.teamName}
+                                        Chest #{rk.bib} • {rk.teamName}
                                       </p>
                                     </div>
                                   </div>

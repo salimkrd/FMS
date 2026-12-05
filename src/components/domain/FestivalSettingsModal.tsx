@@ -6,15 +6,10 @@ import { auth } from '@/lib/firebase/client';
 import { normalizeFestivalSettings } from '@/domain/festivalSettings';
 import {
   PUBLIC_SECTION_KEYS,
-  SUPPORTED_FESTIVAL_LOCALES,
-  isValidHexColor,
 } from '@/domain/platformConfig';
 import {
-  CURATED_COLOR_PRESETS,
-  FESTIVAL_LOCALE_META,
   PUBLIC_SECTION_LABELS,
   normalizePublicSections,
-  resolveEffectiveEnabledLocales,
 } from '@/domain/publicI18n';
 import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
@@ -23,13 +18,11 @@ import { FestivalFontPicker } from '@/components/domain/FestivalFontPicker';
 import { ScoringProfileLibrary } from '@/components/domain/ScoringProfileLibrary';
 import { DEFAULT_FESTIVAL_NAME_FONT } from '@/domain/festivalFonts';
 import type {
-  FestivalLocale,
-  LocalizedThemeContent,
   PublicSectionKey,
   PublicThemeSettings,
 } from '@/types/fest';
 
-export type FestivalSettingsTab = 'identity' | 'appearance' | 'sections' | 'languages' | 'scoring';
+export type FestivalSettingsTab = 'identity' | 'sections' | 'scoring';
 
 interface Props {
   isOpen: boolean;
@@ -57,35 +50,11 @@ export function FestivalSettingsModal({ isOpen, onClose, initialTab }: Props) {
     festivalEndDate: theme.festivalEndDate || '',
     tagline: theme.tagline || '',
     heroBannerText: theme.heroBannerText || '',
-    primaryColor: isValidHexColor(theme.primaryColor) ? theme.primaryColor : '#86152C',
-    secondaryColor: isValidHexColor(theme.secondaryColor) ? theme.secondaryColor : '#BA1912',
-    accentColor: isValidHexColor(theme.accentColor) ? theme.accentColor : '#FDBF0F',
-    surfaceColor: isValidHexColor(theme.surfaceColor) ? theme.surfaceColor : '#1B090B',
-    backgroundStyle: theme.backgroundStyle || 'clean-white',
-    cardStyle: theme.cardStyle || 'elevated',
-    containerMode: theme.containerMode || 'full-bleed',
-    heroLayout: theme.heroLayout || 'split',
-    containerRadius: theme.containerRadius || 'rounded',
-    containerBorderStyle: theme.containerBorderStyle || 'accent',
-    showHeroBadge: theme.showHeroBadge !== false,
-    showHeroStats: theme.showHeroStats !== false,
   });
 
   const [publicSections, setPublicSections] = useState<Record<PublicSectionKey, boolean>>(() =>
     normalizePublicSections(theme)
   );
-  const [enabledLocales, setEnabledLocales] = useState<FestivalLocale[]>(() =>
-    resolveEffectiveEnabledLocales(theme)
-  );
-  const [defaultLocale, setDefaultLocale] = useState<FestivalLocale>(
-    theme.defaultLocale && resolveEffectiveEnabledLocales(theme).includes(theme.defaultLocale)
-      ? theme.defaultLocale
-      : 'en'
-  );
-  const [localizedContent, setLocalizedContent] = useState<
-    Partial<Record<FestivalLocale, LocalizedThemeContent>>
-  >(() => ({ ...(theme.localizedContent || {}) }));
-  const [editingLocale, setEditingLocale] = useState<FestivalLocale>('ml');
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -111,7 +80,6 @@ export function FestivalSettingsModal({ isOpen, onClose, initialTab }: Props) {
 
   useEffect(() => {
     if (!isOpen || themeSyncState === 'loading') return;
-    const locales = resolveEffectiveEnabledLocales(theme);
     setForm({
       festivalName: theme.festivalName,
       festivalNameFont: theme.festivalNameFont || DEFAULT_FESTIVAL_NAME_FONT,
@@ -122,25 +90,8 @@ export function FestivalSettingsModal({ isOpen, onClose, initialTab }: Props) {
       festivalEndDate: theme.festivalEndDate || '',
       tagline: theme.tagline || '',
       heroBannerText: theme.heroBannerText || '',
-      primaryColor: isValidHexColor(theme.primaryColor) ? theme.primaryColor : '#86152C',
-      secondaryColor: isValidHexColor(theme.secondaryColor) ? theme.secondaryColor : '#BA1912',
-      accentColor: isValidHexColor(theme.accentColor) ? theme.accentColor : '#FDBF0F',
-      surfaceColor: isValidHexColor(theme.surfaceColor) ? theme.surfaceColor : '#1B090B',
-      backgroundStyle: theme.backgroundStyle || 'clean-white',
-      cardStyle: theme.cardStyle || 'elevated',
-      containerMode: theme.containerMode || 'full-bleed',
-      heroLayout: theme.heroLayout || 'split',
-      containerRadius: theme.containerRadius || 'rounded',
-      containerBorderStyle: theme.containerBorderStyle || 'accent',
-      showHeroBadge: theme.showHeroBadge !== false,
-      showHeroStats: theme.showHeroStats !== false,
     });
     setPublicSections(normalizePublicSections(theme));
-    setEnabledLocales(locales);
-    setDefaultLocale(
-      theme.defaultLocale && locales.includes(theme.defaultLocale) ? theme.defaultLocale : locales[0] || 'en'
-    );
-    setLocalizedContent({ ...(theme.localizedContent || {}) });
     setLogoFile(null);
     setSwitchToTextWordmark(false);
     setError(themeSyncState === 'error' ? 'Live festival settings could not be loaded. Refresh before editing.' : '');
@@ -159,34 +110,6 @@ export function FestivalSettingsModal({ isOpen, onClose, initialTab }: Props) {
     setSaved(false);
   };
 
-  const toggleLocaleEnabled = (locale: FestivalLocale) => {
-    setEnabledLocales(prev => {
-      const exists = prev.includes(locale);
-      if (exists && prev.length === 1) return prev;
-      const next = exists ? prev.filter(l => l !== locale) : [...prev, locale];
-      if (!next.includes(defaultLocale)) {
-        setDefaultLocale(next[0]);
-      }
-      return next;
-    });
-    setSaved(false);
-  };
-
-  const updateLocalizedField = (
-    locale: FestivalLocale,
-    field: keyof LocalizedThemeContent,
-    value: string
-  ) => {
-    setLocalizedContent(prev => ({
-      ...prev,
-      [locale]: {
-        ...(prev[locale] || {}),
-        [field]: value,
-      },
-    }));
-    setSaved(false);
-  };
-
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (saving) return;
@@ -194,36 +117,13 @@ export function FestivalSettingsModal({ isOpen, onClose, initialTab }: Props) {
       const identityChanges = normalizeFestivalSettings(
         logoFile ? { ...form, logoUrl: '' } : form
       );
-      if (
-        !isValidHexColor(form.primaryColor) ||
-        !isValidHexColor(form.secondaryColor) ||
-        !isValidHexColor(form.accentColor) ||
-        (form.surfaceColor && !isValidHexColor(form.surfaceColor))
-      ) {
-        throw new Error('Primary, Secondary, Accent, and Surface colors must be valid hex colors (e.g. #2563EB).');
-      }
 
       const changes: Partial<PublicThemeSettings> = {
         ...identityChanges,
         tagline: form.tagline.trim(),
         heroBannerText: form.heroBannerText.trim(),
-        primaryColor: form.primaryColor.trim(),
-        secondaryColor: form.secondaryColor.trim(),
-        accentColor: form.accentColor.trim(),
-        surfaceColor: form.surfaceColor.trim(),
-        backgroundStyle: form.backgroundStyle,
-        cardStyle: form.cardStyle,
-        containerMode: form.containerMode,
-        heroLayout: form.heroLayout,
-        containerRadius: form.containerRadius,
-        containerBorderStyle: form.containerBorderStyle,
-        showHeroBadge: form.showHeroBadge,
-        showHeroStats: form.showHeroStats,
         publicSections,
         showHouseChampionshipLeaderboard: publicSections.championship,
-        defaultLocale,
-        enabledLocales,
-        localizedContent,
         ...(switchToTextWordmark
           ? { brandWordmarkUrl: '', footerBrandWordmarkUrl: '' }
           : {}),
@@ -314,7 +214,7 @@ export function FestivalSettingsModal({ isOpen, onClose, initialTab }: Props) {
         if (!saving) onClose();
       }}
       title="Festival & Public Site Settings"
-      description="Festival Admin · Identity, Location, Theme Container, Mark & Point Systems & Multi-Language Controls"
+      description="Festival Admin · Identity, Location, Public Sections & Mark & Point Systems"
       maxWidth={activeTab === 'scoring' ? '4xl' : 'xl'}
       footer={
         <div className="w-full flex justify-end gap-2">
@@ -341,9 +241,7 @@ export function FestivalSettingsModal({ isOpen, onClose, initialTab }: Props) {
           {(
             [
               ['identity', 'Identity & Dates'],
-              ['appearance', 'Theme Container & Style'],
               ['sections', 'Public Sections'],
-              ['languages', 'Languages (en/ml/ar)'],
               ['scoring', 'Mark & Point Systems'],
             ] as const
           ).map(([tabId, tabLabel]) => (
@@ -541,175 +439,6 @@ export function FestivalSettingsModal({ isOpen, onClose, initialTab }: Props) {
           </div>
         )}
 
-        {activeTab === 'appearance' && (
-          <div className="space-y-4">
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
-              <p className="text-xs font-bold text-slate-900">Theme Container Configuration</p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="block space-y-1">
-                  <span className="text-xs font-semibold text-slate-700">Container Layout Mode</span>
-                  <select
-                    value={form.containerMode}
-                    onChange={e => change('containerMode', e.target.value as NonNullable<PublicThemeSettings['containerMode']>)}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
-                  >
-                    <option value="full-bleed">Full Width Edge-to-Edge</option>
-                    <option value="boxed">Boxed Framed Container</option>
-                    <option value="floating">Floating Section Containers</option>
-                  </select>
-                </label>
-
-                <label className="block space-y-1">
-                  <span className="text-xs font-semibold text-slate-700">Hero Container Alignment</span>
-                  <select
-                    value={form.heroLayout}
-                    onChange={e => change('heroLayout', e.target.value as NonNullable<PublicThemeSettings['heroLayout']>)}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
-                  >
-                    <option value="split">Split Showcase (Identity + Card)</option>
-                    <option value="centered">Centered Spotlight</option>
-                    <option value="compact">Compact Header Banner</option>
-                  </select>
-                </label>
-
-                <label className="block space-y-1">
-                  <span className="text-xs font-semibold text-slate-700">Container Corner Radius</span>
-                  <select
-                    value={form.containerRadius}
-                    onChange={e => change('containerRadius', e.target.value as NonNullable<PublicThemeSettings['containerRadius']>)}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
-                  >
-                    <option value="sharp">Sharp Corners</option>
-                    <option value="rounded">Rounded Corners</option>
-                    <option value="pill">Soft Pill Corners</option>
-                  </select>
-                </label>
-
-                <label className="block space-y-1">
-                  <span className="text-xs font-semibold text-slate-700">Container Border Style</span>
-                  <select
-                    value={form.containerBorderStyle}
-                    onChange={e => change('containerBorderStyle', e.target.value as NonNullable<PublicThemeSettings['containerBorderStyle']>)}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
-                  >
-                    <option value="accent">Accent Highlight Border</option>
-                    <option value="subtle">Subtle Neutral Border</option>
-                    <option value="none">Borderless</option>
-                  </select>
-                </label>
-              </div>
-
-              <div className="flex flex-wrap gap-5 pt-1">
-                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={form.showHeroBadge}
-                    onChange={e => change('showHeroBadge', e.target.checked)}
-                    className="h-4 w-4 accent-indigo-600"
-                  />
-                  <span>Show Host Badge in Hero Container</span>
-                </label>
-                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={form.showHeroStats}
-                    onChange={e => change('showHeroStats', e.target.checked)}
-                    className="h-4 w-4 accent-indigo-600"
-                  />
-                  <span>Show Live Summary Card in Hero</span>
-                </label>
-              </div>
-            </div>
-
-            <div>
-              <p className="text-xs font-bold text-slate-800 mb-2">Global Color Presets</p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {CURATED_COLOR_PRESETS.map(preset => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => {
-                      setForm(old => ({
-                        ...old,
-                        primaryColor: preset.primaryColor,
-                        secondaryColor: preset.secondaryColor,
-                        accentColor: preset.accentColor,
-                      }));
-                      setSaved(false);
-                    }}
-                    className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 hover:border-slate-400 cursor-pointer"
-                  >
-                    <span>{preset.name}</span>
-                    <span className="flex items-center gap-1">
-                      <span className="h-3.5 w-3.5 rounded-full" style={{ backgroundColor: preset.primaryColor }} />
-                      <span className="h-3.5 w-3.5 rounded-full" style={{ backgroundColor: preset.secondaryColor }} />
-                      <span className="h-3.5 w-3.5 rounded-full" style={{ backgroundColor: preset.accentColor }} />
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {(
-                [
-                  ['primaryColor', 'Primary Color'],
-                  ['secondaryColor', 'Secondary Color'],
-                  ['accentColor', 'Accent Color'],
-                ] as const
-              ).map(([field, label]) => (
-                <div key={field} className="rounded-xl border border-slate-200 p-3">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">{label}</label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="color"
-                      value={isValidHexColor(form[field]) ? form[field] : '#86152C'}
-                      onChange={e => change(field, e.target.value)}
-                      className="h-8 w-10 cursor-pointer rounded border border-slate-200"
-                    />
-                    <input
-                      type="text"
-                      value={form[field]}
-                      onChange={e => change(field, e.target.value)}
-                      className="w-full rounded border border-slate-200 px-2 py-1 text-xs font-mono"
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="block space-y-1">
-                <span className="text-xs font-semibold text-slate-700">Background Style</span>
-                <select
-                  value={form.backgroundStyle}
-                  onChange={e => change('backgroundStyle', e.target.value as PublicThemeSettings['backgroundStyle'])}
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
-                >
-                  <option value="clean-white">Classic Crisp</option>
-                  <option value="subtle-pattern">Subtle Halftone</option>
-                  <option value="festive-aurora">Festive Aurora</option>
-                  <option value="gradient-mesh">Rich Gradient Mesh</option>
-                </select>
-              </label>
-
-              <label className="block space-y-1">
-                <span className="text-xs font-semibold text-slate-700">Card Style</span>
-                <select
-                  value={form.cardStyle}
-                  onChange={e => change('cardStyle', e.target.value as PublicThemeSettings['cardStyle'])}
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800"
-                >
-                  <option value="elevated">Elevated</option>
-                  <option value="glassmorphism">Glassmorphism</option>
-                  <option value="bordered">Sharp Bordered</option>
-                  <option value="minimal">Minimal Flat</option>
-                </select>
-              </label>
-            </div>
-          </div>
-        )}
-
         {activeTab === 'sections' && (
           <div className="space-y-2.5">
             <p className="text-xs text-slate-600">
@@ -735,123 +464,6 @@ export function FestivalSettingsModal({ isOpen, onClose, initialTab }: Props) {
                 </label>
               );
             })}
-          </div>
-        )}
-
-        {activeTab === 'languages' && (
-          <div className="space-y-4">
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
-              <p className="text-xs font-bold text-slate-800">Enabled Public Languages</p>
-              <div className="flex flex-wrap gap-2">
-                {SUPPORTED_FESTIVAL_LOCALES.map(loc => {
-                  const meta = FESTIVAL_LOCALE_META[loc];
-                  const active = enabledLocales.includes(loc);
-                  return (
-                    <label
-                      key={loc}
-                      className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold cursor-pointer ${
-                        active ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-600'
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={active}
-                        onChange={() => toggleLocaleEnabled(loc)}
-                        className="sr-only"
-                      />
-                      <span>{meta.label} ({meta.nativeLabel})</span>
-                    </label>
-                  );
-                })}
-              </div>
-
-              <label className="block space-y-1 max-w-xs">
-                <span className="text-xs font-semibold text-slate-700">Default Public Language</span>
-                <select
-                  value={defaultLocale}
-                  onChange={e => {
-                    setDefaultLocale(e.target.value as FestivalLocale);
-                    setSaved(false);
-                  }}
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800"
-                >
-                  {enabledLocales.map(loc => (
-                    <option key={loc} value={loc}>
-                      {FESTIVAL_LOCALE_META[loc].label} ({FESTIVAL_LOCALE_META[loc].nativeLabel})
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-800">Localized Text Overrides</span>
-                <div className="flex gap-1">
-                  {SUPPORTED_FESTIVAL_LOCALES.map(loc => (
-                    <button
-                      key={loc}
-                      type="button"
-                      onClick={() => setEditingLocale(loc)}
-                      className={`rounded-md px-2.5 py-1 text-xs font-semibold cursor-pointer ${
-                        editingLocale === loc
-                          ? 'bg-blue-600 text-white'
-                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                      }`}
-                    >
-                      {FESTIVAL_LOCALE_META[loc].nativeLabel}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div
-                dir={FESTIVAL_LOCALE_META[editingLocale].dir}
-                className="rounded-xl border border-slate-200 p-4 space-y-3 bg-white"
-              >
-                <Input
-                  label={`Festival Name (${FESTIVAL_LOCALE_META[editingLocale].label})`}
-                  value={localizedContent[editingLocale]?.festivalName || ''}
-                  maxLength={100}
-                  onChange={e => updateLocalizedField(editingLocale, 'festivalName', e.target.value)}
-                  placeholder={form.festivalName}
-                />
-                <Input
-                  label={`Institution (${FESTIVAL_LOCALE_META[editingLocale].label})`}
-                  value={localizedContent[editingLocale]?.institutionName || ''}
-                  maxLength={150}
-                  onChange={e => updateLocalizedField(editingLocale, 'institutionName', e.target.value)}
-                  placeholder={form.institutionName}
-                />
-                <Input
-                  label={`Location (${FESTIVAL_LOCALE_META[editingLocale].label})`}
-                  value={localizedContent[editingLocale]?.location || ''}
-                  maxLength={150}
-                  onChange={e => updateLocalizedField(editingLocale, 'location', e.target.value)}
-                  placeholder={form.location || form.institutionName}
-                />
-                <Input
-                  label={`Tagline (${FESTIVAL_LOCALE_META[editingLocale].label})`}
-                  value={localizedContent[editingLocale]?.tagline || ''}
-                  maxLength={200}
-                  onChange={e => updateLocalizedField(editingLocale, 'tagline', e.target.value)}
-                  placeholder={form.tagline}
-                />
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider mb-1 text-slate-700">
-                    Hero Description ({FESTIVAL_LOCALE_META[editingLocale].label})
-                  </label>
-                  <textarea
-                    rows={2}
-                    maxLength={300}
-                    value={localizedContent[editingLocale]?.heroBannerText || ''}
-                    onChange={e => updateLocalizedField(editingLocale, 'heroBannerText', e.target.value)}
-                    placeholder={form.heroBannerText}
-                    className="w-full rounded-lg border border-[#E1E7EF] px-3 py-2 text-sm text-slate-900"
-                  />
-                </div>
-              </div>
-            </div>
           </div>
         )}
         </form>

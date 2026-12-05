@@ -137,13 +137,14 @@ describe('Phase 4: Public Theme Customization, Localization & Sections (Unit)', 
     expect(() => validatePublicThemePatch({ containerMode: 'invalid' as 'boxed' })).toThrow();
   });
 
-  it('keeps Fest Admin navigation isolated from Super Admin and Super-Admin-only Theme Builder routes', () => {
+  it('keeps Fest Admin navigation isolated from Super Admin and gates Theme Builder by toggle', () => {
     const adminLayoutSrc = readFileSync(
       join(process.cwd(), 'src/components/layout/AdminLayout.tsx'),
       'utf8'
     );
     expect(adminLayoutSrc).not.toContain('/super-admin');
-    expect(adminLayoutSrc).not.toContain('/theme-builder');
+    expect(adminLayoutSrc).toContain('themeBuilderEnabled');
+    expect(adminLayoutSrc).toContain('`${adminBase}/theme-builder`');
   });
 });
 

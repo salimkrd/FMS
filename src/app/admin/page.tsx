@@ -36,9 +36,7 @@ export default function AdminDashboardPage() {
     const requested = new URLSearchParams(window.location.search).get('settings');
     if (
       requested === 'identity' ||
-      requested === 'appearance' ||
       requested === 'sections' ||
-      requested === 'languages' ||
       requested === 'scoring'
     ) {
       setSettingsInitialTab(requested);

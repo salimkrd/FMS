@@ -101,7 +101,7 @@ function PodiumLaureateCard({ rank, position, photoUrl }: PodiumLaureateCardProp
             <span>{positionTitle}</span>
           </span>
           <span className={`text-xs font-mono font-bold uppercase tracking-wider shrink-0 ${accentClass}`}>
-            Bib #{rank.bib}
+            Chest #{rank.bib}
           </span>
         </div>
 
@@ -514,7 +514,7 @@ function CompetitionDetailContent() {
               <tr className="border-b border-[rgba(var(--fest-secondary-rgb,186,25,18),0.2)] bg-[rgba(var(--fest-surface-rgb,27,9,11),0.6)] text-[10px] font-mono uppercase font-bold tracking-wider text-[#F2F3E6]/75">
                 <th className="py-3.5 px-4 text-center w-20">Rank</th>
                 <th className="py-3.5 px-4">Candidate / Ensemble</th>
-                <th className="py-3.5 px-4 font-mono">Bib #</th>
+                <th className="py-3.5 px-4 font-mono">Chest #</th>
                 <th className="py-3.5 px-4">Contingent Delegation</th>
                 <th className="py-3.5 px-4 text-center">Ratified Grade</th>
                 <th className="py-3.5 px-4 text-right">Points Accredited</th>
@@ -610,7 +610,7 @@ function CompetitionDetailContent() {
                       Participated
                     </span>
                   )}
-                  <span className="font-mono text-xs font-bold text-[var(--fest-accent,#FDBF0F)]">Bib #{rk.bib}</span>
+                  <span className="font-mono text-xs font-bold text-[var(--fest-accent,#FDBF0F)]">Chest #{rk.bib}</span>
                 </div>
 
                 <span className="text-xs font-black text-[var(--fest-accent,#FDBF0F)] font-mono">

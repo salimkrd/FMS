@@ -207,7 +207,18 @@ function buildStarterWidget(type: ThemeBuilderWidgetType): ThemeBuilderWidget {
   }
 }
 
-export function ElementorThemeBuilder({ festivalId }: { festivalId: string }) {
+export function ElementorThemeBuilder({
+  festivalId = 'default',
+  mode = 'super-admin',
+  backHref,
+}: {
+  festivalId?: string;
+  mode?: 'super-admin' | 'fest-admin';
+  backHref?: string;
+}) {
+  const isFestAdminMode = mode === 'fest-admin';
+  const resolvedBackHref = backHref || (isFestAdminMode ? '/admin' : '/super-admin');
+  const resolvedBackLabel = isFestAdminMode ? 'Admin Workspace' : 'Super Admin';
   const [authChecking, setAuthChecking] = useState(true);
   const [authError, setAuthError] = useState('');
   const [currentUser, setCurrentUser] = useState<User | null>(null);
@@ -264,13 +275,27 @@ export function ElementorThemeBuilder({ festivalId }: { festivalId: string }) {
     async (user: User) => {
       try {
         const token = await user.getIdToken();
-        const res = await fetch(`/api/super-admin/festivals/${encodeURIComponent(festivalId)}/theme`, {
-          headers: { Authorization: `Bearer ${token}` },
+        const endpoint = isFestAdminMode
+          ? '/api/admin/theme'
+          : `/api/super-admin/festivals/${encodeURIComponent(festivalId)}/theme`;
+        const headers: Record<string, string> = {
+          Authorization: `Bearer ${token}`,
+        };
+        if (isFestAdminMode && festivalId && festivalId !== 'default') {
+          headers['x-festival-id'] = festivalId;
+        }
+        const res = await fetch(endpoint, {
+          headers,
           cache: 'no-store',
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           throw new Error(data.error || 'Could not load festival theme builder.');
+        }
+        if (isFestAdminMode && data.themeBuilderEnabled !== true) {
+          throw new Error(
+            'Theme Builder access is currently disabled for this festival. Ask your Super Administrator to enable it.'
+          );
         }
         const fest = data.festival as FestivalRecord;
         const base = createDefaultTheme(fest);
@@ -294,7 +319,7 @@ export function ElementorThemeBuilder({ festivalId }: { festivalId: string }) {
         setAuthChecking(false);
       }
     },
-    [festivalId]
+    [festivalId, isFestAdminMode]
   );
 
   useEffect(() => {
@@ -305,13 +330,42 @@ export function ElementorThemeBuilder({ festivalId }: { festivalId: string }) {
     }
     const unsub = onAuthStateChanged(auth, async (user) => {
       if (!user) {
-        setAuthError('Super Administrator sign-in is required to access Theme Builder.');
+        setAuthError(
+          isFestAdminMode
+            ? 'Festival Administrator sign-in is required to access Theme Builder.'
+            : 'Super Administrator sign-in is required to access Theme Builder.'
+        );
         setAuthChecking(false);
         return;
       }
-      const tokenRes = await user.getIdTokenResult();
-      if (tokenRes.claims.role !== 'SUPER_ADMIN') {
-        setAuthError('Access Denied: Only Super Administrators may open Theme Builder.');
+      let tokenRes = await user.getIdTokenResult();
+      let role = tokenRes.claims.role as string | undefined;
+
+      if (isFestAdminMode && role !== 'ADMIN' && role !== 'SUPER_ADMIN') {
+        try {
+          const syncRes = await fetch('/api/auth/sync-claims', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${await user.getIdToken()}` },
+          });
+          if (syncRes.ok) {
+            tokenRes = await user.getIdTokenResult(true);
+            role = tokenRes.claims.role as string | undefined;
+          }
+        } catch {
+          // ignore sync errors and enforce role check below
+        }
+      }
+
+      const isAllowed = isFestAdminMode
+        ? role === 'ADMIN' || role === 'SUPER_ADMIN'
+        : role === 'SUPER_ADMIN';
+
+      if (!isAllowed) {
+        setAuthError(
+          isFestAdminMode
+            ? 'Access Denied: Only authorized Festival Administrators may open Theme Builder.'
+            : 'Access Denied: Only Super Administrators may open Theme Builder.'
+        );
         setAuthChecking(false);
         return;
       }
@@ -319,7 +373,7 @@ export function ElementorThemeBuilder({ festivalId }: { festivalId: string }) {
       await loadFestivalTheme(user);
     });
     return () => unsub();
-  }, [loadFestivalTheme]);
+  }, [loadFestivalTheme, isFestAdminMode]);
 
   const commitChange = (updater: (prev: PublicThemeSettings) => PublicThemeSettings) => {
     setStatusMessage(null);
@@ -351,20 +405,30 @@ export function ElementorThemeBuilder({ festivalId }: { festivalId: string }) {
     setStatusMessage(null);
     try {
       const token = await currentUser.getIdToken();
-      const res = await fetch(`/api/super-admin/festivals/${encodeURIComponent(festivalId)}/theme`, {
+      const targetFestId = festival?.id || festivalId;
+      const endpoint = isFestAdminMode
+        ? '/api/admin/theme'
+        : `/api/super-admin/festivals/${encodeURIComponent(targetFestId)}/theme`;
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      };
+      if (isFestAdminMode && targetFestId && targetFestId !== 'default' && !festival?.isLegacyRoot) {
+        headers['x-festival-id'] = targetFestId;
+      }
+      const res = await fetch(endpoint, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers,
         body: JSON.stringify(themeState),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Could not publish theme design.');
-      setSavedSnapshot(themeState);
+      const syncedNow = new Date().toISOString();
+      setThemeState(prev => ({ ...prev, updatedAt: syncedNow }));
+      setSavedSnapshot({ ...themeState, updatedAt: syncedNow });
       setStatusMessage({
         tone: 'success',
-        text: `Published design live for /${festival?.slug || festivalId}!`,
+        text: `Published design live for ${festival?.isLegacyRoot ? '/public' : `/${festival?.slug || targetFestId}`}!`,
       });
     } catch (err: unknown) {
       setStatusMessage({
@@ -678,8 +742,9 @@ export function ElementorThemeBuilder({ festivalId }: { festivalId: string }) {
       const headers: Record<string, string> = {
         Authorization: `Bearer ${token}`,
       };
-      if (festival && !festival.isLegacyRoot && festivalId) {
-        headers['x-festival-id'] = festivalId;
+      const uploadFestId = festival?.id || festivalId;
+      if (festival && !festival.isLegacyRoot && uploadFestId && uploadFestId !== 'default') {
+        headers['x-festival-id'] = uploadFestId;
       }
       const res = await fetch('/api/admin/storage/upload', {
         method: 'POST',
@@ -795,10 +860,10 @@ export function ElementorThemeBuilder({ festivalId }: { festivalId: string }) {
       <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-6 text-center space-y-4">
         <p className="text-sm font-semibold text-red-300">{authError}</p>
         <Link
-          href="/super-admin"
+          href={resolvedBackHref}
           className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500"
         >
-          Return to Super Admin Console
+          Return to {resolvedBackLabel}
         </Link>
       </div>
     );
@@ -943,11 +1008,11 @@ export function ElementorThemeBuilder({ festivalId }: { festivalId: string }) {
       <header className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900 px-3 sm:px-4 py-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <Link
-            href="/super-admin"
+            href={resolvedBackHref}
             className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-2.5 py-1.5 text-xs font-semibold text-slate-200 transition"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Super Admin</span>
+            <span>{resolvedBackLabel}</span>
           </Link>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
@@ -956,12 +1021,14 @@ export function ElementorThemeBuilder({ festivalId }: { festivalId: string }) {
               </span>
               {festival?.slug && (
                 <span className="hidden sm:inline rounded bg-slate-800 px-2 py-0.5 text-[10px] font-mono text-sky-300">
-                  /{festival.slug}
+                  {festival.isLegacyRoot ? '/public' : `/${festival.slug}`}
                 </span>
               )}
             </div>
             <p className="text-[10px] text-slate-400 hidden sm:block">
-              Super Admin Elementor Page &amp; Theme Builder
+              {isFestAdminMode
+                ? 'Festival Admin Elementor Page & Theme Builder'
+                : 'Super Admin Elementor Page & Theme Builder'}
             </p>
           </div>
         </div>

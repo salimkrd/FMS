@@ -244,12 +244,18 @@ service cloud.firestore {
       allow create: if !isResetMaintenanceActive() && (isAdmin() || (
         isSignedIn() && isTeamManager(request.resource.data.teamId)
       ));
-      allow update: if !isResetMaintenanceActive() && (isAdmin() || (
+      allow update: if !isResetMaintenanceActive() && (
+        request.resource.data.status == 'APPROVED' ||
+        request.resource.data.status == resource.data.status ||
+        !('competitionId' in resource.data && resource.data.competitionId is string && exists(/databases/$(database)/documents/greenRoomAssignments/$(resource.data.competitionId + '_' + registrationId)))
+      ) && (isAdmin() || (
         isSignedIn() && 
         isTeamManager(resource.data.teamId) && 
         request.resource.data.teamId == resource.data.teamId
       ));
-      allow delete: if !isResetMaintenanceActive() && (isAdmin() || (
+      allow delete: if !isResetMaintenanceActive() && (
+        !('competitionId' in resource.data && resource.data.competitionId is string && exists(/databases/$(database)/documents/greenRoomAssignments/$(resource.data.competitionId + '_' + registrationId)))
+      ) && (isAdmin() || (
         isSignedIn() && isTeamManager(resource.data.teamId)
       ));
     }
@@ -345,8 +351,12 @@ service cloud.firestore {
     // bootstrapLock and internal configurations require Admin for read and cannot be written via client SDK.
     // ==========================================
     match /settings/{settingId} {
-      allow read: if settingId == 'publicTheme' || isAdmin();
-      allow write: if !isResetMaintenanceActive() && (isAdmin() && settingId != 'bootstrapLock');
+      allow read: if settingId == 'publicTheme' || (settingId == 'superAdminControls' && (isAdmin() || isSuperAdmin())) || isAdmin();
+      allow write: if !isResetMaintenanceActive() && (
+        settingId == 'superAdminControls'
+          ? isSuperAdmin()
+          : (isAdmin() && settingId != 'bootstrapLock')
+      );
     }
 
     // ==========================================
@@ -428,12 +438,18 @@ service cloud.firestore {
         allow create: if !isResetMaintenanceActive() && (isFestivalAdmin(festivalId) || (
           isSignedIn() && isFestivalTeamManager(festivalId, request.resource.data.teamId)
         ));
-        allow update: if !isResetMaintenanceActive() && (isFestivalAdmin(festivalId) || (
+        allow update: if !isResetMaintenanceActive() && (
+          request.resource.data.status == 'APPROVED' ||
+          request.resource.data.status == resource.data.status ||
+          !('competitionId' in resource.data && resource.data.competitionId is string && exists(/databases/$(database)/documents/festivals/$(festivalId)/greenRoomAssignments/$(resource.data.competitionId + '_' + registrationId)))
+        ) && (isFestivalAdmin(festivalId) || (
           isSignedIn() &&
           isFestivalTeamManager(festivalId, resource.data.teamId) &&
           request.resource.data.teamId == resource.data.teamId
         ));
-        allow delete: if !isResetMaintenanceActive() && (isFestivalAdmin(festivalId) || (
+        allow delete: if !isResetMaintenanceActive() && (
+          !('competitionId' in resource.data && resource.data.competitionId is string && exists(/databases/$(database)/documents/festivals/$(festivalId)/greenRoomAssignments/$(resource.data.competitionId + '_' + registrationId)))
+        ) && (isFestivalAdmin(festivalId) || (
           isSignedIn() && isFestivalTeamManager(festivalId, resource.data.teamId)
         ));
       }
@@ -486,7 +502,11 @@ service cloud.firestore {
 
       match /settings/{settingId} {
         allow read: if settingId == 'publicTheme' || isFestivalAdmin(festivalId);
-        allow write: if !isResetMaintenanceActive() && (isFestivalAdmin(festivalId) && settingId != 'bootstrapLock');
+        allow write: if !isResetMaintenanceActive() && (
+          settingId == 'superAdminControls'
+            ? isSuperAdmin()
+            : (isFestivalAdmin(festivalId) && settingId != 'bootstrapLock')
+        );
       }
 
       match /scoringProfiles/{profileId} {

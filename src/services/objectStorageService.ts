@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { getAdminStorage } from '@/lib/firebase/admin';
+import type { Storage } from 'firebase-admin/storage';
+import { getAdminStorage, resolveStorageBucketName } from '@/lib/firebase/admin';
 import {
   encodeS3KeyPath,
   getR2Config,
@@ -23,10 +24,22 @@ export function isValidStorageObjectPath(pathValue: string): boolean {
 }
 
 export class ObjectStorageService {
+  private static resolveBucket(storage: Storage) {
+    const explicitBucket =
+      (typeof storage.app.options.storageBucket === 'string' && storage.app.options.storageBucket.trim()) ||
+      resolveStorageBucketName(storage.app.options.projectId);
+    return explicitBucket ? storage.bucket(explicitBucket) : storage.bucket();
+  }
+
   static isAvailable(): boolean {
     if (isR2Configured()) return true;
     const storage = getAdminStorage();
-    return Boolean(storage && storage.bucket().name);
+    if (!storage) return false;
+    try {
+      return Boolean(this.resolveBucket(storage).name);
+    } catch {
+      return false;
+    }
   }
 
   static async uploadObject(params: {
@@ -70,7 +83,7 @@ export class ObjectStorageService {
     if (!storage) {
       throw new Error('Object storage is currently unavailable.');
     }
-    const bucket = storage.bucket();
+    const bucket = this.resolveBucket(storage);
     if (!bucket.name) {
       throw new Error('Object storage bucket is not configured.');
     }
@@ -86,7 +99,10 @@ export class ObjectStorageService {
       },
     });
 
-    const url = `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(cleanPath)}?alt=media&token=${downloadToken}`;
+    const isStorageEmulator = Boolean(process.env.FIREBASE_STORAGE_EMULATOR_HOST?.trim());
+    const url = isStorageEmulator
+      ? `/api/storage/object?key=${encodeURIComponent(cleanPath)}`
+      : `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodeURIComponent(cleanPath)}?alt=media&token=${downloadToken}`;
     return {
       url,
       storagePath: cleanPath,
@@ -108,7 +124,12 @@ export class ObjectStorageService {
 
     const storage = getAdminStorage();
     if (!storage) return null;
-    const bucket = storage.bucket();
+    let bucket;
+    try {
+      bucket = this.resolveBucket(storage);
+    } catch {
+      return null;
+    }
     if (!bucket.name) return null;
     const file = bucket.file(cleanPath);
     const [exists] = await file.exists().catch(() => [false]);
@@ -132,6 +153,10 @@ export class ObjectStorageService {
 
     const storage = getAdminStorage();
     if (!storage) return;
-    await storage.bucket().file(cleanPath).delete({ ignoreNotFound: true }).catch(() => {});
+    try {
+      await this.resolveBucket(storage).file(cleanPath).delete({ ignoreNotFound: true });
+    } catch {
+      // ignore cleanup failures
+    }
   }
 }

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isAllowedSameOrigin } from '@/lib/requestOrigin';
 import { getParticipantSession } from '@/services/participantPortalAuth';
 import { getAdminFestivalDoc } from '@/lib/firebase/festivalApiScope';
 
@@ -13,8 +14,7 @@ function cleanText(value: unknown, maxLength: number): string | null {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const origin = req.headers.get('origin');
-    if (origin && origin !== req.nextUrl.origin) {
+    if (!isAllowedSameOrigin(req)) {
       return NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 });
     }
 

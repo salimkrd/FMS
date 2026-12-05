@@ -245,7 +245,7 @@ export default function ExportManagementPage() {
       const margin = 30;
       const columns = [
         { label: 'NO.', width: 34 },
-        { label: 'BIB', width: 58 },
+        { label: 'CHEST NO', width: 58 },
         { label: 'PARTICIPANT NAME', width: 190 },
         { label: 'TEAM / HOUSE', width: 145 },
         { label: '1ST', width: 48 },
@@ -556,7 +556,7 @@ export default function ExportManagementPage() {
             <div className="flex flex-col gap-3 rounded-xl border border-[#E1E7EF] bg-white p-4 shadow-sm md:flex-row md:items-center md:justify-between">
               <div className="relative min-w-0 flex-1 md:max-w-lg">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
-                <input type="search" placeholder="Search participant name or bib number…" value={participantAwardSearch} onChange={event => setParticipantAwardSearch(event.target.value)} className="h-10 w-full rounded-lg border border-[#DCE3EC] bg-[#F8FAFC] pl-9 pr-3 text-xs text-[#111827] outline-none focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100" />
+                <input type="search" placeholder="Search participant name or chest number…" value={participantAwardSearch} onChange={event => setParticipantAwardSearch(event.target.value)} className="h-10 w-full rounded-lg border border-[#DCE3EC] bg-[#F8FAFC] pl-9 pr-3 text-xs text-[#111827] outline-none focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100" />
               </div>
               <div className="flex w-full flex-col gap-2 sm:flex-row md:w-auto">
                 <label className="sr-only" htmlFor="participant-award-team-filter">Filter by team</label>
@@ -581,11 +581,11 @@ export default function ExportManagementPage() {
               {!participantAwardsSyncReady ? (
                 <div className="px-4 py-12 text-center text-xs text-[#64748B]">Waiting for synchronized participant records…</div>
               ) : filteredParticipantAchievements.length === 0 ? (
-                <div className="px-4 py-12 text-center"><p className="text-sm font-bold text-[#111827]">No participants found</p><p className="mt-1 text-xs text-[#64748B]">Try another name, bib number or team filter.</p></div>
+                <div className="px-4 py-12 text-center"><p className="text-sm font-bold text-[#111827]">No participants found</p><p className="mt-1 text-xs text-[#64748B]">Try another name, chest number or team filter.</p></div>
               ) : (
                 <>
                 <div className="divide-y divide-[#EEF2F6] md:hidden">
-                  {filteredParticipantAchievements.map((entry, index) => (
+                  {filteredParticipantAchievements.map((entry) => (
                     <article key={entry.participant.id} className="px-4 py-4">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
@@ -609,7 +609,7 @@ export default function ExportManagementPage() {
                 <div className="hidden overflow-x-auto md:block">
                   <table className="w-full min-w-[760px] text-left text-xs">
                     <thead><tr className="border-b border-[#E1E7EF] bg-[#F8FAFC] text-[10px] font-bold uppercase tracking-wide text-[#64748B]">
-                      <th className="px-4 py-3">No.</th><th className="px-4 py-3">Bib</th><th className="px-4 py-3">Participant</th><th className="px-4 py-3">Team / House</th><th className="px-4 py-3 text-center">1st</th><th className="px-4 py-3 text-center">2nd</th><th className="px-4 py-3 text-center">3rd</th><th className="px-4 py-3 text-center">Total</th>
+                      <th className="px-4 py-3">No.</th><th className="px-4 py-3">Chest No</th><th className="px-4 py-3">Participant</th><th className="px-4 py-3">Team / House</th><th className="px-4 py-3 text-center">1st</th><th className="px-4 py-3 text-center">2nd</th><th className="px-4 py-3 text-center">3rd</th><th className="px-4 py-3 text-center">Total</th>
                     </tr></thead>
                     <tbody className="divide-y divide-[#EEF2F6]">
                       {filteredParticipantAchievements.map((entry, index) => (
@@ -902,7 +902,7 @@ export default function ExportManagementPage() {
                           <div className="print-winner">
                             <strong>{winner.candidateName}</strong>
                             <span>{winner.teamName} [{winner.teamCode}]</span>
-                            <small>Bib {winner.bib} | Grade {winner.grade} | +{winner.officialPoints ?? winner.totalEarnedPoints ?? 0} pts</small>
+                            <small>Chest {winner.bib} | Grade {winner.grade} | +{winner.officialPoints ?? winner.totalEarnedPoints ?? 0} pts</small>
                           </div>
                         ) : <span className="print-empty">-</span>}
                       </td>
@@ -939,7 +939,7 @@ export default function ExportManagementPage() {
           <span>Total Awards: <strong>{participantAwardTotals.medals}</strong></span>
         </div>
         <table className="participant-award-print-table">
-          <thead><tr><th>No.</th><th>Bib</th><th>Participant Name</th><th>Team / House</th><th>1st</th><th>2nd</th><th>3rd</th><th>Total</th></tr></thead>
+          <thead><tr><th>No.</th><th>Chest No</th><th>Participant Name</th><th>Team / House</th><th>1st</th><th>2nd</th><th>3rd</th><th>Total</th></tr></thead>
           <tbody>
             {filteredParticipantAchievements.map((entry, index) => (
               <tr key={entry.participant.id}>

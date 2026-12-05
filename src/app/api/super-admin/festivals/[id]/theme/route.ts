@@ -31,7 +31,10 @@ export async function GET(
 
     const scope = resolveFestivalScope(festival);
     const theme = await ThemeService.getPublishedTheme(scope);
-    return NextResponse.json({ festival, theme }, { status: 200 });
+    return NextResponse.json(
+      { festival, theme },
+      { status: 200, headers: { 'Cache-Control': 'no-store' } }
+    );
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to load festival theme builder.';
     const lower = message.toLowerCase();

@@ -397,6 +397,8 @@ export interface FirestoreGreenRoomAssignment {
   chestNumber: string;
   type: CompetitionType;
   groupMembers?: string[];
+  groupMemberIds?: string[];
+  groupMemberSnapshots?: Array<{ id: string; name: string; bib: string }>;
   groupLeaderId?: string;
   groupSize?: number;
   codeLetter: string; // A..Z, AA..ZZ

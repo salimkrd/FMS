@@ -24,12 +24,13 @@ import {
   LogOut,
   LoaderCircle,
   ChevronRight,
+  Palette,
 } from 'lucide-react';
 import { useFest } from '@/context/FestContext';
 import { FestivalLogo, FestivalStatusBadge } from '@/components/domain/FestivalBrand';
 import { auth, db } from '@/lib/firebase/client';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { UNIFIED_LOGIN_ROUTE, UNIFIED_STAFF_LOGIN_ROUTE } from '@/lib/authRoutes';
 
 interface AdminLayoutProps {
@@ -39,13 +40,24 @@ interface AdminLayoutProps {
 export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
   const pathname = usePathname();
   const router = useRouter();
-  const { theme, themeSyncState, festivalScope, portalUrls } = useFest();
+  const { theme, themeSyncState, festival, festivalScope, portalUrls, festDoc } = useFest();
   const loginRedirectRoute = pathname?.startsWith('/x/')
     ? UNIFIED_STAFF_LOGIN_ROUTE
     : !festivalScope.isLegacyRoot
       ? portalUrls.login
       : UNIFIED_LOGIN_ROUTE;
   const adminBase = portalUrls.adminDashboard;
+
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [authorizedUser, setAuthorizedUser] = useState<User | null>(null);
+  const [userRole, setUserRole] = useState<'SUPER_ADMIN' | 'ADMIN' | 'GREEN_ROOM_STAFF' | null>(null);
+  const [authChecking, setAuthChecking] = useState<boolean>(true);
+  const [signingOut, setSigningOut] = useState(false);
+  const [themeBuilderEnabledFromControls, setThemeBuilderEnabledFromControls] = useState<boolean | null>(null);
+  const effectiveThemeBuilderEnabled =
+    Boolean(authorizedUser) && (userRole === 'ADMIN' || userRole === 'SUPER_ADMIN')
+      ? themeBuilderEnabledFromControls ?? Boolean(festival?.themeBuilderEnabled)
+      : false;
 
   const navGroups = useMemo(() => [
     {
@@ -77,18 +89,15 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
     {
       label: 'Insights & tools',
       items: [
+        ...(effectiveThemeBuilderEnabled
+          ? [{ name: 'Theme Builder', href: `${adminBase}/theme-builder`, icon: Palette }]
+          : []),
         { name: 'Media', href: `${adminBase}/media`, icon: ImageIcon },
         { name: 'Export', href: `${adminBase}/export`, icon: FileDown },
         { name: 'Top Scorers', href: `${adminBase}/top-scorers`, icon: Trophy },
       ],
     },
-  ], [adminBase, portalUrls.greenRoomPortal]);
-
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [authorizedUser, setAuthorizedUser] = useState<User | null>(null);
-  const [userRole, setUserRole] = useState<'SUPER_ADMIN' | 'ADMIN' | 'GREEN_ROOM_STAFF' | null>(null);
-  const [authChecking, setAuthChecking] = useState<boolean>(true);
-  const [signingOut, setSigningOut] = useState(false);
+  ], [adminBase, portalUrls.greenRoomPortal, effectiveThemeBuilderEnabled]);
 
   useEffect(() => {
     if (!auth) {
@@ -230,6 +239,28 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
 
     return () => unsubscribe();
   }, [router, pathname, festivalScope.festivalId, festivalScope.isLegacyRoot, loginRedirectRoute, portalUrls.greenRoomPortal]);
+
+  useEffect(() => {
+    if (!authorizedUser || (userRole !== 'ADMIN' && userRole !== 'SUPER_ADMIN') || !db) {
+      return;
+    }
+
+    const unsub = onSnapshot(
+      festDoc(db, 'settings', 'superAdminControls'),
+      snapshot => {
+        if (snapshot.exists()) {
+          setThemeBuilderEnabledFromControls(snapshot.data()?.themeBuilderEnabled === true);
+        } else {
+          setThemeBuilderEnabledFromControls(null);
+        }
+      },
+      () => {
+        setThemeBuilderEnabledFromControls(null);
+      }
+    );
+
+    return () => unsub();
+  }, [authorizedUser, userRole, festDoc]);
 
   // Close the mobile drawer after navigation so it never remains over the new page.
   useEffect(() => {

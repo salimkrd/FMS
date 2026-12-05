@@ -8,6 +8,7 @@ import { sanitizeForFirestore } from '@/lib/firebase/sanitize';
 import { festivalNameFontFamily, festivalFontStylesheet } from '@/domain/festivalFonts';
 import { createUnloadedFestivalTheme, mergePublishedFestivalTheme } from '@/domain/festivalSettings';
 import { isParticipantEligibleForCategory } from '@/domain/eligibility';
+import { findDuplicateCompetitionCode, normalizeCompetitionCode } from '@/domain/competitionCode';
 import type { PosterMediaRecord, ReleasedPoster } from '@/services/posterService';
 import {
   buildFestivalPortalUrls,
@@ -93,6 +94,7 @@ interface FestContextType {
 
   registrations: Registration[];
   registrationsSyncState: 'loading' | 'ready' | 'error' | 'idle';
+  lockedRegistrationIds: string[];
   addRegistration: (reg: Omit<Registration, 'id' | 'code' | 'registeredAt' | 'participantName' | 'participantId' | 'groupLeaderId'> & {
     participantName?: string;
     participantId?: string;
@@ -973,6 +975,7 @@ export function FestProvider({
   });
 
   const [registrationsSyncState, setRegistrationsSyncState] = useState<'loading' | 'ready' | 'error' | 'idle'>(isIsolatedDemoOrTest ? 'ready' : 'loading');
+  const [lockedRegistrationIds, setLockedRegistrationIds] = useState<string[]>([]);
 
   const [registrations, setRegistrations] = useState<Registration[]>(() => {
     if (!isIsolatedDemoOrTest) {
@@ -1687,6 +1690,7 @@ export function FestProvider({
     let unsubParts: (() => void) | null = null;
     let unsubRegs: (() => void) | null = null;
     let unsubJudges: (() => void) | null = null;
+    let unsubGreenRoom: (() => void) | null = null;
 
     const unsubAuth = onAuthStateChanged(auth, async (user) => {
       setParticipantsSyncState('loading');
@@ -1703,10 +1707,15 @@ export function FestProvider({
         unsubJudges();
         unsubJudges = null;
       }
+      if (unsubGreenRoom) {
+        unsubGreenRoom();
+        unsubGreenRoom = null;
+      }
 
       if (!user) {
         setParticipants([]);
         setRegistrations([]);
+        setLockedRegistrationIds([]);
         setParticipantsSyncState('idle');
         setRegistrationsSyncState('idle');
         setMarkEntries([]);
@@ -1802,6 +1811,18 @@ export function FestProvider({
               });
               setRegistrations(liveRegs);
               setRegistrationsSyncState('ready');
+              void user.getIdToken()
+                .then(token => fetch('/api/registrations/locked', {
+                  headers: scopedHeaders({ Authorization: `Bearer ${token}` }),
+                  cache: 'no-store'
+                }))
+                .then(res => (res.ok ? res.json() : null))
+                .then((data: { lockedRegistrationIds?: string[] } | null) => {
+                  if (data && Array.isArray(data.lockedRegistrationIds)) {
+                    setLockedRegistrationIds(data.lockedRegistrationIds);
+                  }
+                })
+                .catch(() => {});
             },
             (err) => {
               setRegistrationsSyncState('error');
@@ -1852,6 +1873,23 @@ export function FestProvider({
             }
           );
 
+          // 4. Admin tracks Green-Room-locked registration IDs in realtime
+          const greenRoomRef = festCol(firestore, 'greenRoomAssignments');
+          unsubGreenRoom = onSnapshot(
+            greenRoomRef,
+            (snapshot) => {
+              const ids = new Set<string>();
+              snapshot.docs.forEach(d => {
+                const regId = String(d.data()?.registrationId || '').trim();
+                if (regId) ids.add(regId);
+              });
+              setLockedRegistrationIds(Array.from(ids));
+            },
+            () => {
+              setLockedRegistrationIds([]);
+            }
+          );
+
           // Automatic demo-data seeding and legacy background migration are disabled in production
           // to ensure a clean database reset and require explicit migration approval.
         } else if (role === 'GREEN_ROOM_STAFF') {
@@ -1891,10 +1929,12 @@ export function FestProvider({
                 };
               });
               setRegistrations(assignedRegistrations);
+              setRegistrationsSyncState('ready');
             },
             (err) => {
               console.warn('[FestContext] Green Room Staff registrations sync failed:', err);
               setRegistrations([]);
+              setRegistrationsSyncState('error');
             }
           );
         } else if (role === 'TEAM_MANAGER' && teamId) {
@@ -1967,6 +2007,18 @@ export function FestProvider({
               });
               setRegistrations(liveRegs);
               setRegistrationsSyncState('ready');
+              void user.getIdToken()
+                .then(token => fetch('/api/registrations/locked', {
+                  headers: scopedHeaders({ Authorization: `Bearer ${token}` }),
+                  cache: 'no-store'
+                }))
+                .then(res => (res.ok ? res.json() : null))
+                .then((data: { lockedRegistrationIds?: string[] } | null) => {
+                  if (data && Array.isArray(data.lockedRegistrationIds)) {
+                    setLockedRegistrationIds(data.lockedRegistrationIds);
+                  }
+                })
+                .catch(() => {});
             },
             (err) => {
               setRegistrationsSyncState('error');
@@ -1992,6 +2044,7 @@ export function FestProvider({
       if (unsubParts) unsubParts();
       if (unsubRegs) unsubRegs();
       if (unsubJudges) unsubJudges();
+      if (unsubGreenRoom) unsubGreenRoom();
     };
   }, [isIsolatedDemoOrTest, currentTeamUser, setMarkEntries]);
 
@@ -2271,12 +2324,10 @@ export function FestProvider({
   };
 
   const addCompetition = async (compData: Omit<Competition, 'id' | 'entriesCount'>) => {
-    const normalizedCode = compData.code.trim().toLocaleUpperCase();
+    const normalizedCode = normalizeCompetitionCode(compData.code);
     if (!normalizedCode) throw new Error('Validation Error: Competition code is required.');
 
-    const duplicateInState = competitions.find(comp =>
-      comp.code.trim().toLocaleUpperCase() === normalizedCode
-    );
+    const duplicateInState = findDuplicateCompetitionCode(competitions, normalizedCode);
     if (duplicateInState) {
       throw new Error(`Duplicate Competition Code: "${normalizedCode}" is already assigned to "${duplicateInState.name}". Edit the existing competition instead of creating another copy.`);
     }
@@ -2290,12 +2341,14 @@ export function FestProvider({
     };
     if (!isIsolatedDemoOrTest && db) {
       const existingCompetitions = await getDocs(festCol(db, 'competitions'));
-      const duplicate = existingCompetitions.docs.find(document =>
-        String(document.data().code || '').trim().toLocaleUpperCase() === normalizedCode
-      );
+      const firestoreRows = existingCompetitions.docs.map(document => ({
+        id: document.id,
+        code: String(document.data().code || ''),
+        name: String(document.data().name || 'an existing competition')
+      }));
+      const duplicate = findDuplicateCompetitionCode(firestoreRows, normalizedCode);
       if (duplicate) {
-        const duplicateName = String(duplicate.data().name || 'an existing competition');
-        throw new Error(`Duplicate Competition Code: "${normalizedCode}" is already assigned to "${duplicateName}". No new competition was created.`);
+        throw new Error(`Duplicate Competition Code: "${normalizedCode}" is already assigned to "${duplicate.name}". No new competition was created.`);
       }
       await setDoc(festDoc(db, 'competitions', newId), sanitizeForFirestore(newComp));
     }
@@ -2303,10 +2356,35 @@ export function FestProvider({
   };
 
   const updateCompetition = async (id: string, updated: Partial<Competition>) => {
-    if (!isIsolatedDemoOrTest && db) {
-      await updateDoc(festDoc(db, 'competitions', id), sanitizeForFirestore(updated));
+    let payload: Partial<Competition> = updated;
+    if (updated.code !== undefined) {
+      const normalizedCode = normalizeCompetitionCode(updated.code);
+      if (!normalizedCode) {
+        throw new Error('Validation Error: Competition code is required.');
+      }
+      const duplicateInState = findDuplicateCompetitionCode(competitions, normalizedCode, id);
+      if (duplicateInState) {
+        throw new Error(`Duplicate Competition Code: "${normalizedCode}" is already assigned to "${duplicateInState.name}".`);
+      }
+      if (!isIsolatedDemoOrTest && db) {
+        const existingCompetitions = await getDocs(festCol(db, 'competitions'));
+        const firestoreRows = existingCompetitions.docs.map(document => ({
+          id: document.id,
+          code: String(document.data().code || ''),
+          name: String(document.data().name || 'an existing competition')
+        }));
+        const duplicate = findDuplicateCompetitionCode(firestoreRows, normalizedCode, id);
+        if (duplicate) {
+          throw new Error(`Duplicate Competition Code: "${normalizedCode}" is already assigned to "${duplicate.name}".`);
+        }
+      }
+      payload = { ...updated, code: normalizedCode };
     }
-    setCompetitions(prev => prev.map(c => c.id === id ? { ...c, ...updated } : c));
+
+    if (!isIsolatedDemoOrTest && db) {
+      await updateDoc(festDoc(db, 'competitions', id), sanitizeForFirestore(payload));
+    }
+    setCompetitions(prev => prev.map(c => c.id === id ? { ...c, ...payload } : c));
   };
 
   const deleteCompetition = async (id: string) => {
@@ -2656,24 +2734,54 @@ export function FestProvider({
       }
     }
 
-    setRegistrations(prev => [...prev, ...newRegistrations]);
-    setCompetitions(prev => prev.map(c => c.id === regData.competitionId
-      ? { ...c, entriesCount: c.entriesCount + newRegistrations.length }
-      : c
-    ));
+    setRegistrations(prev => {
+      const newIds = new Set(newRegistrations.map(r => r.id));
+      return [...prev.filter(r => !newIds.has(r.id)), ...newRegistrations];
+    });
+    if (isIsolatedDemoOrTest || !db) {
+      setCompetitions(prev => prev.map(c => c.id === regData.competitionId
+        ? { ...c, entriesCount: c.entriesCount + newRegistrations.length }
+        : c
+      ));
+    }
   };
 
   const updateRegistrationStatus = async (id: string, status: 'APPROVED' | 'PENDING' | 'REJECTED' | 'CANCELLED') => {
-    let targetCompId: string | undefined;
-    let targetPartId: string | undefined;
-    let targetGroupMembers: string[] = [];
-    let prevStatus: string | undefined;
+    const existingReg = registrations.find(r => r.id === id);
+    let targetCompId: string | undefined = existingReg?.competitionId;
+    let targetPartId: string | undefined = existingReg?.participantId || existingReg?.groupLeaderId;
+    let targetGroupMembers: string[] = Array.from(new Set([...(Array.isArray(existingReg?.groupMembers) ? existingReg.groupMembers : []), ...(Array.isArray(existingReg?.groupMemberIds) ? existingReg.groupMemberIds : [])]));
+    let prevStatus: string | undefined = existingReg?.status;
 
-    if (!isIsolatedDemoOrTest && db) {
+    if (!isIsolatedDemoOrTest && auth?.currentUser) {
+      const token = await auth.currentUser.getIdToken();
+      const res = await fetch(`/api/registrations/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: scopedHeaders({
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        }),
+        body: JSON.stringify({ status })
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        competitionId?: string;
+        prevStatus?: string;
+        affectedParticipantIds?: string[];
+      };
+      if (!res.ok) {
+        throw new Error(data.error || 'Could not update registration status.');
+      }
+      targetCompId = data.competitionId || targetCompId;
+      prevStatus = data.prevStatus || prevStatus;
+      if (Array.isArray(data.affectedParticipantIds) && data.affectedParticipantIds.length) {
+        targetPartId = data.affectedParticipantIds[0];
+        targetGroupMembers = data.affectedParticipantIds.slice(1);
+      }
+    } else if (!isIsolatedDemoOrTest && db) {
       const firestore = db;
       let otherActiveCompRegs: DocumentData[] = [];
 
-      const existingReg = registrations.find(r => r.id === id);
       const estCompId = existingReg?.competitionId;
       if (estCompId) {
         try {
@@ -2825,7 +2933,30 @@ export function FestProvider({
     let targetGroupMembers: string[] = Array.from(new Set([...(Array.isArray(regToDelete?.groupMembers) ? regToDelete.groupMembers : []), ...(Array.isArray(regToDelete?.groupMemberIds) ? regToDelete.groupMemberIds : [])]));
     let wasApproved = regToDelete ? (regToDelete.status === 'APPROVED' || !regToDelete.status) : false;
 
-    if (!isIsolatedDemoOrTest && db) {
+    if (!isIsolatedDemoOrTest && auth?.currentUser) {
+      const token = await auth.currentUser.getIdToken();
+      const res = await fetch(`/api/registrations/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: scopedHeaders({
+          Authorization: `Bearer ${token}`
+        })
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        competitionId?: string;
+        wasApproved?: boolean;
+        affectedParticipantIds?: string[];
+      };
+      if (!res.ok) {
+        throw new Error(data.error || 'Could not delete registration.');
+      }
+      targetCompId = data.competitionId || targetCompId;
+      if (typeof data.wasApproved === 'boolean') wasApproved = data.wasApproved;
+      if (Array.isArray(data.affectedParticipantIds) && data.affectedParticipantIds.length) {
+        targetPartId = data.affectedParticipantIds[0];
+        targetGroupMembers = data.affectedParticipantIds.slice(1);
+      }
+    } else if (!isIsolatedDemoOrTest && db) {
       const firestore = db;
       let otherActiveCompRegs: DocumentData[] = [];
       if (targetCompId) {
@@ -3501,6 +3632,7 @@ export function FestProvider({
         checkParticipantCategoryConflicts,
         registrations,
         registrationsSyncState,
+        lockedRegistrationIds,
         addRegistration,
         updateRegistrationStatus,
         deleteRegistration,

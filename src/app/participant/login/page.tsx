@@ -164,13 +164,13 @@ export default function ParticipantLoginPage() {
             <header className="participant-login__card-header">
               <span className="participant-login__section-kicker">Participant Portal</span>
               <h2 id="participant-login-title">Welcome back</h2>
-              <p>Enter your Bib Number and Date of Birth to sign in.</p>
+              <p>Enter your Chest Number and Date of Birth to sign in.</p>
             </header>
 
             <form className="participant-login__form" onSubmit={handleLogin}>
               <div className="participant-login__field">
                 <label htmlFor="participant-bib">
-                  Bib Number <span aria-hidden="true">*</span>
+                  Chest Number <span aria-hidden="true">*</span>
                 </label>
                 <div className="participant-login__input-wrap">
                   <IdCard className="participant-login__input-icon" aria-hidden="true" size={19} />
@@ -188,7 +188,7 @@ export default function ParticipantLoginPage() {
                   />
                 </div>
                 <p className="participant-login__field-help">
-                  Use the short Bib Number printed on your Digital ID Card. Both 1042 and #1042 work.
+                  Use the short Chest Number printed on your Digital ID Card. Both 1042 and #1042 work.
                 </p>
               </div>
 
@@ -233,7 +233,7 @@ export default function ParticipantLoginPage() {
                 <ShieldCheck size={19} aria-hidden="true" />
                 <p>
                   Your account shows only information belonging to you. Contact your
-                  Team Manager if your Bib Number or registered Date of Birth is incorrect.
+                  Team Manager if your Chest Number or registered Date of Birth is incorrect.
                 </p>
               </div>
             </form>

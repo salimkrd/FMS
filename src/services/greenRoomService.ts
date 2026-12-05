@@ -144,30 +144,50 @@ export class GreenRoomService {
       throw new Error(`Validation Error: No registrations found for competition "${compData.name}".`);
     }
 
-    const matchingRegDocs = regsSnap.docs.filter(doc => {
-      const data = doc.data();
+    const matchesRegistrationIdentifier = (docId: string, data: Record<string, unknown>): boolean => {
       const cleanChest = String(data.chestNumber || '').trim().toUpperCase();
       const cleanBib = String(data.bib || '').trim().toUpperCase();
       const cleanPartId = String(data.participantId || '').trim();
+      const cleanLeaderId = String(data.groupLeaderId || '').trim();
       const cleanCode = String(data.code || '').trim().toUpperCase();
-      const cleanDocId = doc.id.trim();
+      const cleanDocId = docId.trim();
 
-      // Check group members if applicable. A scan must resolve to one
-      // registration only; never pick the first match from an ambiguous roster.
+      // Check group members (both legacy groupMembers and current groupMemberIds / snapshots).
+      // A scan must resolve to one registration only; matchingRegDocs.length > 1 fails closed below.
       const groupMembers = Array.isArray(data.groupMembers)
         ? data.groupMembers.map((member: unknown) => String(member).trim())
         : [];
-      const inGroup = candidateIdentifiers.some(cid => groupMembers.includes(cid));
+      const groupMemberIds = Array.isArray(data.groupMemberIds)
+        ? data.groupMemberIds.map((member: unknown) => String(member).trim())
+        : [];
+      const groupSnapshotKeys = Array.isArray(data.groupMemberSnapshots)
+        ? data.groupMemberSnapshots.flatMap((member: unknown) => {
+            if (!member || typeof member !== 'object') return [];
+            const item = member as Record<string, unknown>;
+            return [
+              String(item.id || '').trim(),
+              String(item.bib || '').trim().toUpperCase()
+            ].filter(Boolean);
+          })
+        : [];
+      const inGroup = candidateIdentifiers.some(cid =>
+        groupMembers.includes(cid) ||
+        groupMemberIds.includes(cid) ||
+        groupSnapshotKeys.includes(cid)
+      );
 
       return (
         candidateIdentifiers.includes(cleanDocId) ||
         candidateIdentifiers.includes(cleanPartId) ||
+        candidateIdentifiers.includes(cleanLeaderId) ||
         candidateIdentifiers.includes(cleanBib) ||
         candidateIdentifiers.includes(cleanChest) ||
         candidateIdentifiers.includes(cleanCode) ||
         inGroup
       );
-    });
+    };
+
+    const matchingRegDocs = regsSnap.docs.filter(doc => matchesRegistrationIdentifier(doc.id, doc.data()));
 
     if (matchingRegDocs.length > 1) {
       throw new Error(
@@ -180,12 +200,7 @@ export class GreenRoomService {
     if (!matchingRegDoc) {
       // Check if participant is registered for a DIFFERENT competition to give a helpful diagnostic
       const allRegsSnap = await getAdminFestivalCollection(db, scope, 'registrations').limit(100).get();
-      const otherReg = allRegsSnap.docs.find(doc => {
-        const data = doc.data();
-        return candidateIdentifiers.some(cid =>
-          doc.id === cid || data.participantId === cid || data.bib === cid || data.chestNumber === cid
-        );
-      });
+      const otherReg = allRegsSnap.docs.find(doc => matchesRegistrationIdentifier(doc.id, doc.data()));
 
       if (otherReg) {
         throw new Error(
@@ -232,11 +247,11 @@ export class GreenRoomService {
       const counterDoc = await transaction.get(counterRef);
       const assignmentSnapshot = await transaction.get(assignmentQuery);
       const registrationSnapshot = await transaction.get(registrationQuery);
-
-      const roster = buildGreenRoomRosterSnapshot(
-        competitionId,
-        assignmentSnapshot.docs.map(doc => ({ id: doc.id, data: doc.data() as Record<string, unknown> }))
+      const resultsSnapshot = await transaction.get(
+        getAdminFestivalCollection(db, scope, 'results').where('competitionId', '==', competitionId)
       );
+
+      const lockData = lockDoc.exists ? lockDoc.data() || {} : {};
       const approvedRegistrationIds = new Set(
         registrationSnapshot.docs
           .filter(doc => String(doc.data().status || '').trim().toUpperCase() === 'APPROVED')
@@ -245,6 +260,33 @@ export class GreenRoomService {
 
       const registrationById = new Map(
         registrationSnapshot.docs.map(doc => [doc.id, { ...doc.data(), id: doc.id } as Record<string, unknown>])
+      );
+      const resultReferencedRegIds = new Set<string>();
+      resultsSnapshot.docs.forEach(doc => {
+        const ranks = doc.data()?.ranks;
+        if (Array.isArray(ranks)) {
+          ranks.forEach((rank: unknown) => {
+            if (rank && typeof rank === 'object') {
+              const id = String((rank as Record<string, unknown>).registrationId || '').trim();
+              if (id) resultReferencedRegIds.add(id);
+            }
+          });
+        }
+      });
+
+      const canPruneOrphans = !(lockData.locked || lockData.markingStarted || lockData.finalized);
+      const orphanAssignmentDocs = canPruneOrphans
+        ? assignmentSnapshot.docs.filter(doc => {
+            const regId = String(doc.data().registrationId || '').trim();
+            return regId && !registrationById.has(regId) && !resultReferencedRegIds.has(regId);
+          })
+        : [];
+      const orphanDocIds = new Set(orphanAssignmentDocs.map(doc => doc.id));
+      const activeAssignmentDocs = assignmentSnapshot.docs.filter(doc => !orphanDocIds.has(doc.id));
+
+      const roster = buildGreenRoomRosterSnapshot(
+        competitionId,
+        activeAssignmentDocs.map(doc => ({ id: doc.id, data: doc.data() as Record<string, unknown> }))
       );
       for (const entry of roster.entries) {
         if (!approvedRegistrationIds.has(entry.registrationId)) {
@@ -268,9 +310,14 @@ export class GreenRoomService {
       }
 
       const transactionRegData = currentRegistration.data() as Record<string, unknown>;
-      const lockData = lockDoc.exists ? lockDoc.data() || {} : {};
       const assignedCodes = roster.entries.map(entry => entry.codeLetter);
       const eligibleCount = approvedRegistrationIds.size;
+
+      // Remove unreferenced Green Room orphans whose registrations were previously deleted
+      // so stale entries never reappear or block active check-ins.
+      orphanAssignmentDocs.forEach(orphanDoc => {
+        transaction.delete(orphanDoc.ref);
+      });
 
       if (existingDoc.exists) {
         const existing = existingDoc.data() as FirestoreGreenRoomAssignment;
@@ -333,6 +380,23 @@ export class GreenRoomService {
       const codeIndex = codeLetterToIndex(assignedCode);
       const now = new Date().toISOString();
 
+      const resolvedType = (compData.type || transactionRegData.type || 'SOLO') as 'SOLO' | 'GROUP';
+      const normalizedGroupMemberIds = Array.isArray(transactionRegData.groupMemberIds)
+        ? transactionRegData.groupMemberIds.map((value: unknown) => String(value).trim()).filter(Boolean)
+        : (resolvedType === 'GROUP' ? [] : undefined);
+      const normalizedGroupMemberSnapshots = Array.isArray(transactionRegData.groupMemberSnapshots)
+        ? transactionRegData.groupMemberSnapshots
+            .map((member: unknown) => {
+              if (!member || typeof member !== 'object') return null;
+              const record = member as Record<string, unknown>;
+              const id = String(record.id || '').trim();
+              const name = String(record.name || '').trim();
+              const bib = String(record.bib || '').trim();
+              return id && name ? { id, name, bib } : null;
+            })
+            .filter((member): member is { id: string; name: string; bib: string } => member !== null)
+        : undefined;
+
       finalAssignment = {
         id: assignmentDocId,
         competitionId,
@@ -351,10 +415,12 @@ export class GreenRoomService {
         teamCode: transactionRegData.teamCode ? String(transactionRegData.teamCode) : '',
         teamName: transactionRegData.teamName ? String(transactionRegData.teamName) : '',
         chestNumber: transactionRegData.chestNumber ? String(transactionRegData.chestNumber) : '',
-        type: compData.type || transactionRegData.type || 'SOLO',
+        type: resolvedType,
         groupMembers: Array.isArray(transactionRegData.groupMembers)
           ? transactionRegData.groupMembers.map((value: unknown) => String(value))
           : undefined,
+        groupMemberIds: normalizedGroupMemberIds,
+        groupMemberSnapshots: normalizedGroupMemberSnapshots,
         groupLeaderId: transactionRegData.groupLeaderId ? String(transactionRegData.groupLeaderId) : undefined,
         groupSize: transactionRegData.groupSize !== '' &&
           transactionRegData.groupSize !== null &&
@@ -737,14 +803,25 @@ export class GreenRoomService {
     const db = getAdminDb();
     if (!db) return [];
 
-    const snap = await getAdminFestivalCollection(db, scope, 'greenRoomAssignments')
-      .where('competitionId', '==', competitionId)
-      .get();
+    const [snap, registrationsSnapshot] = await Promise.all([
+      getAdminFestivalCollection(db, scope, 'greenRoomAssignments')
+        .where('competitionId', '==', competitionId)
+        .get(),
+      getAdminFestivalCollection(db, scope, 'registrations')
+        .where('competitionId', '==', competitionId)
+        .get()
+    ]);
 
-    // Keep the complete raw roster visible to Admin so a duplicate/corrupt
-    // assignment can be identified and corrected. Judge/session resolution
-    // uses buildGreenRoomRosterSnapshot and fails closed on the same data.
-    const assignments = snap.docs.map(doc => doc.data() as FirestoreGreenRoomAssignment);
+    const liveApprovedRegIds = new Set(
+      registrationsSnapshot.docs
+        .filter(doc => String(doc.data().status || '').trim().toUpperCase() === 'APPROVED')
+        .map(doc => doc.id)
+    );
+
+    // Never surface orphaned assignments whose registration was deleted or revoked.
+    const assignments = snap.docs
+      .map(doc => doc.data() as FirestoreGreenRoomAssignment)
+      .filter(assignment => liveApprovedRegIds.has(assignment.registrationId));
     assignments.sort((a, b) => (a.codeIndex ?? 0) - (b.codeIndex ?? 0));
     return assignments;
   }

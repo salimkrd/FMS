@@ -1,10 +1,26 @@
-import { redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
+import '@/app/public/public.css';
+import { ElementorThemeBuilder } from '@/components/domain/ElementorThemeBuilder';
+import { FestivalService } from '@/services/festivalService';
 
-export default async function RetiredScopedAdminThemeBuilderPage({
+export const dynamic = 'force-dynamic';
+
+export default async function ScopedAdminThemeBuilderPage({
   params,
 }: {
   params: Promise<{ festSlug: string }>;
-}): Promise<never> {
+}) {
   const { festSlug } = await params;
-  redirect(`/${encodeURIComponent(festSlug)}/admin`);
+  const festival = await FestivalService.getFestivalBySlug(festSlug);
+  if (!festival) {
+    notFound();
+  }
+
+  return (
+    <ElementorThemeBuilder
+      mode="fest-admin"
+      festivalId={festival.id}
+      backHref={`/${encodeURIComponent(festSlug)}/admin`}
+    />
+  );
 }

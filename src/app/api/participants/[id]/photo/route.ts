@@ -4,6 +4,7 @@ import { getParticipantSession } from '@/services/participantPortalAuth';
 import { getAdminDb, syncWorkloadIdentityToken } from '@/lib/firebase/admin';
 import { getAdminFestivalDoc, resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import { getFestivalStoragePath, type FestivalScopeTarget } from '@/lib/firebase/festivalScope';
+import { isAllowedSameOrigin, resolveRequestOrigin } from '@/lib/requestOrigin';
 import { ObjectStorageService } from '@/services/objectStorageService';
 
 export const runtime = 'nodejs';
@@ -25,8 +26,7 @@ export async function POST(
       return NextResponse.json({ error: 'Invalid participant ID.' }, { status: 400 });
     }
 
-    const origin = req.headers.get('origin');
-    if (origin && origin !== req.nextUrl.origin) {
+    if (!isAllowedSameOrigin(req)) {
       return NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 });
     }
 
@@ -90,7 +90,7 @@ export async function POST(
       bytes,
       contentType: mime,
       cacheControl: 'private, max-age=3600',
-      requestOrigin: req.nextUrl.origin,
+      requestOrigin: resolveRequestOrigin(req),
     });
     const photoUrl = uploaded.url;
     await participantRef.update({

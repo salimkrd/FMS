@@ -333,7 +333,7 @@ describe('Participant Portal Emulator End-to-End Integration Tests', () => {
       const res = await loginRoute(req);
       expect(res.status).toBe(401);
       const data = await res.json();
-      expect(data.error).toBe('Invalid Bib Number or Date of Birth.');
+      expect(data.error).toBe('Invalid Chest Number or Date of Birth.');
     });
 
     it('rejects malformed or invalid calendar dates (e.g. Feb 31, non-ISO)', async () => {
@@ -358,7 +358,7 @@ describe('Participant Portal Emulator End-to-End Integration Tests', () => {
       const res = await loginRoute(req);
       expect(res.status).toBe(401);
       const data = await res.json();
-      expect(data.error).toBe('Invalid Bib Number or Date of Birth.');
+      expect(data.error).toBe('Invalid Chest Number or Date of Birth.');
     });
   });
 
@@ -384,7 +384,7 @@ describe('Participant Portal Emulator End-to-End Integration Tests', () => {
         // Must fail closed (401) rather than guessing or picking one arbitrarily
         expect(res.status).toBe(401);
         const data = await res.json();
-        expect(data.error).toBe('Invalid Bib Number or Date of Birth.');
+        expect(data.error).toBe('Invalid Chest Number or Date of Birth.');
       } finally {
         await db.collection('participants').doc(testPartIdDup).delete();
       }

@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isAllowedSameOrigin } from '@/lib/requestOrigin';
 import { loginParticipant, PARTICIPANT_COOKIE_NAME, PARTICIPANT_COOKIE_OPTIONS } from '@/services/participantPortalAuth';
 
 export async function POST(req: NextRequest) {
   try {
-    const origin = req.headers.get('origin');
-    if (origin && origin !== req.nextUrl.origin) {
+    if (!isAllowedSameOrigin(req)) {
       return NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 });
     }
     const body = await req.json().catch(() => ({}));
@@ -13,7 +13,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { error: result.limited
           ? 'Too many sign-in attempts. Please try again later.'
-          : 'Invalid Bib Number or Date of Birth.' },
+          : 'Invalid Chest Number or Date of Birth.' },
         { status: result.limited ? 429 : 401, headers: { 'Cache-Control': 'no-store' } }
       );
     }
