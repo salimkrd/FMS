@@ -122,7 +122,7 @@ export default function TeamResultsPage() {
                 <input
                   type="search"
                   aria-label="Search published results"
-                  placeholder="Search event, contestant or Bib…"
+                  placeholder="Search event, contestant or Chest No…"
                   value={search}
                   onChange={event => setSearch(event.target.value)}
                   className="min-h-11 w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
@@ -141,7 +141,7 @@ export default function TeamResultsPage() {
               <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-slate-500">
                 {teamRankings.length === 0
                   ? 'Your team’s grades and prize positions will appear here after results are officially published.'
-                  : 'Try another event name, contestant name or Bib number.'}
+                  : 'Try another event name, contestant name or Chest number.'}
               </p>
             </div>
           ) : (

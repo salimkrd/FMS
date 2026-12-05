@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { syncWorkloadIdentityToken } from '@/lib/firebase/admin';
 import { resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
+import { isAllowedSameOrigin, resolveRequestOrigin } from '@/lib/requestOrigin';
 import { GalleryService } from '@/services/galleryService';
 import { AuthService } from '@/services/authService';
 import { isGalleryAlbumId } from '@/domain/gallery';
@@ -38,8 +39,7 @@ function adminToken(request: Request): string {
 }
 
 function verifyOrigin(request: NextRequest) {
-  const origin = request.headers.get('origin');
-  if (origin && origin !== request.nextUrl.origin) {
+  if (!isAllowedSameOrigin(request)) {
     throw new Error('Unauthorized: Invalid request origin.');
   }
 }
@@ -143,7 +143,7 @@ export async function POST(request: NextRequest) {
       caption: form.get('caption') || '',
       altText: form.get('altText') || form.get('title'),
       scope,
-      requestOrigin: request.nextUrl.origin,
+      requestOrigin: resolveRequestOrigin(request),
     });
     return NextResponse.json({ image }, { status: 201, headers: noStore });
   } catch (error) {

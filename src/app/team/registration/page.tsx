@@ -1,21 +1,23 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { TeamLayout } from '@/components/layout/TeamLayout';
 import { TeamSyncStatus } from '@/components/domain/TeamSyncStatus';
 import { useFest } from '@/context/FestContext';
 import { isParticipantEligibleForCategory } from '@/domain/eligibility';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
-import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
-import { Plus, Search, Trash2, ClipboardList, CalendarDays, Users } from 'lucide-react';
+import { GroupRosterDisplay } from '@/components/domain/GroupRosterDisplay';
+import { ParticipantRegistrationPicker } from '@/components/domain/ParticipantRegistrationPicker';
+import { Plus, Search, Trash2, ClipboardList, CalendarDays, Users, Lock, AlertTriangle } from 'lucide-react';
 
 export default function TeamRegistrationPage() {
   const {
     currentTeamUser,
     registrations,
     registrationsSyncState,
+    lockedRegistrationIds,
     categories,
     categoriesSyncState,
     competitions,
@@ -28,6 +30,7 @@ export default function TeamRegistrationPage() {
 
   const team = currentTeamUser;
   const [search, setSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState<'ALL' | 'SOLO' | 'GROUP'>('ALL');
   const [modalOpen, setModalOpen] = useState(false);
   const [categoryId, setCategoryId] = useState('');
   const [competitionId, setCompetitionId] = useState('');
@@ -36,6 +39,8 @@ export default function TeamRegistrationPage() {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState('');
+  const [actionError, setActionError] = useState('');
+  const lockedRegistrationSet = useMemo(() => new Set(lockedRegistrationIds), [lockedRegistrationIds]);
 
   // Firestore data arrives asynchronously. Keep category and competition selections
   // valid when the live lists first load or change while the manager is signed in.
@@ -70,12 +75,17 @@ export default function TeamRegistrationPage() {
   );
 
   const normalizedSearch = search.trim().toLowerCase();
-  const filtered = myRegistrations.filter(registration =>
-    registration.participantName.toLowerCase().includes(normalizedSearch) ||
-    registration.competitionName.toLowerCase().includes(normalizedSearch) ||
-    registration.code.toLowerCase().includes(normalizedSearch) ||
-    (registration.groupMemberSnapshots || []).some(member => member.name.toLowerCase().includes(normalizedSearch))
-  );
+  const filtered = myRegistrations.filter(registration => {
+    const matchesSearch = !normalizedSearch || [
+      registration.participantName,
+      registration.competitionName,
+      registration.code,
+      registration.chestNumber,
+      ...(registration.groupMemberSnapshots || []).flatMap(member => [member.name, member.bib])
+    ].some(value => (value || '').toLowerCase().includes(normalizedSearch));
+    const matchesType = typeFilter === 'ALL' || registration.type === typeFilter;
+    return matchesSearch && matchesType;
+  });
 
   const handleOpenAdd = () => {
     const initialCategoryId = categories[0]?.id || '';
@@ -104,12 +114,6 @@ export default function TeamRegistrationPage() {
     setParticipantIds([]);
     setGroupMemberIds([]);
     setError('');
-  };
-
-  const toggleParticipant = (participantId: string) => {
-    setParticipantIds(current => current.includes(participantId)
-      ? current.filter(id => id !== participantId)
-      : [...current, participantId]);
   };
 
   const handleSave = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -191,13 +195,18 @@ export default function TeamRegistrationPage() {
 
   const handleDelete = async (id: string, name: string) => {
     if (!team || deletingId) return;
+    if (lockedRegistrationSet.has(id)) {
+      setActionError(`"${name}" is already checked in at the Green Room and cannot be cancelled.`);
+      return;
+    }
+    setActionError('');
     if (!window.confirm(`Cancel the event registration for "${name}"?`)) return;
 
     setDeletingId(id);
     try {
       await deleteRegistration(id);
     } catch (deleteError) {
-      window.alert(deleteError instanceof Error ? deleteError.message : 'Failed to cancel registration.');
+      setActionError(deleteError instanceof Error ? deleteError.message : 'Failed to cancel registration.');
     } finally {
       setDeletingId('');
     }
@@ -245,6 +254,16 @@ export default function TeamRegistrationPage() {
 
         <TeamSyncStatus sources={['participants', 'registrations', 'categories', 'competitions']} />
 
+        {actionError && (
+          <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-red-600" />
+              <span>{actionError}</span>
+            </div>
+            <button type="button" onClick={() => setActionError('')} className="text-xs underline hover:no-underline">Dismiss</button>
+          </div>
+        )}
+
         <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
@@ -278,16 +297,28 @@ export default function TeamRegistrationPage() {
               <h2 className="text-sm font-bold text-slate-950">Your event registrations</h2>
               <p className="mt-1 text-xs text-slate-500">Only entries belonging to your assigned team are shown.</p>
             </div>
-            <div className="relative w-full sm:w-72">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="search"
-                aria-label="Search registrations"
-                placeholder="Search contestant, event or code…"
-                value={search}
-                onChange={event => setSearch(event.target.value)}
-                className="min-h-11 w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
-              />
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <select
+                aria-label="Filter by entry type"
+                value={typeFilter}
+                onChange={event => setTypeFilter(event.target.value as 'ALL' | 'SOLO' | 'GROUP')}
+                className="min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+              >
+                <option value="ALL">All Types</option>
+                <option value="SOLO">Individual</option>
+                <option value="GROUP">Group</option>
+              </select>
+              <div className="relative w-full sm:w-72">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="search"
+                  aria-label="Search registrations"
+                  placeholder="Search contestant, event or code…"
+                  value={search}
+                  onChange={event => setSearch(event.target.value)}
+                  className="min-h-11 w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+                />
+              </div>
             </div>
           </div>
 
@@ -310,13 +341,23 @@ export default function TeamRegistrationPage() {
           ) : (
             <>
               <div className="space-y-3 p-3 md:hidden">
-                {filtered.map(registration => (
+                {filtered.map(registration => {
+                  const isLockedInGreenRoom = lockedRegistrationSet.has(registration.id);
+                  return (
                   <article key={registration.id} className="rounded-xl border border-slate-200 p-3.5">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="break-words text-sm font-semibold text-slate-950">{registration.participantName}</p>
                         <p className="mt-1 text-xs text-slate-500">{registration.competitionName}</p>
-                        {registration.groupMemberSnapshots?.length ? <p className="mt-1 text-xs text-slate-600">Members: {registration.groupMemberSnapshots.map(member => member.name).join(', ')}</p> : null}
+                        {registration.type === 'GROUP' && (
+                          <GroupRosterDisplay
+                            source={registration}
+                            participants={participants}
+                            previewLimit={2}
+                            compact
+                            className="mt-1.5"
+                          />
+                        )}
                         <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${scheduleStatusClass(getCompetitionScheduleStatus(registration.competitionId))}`}>
                           {getCompetitionScheduleStatus(registration.competitionId)}
                         </span>
@@ -328,21 +369,32 @@ export default function TeamRegistrationPage() {
                     <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-slate-100 pt-3 text-xs">
                       <div><span className="text-slate-500">Reg. code</span><p className="mt-0.5 font-mono font-semibold text-slate-800">{registration.code}</p></div>
                       <div><span className="text-slate-500">Category / type</span><p className="mt-0.5 font-medium text-slate-800">{registration.categoryName} · {registration.type === 'SOLO' ? 'Individual' : 'Group'}</p></div>
-                      <div><span className="text-slate-500">Bib / chest</span><p className="mt-0.5 font-mono font-semibold text-slate-800">{registration.chestNumber || '—'}</p></div>
+                      <div><span className="text-slate-500">{registration.type === 'GROUP' ? 'Group Ref' : 'Chest No'}</span><p className="mt-0.5 font-mono font-semibold text-slate-800">{registration.chestNumber || '—'}</p></div>
                     </div>
-                    <div className="mt-3 flex justify-end border-t border-slate-100 pt-2">
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(registration.id, registration.participantName)}
-                        disabled={!!deletingId}
-                        className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold text-red-700 transition hover:bg-red-50 disabled:opacity-50"
-                      >
-                        {deletingId === registration.id ? <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-red-200 border-t-red-700" /> : <Trash2 className="h-3.5 w-3.5" />}
-                        Cancel entry
-                      </button>
+                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
+                      {isLockedInGreenRoom ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-bold text-indigo-800">
+                          <Lock className="h-3.5 w-3.5" />
+                          Green Room Checked In · Locked
+                        </span>
+                      ) : (
+                        <>
+                          <span className="text-[11px] text-slate-400">Can cancel before check-in</span>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(registration.id, registration.participantName)}
+                            disabled={!!deletingId}
+                            className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold text-red-700 transition hover:bg-red-50 disabled:opacity-50"
+                          >
+                            {deletingId === registration.id ? <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-red-200 border-t-red-700" /> : <Trash2 className="h-3.5 w-3.5" />}
+                            Cancel entry
+                          </button>
+                        </>
+                      )}
                     </div>
                   </article>
-                ))}
+                  );
+                })}
               </div>
 
               <div className="hidden overflow-x-auto md:block">
@@ -359,13 +411,23 @@ export default function TeamRegistrationPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filtered.map(registration => (
+                    {filtered.map(registration => {
+                      const isLockedInGreenRoom = lockedRegistrationSet.has(registration.id);
+                      return (
                       <tr key={registration.id} className="transition hover:bg-slate-50/80">
                         <td className="px-5 py-4 font-mono text-xs font-semibold text-blue-700">{registration.code}</td>
                         <td className="px-5 py-4">
                           <p className="text-sm font-semibold text-slate-900">{registration.participantName}</p>
-                          {registration.groupMemberSnapshots?.length ? <p className="mt-1 text-xs text-slate-600">Members: {registration.groupMemberSnapshots.map(member => member.name).join(', ')}</p> : null}
-                          <p className="mt-0.5 text-xs text-slate-500">Bib / chest: {registration.chestNumber || '—'}</p>
+                          {registration.type === 'GROUP' && (
+                            <GroupRosterDisplay
+                              source={registration}
+                              participants={participants}
+                              previewLimit={2}
+                              compact
+                              className="mt-1.5"
+                            />
+                          )}
+                          <p className="mt-1 text-xs text-slate-500">{registration.type === 'GROUP' ? 'Group Ref' : 'Chest No'}: {registration.chestNumber || '—'}</p>
                         </td>
                         <td className="px-5 py-4">
                           <p className="text-sm font-medium text-slate-800">{registration.competitionName}</p>
@@ -376,21 +438,40 @@ export default function TeamRegistrationPage() {
                         <td className="px-5 py-4 text-sm text-slate-600">{registration.categoryName}</td>
                         <td className="px-5 py-4 text-sm text-slate-600">{registration.type === 'SOLO' ? 'Individual' : 'Group'}</td>
                         <td className="px-5 py-4 text-center">
-                          <span className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold ${statusClass(registration.status)}`}>{registration.status}</span>
+                          <div className="inline-flex flex-col items-center gap-1">
+                            <span className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold ${statusClass(registration.status)}`}>{registration.status}</span>
+                            {isLockedInGreenRoom && (
+                              <span className="inline-flex items-center gap-1 rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700">
+                                <Lock className="h-2.5 w-2.5" />
+                                Green Room
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="px-5 py-4 text-right">
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(registration.id, registration.participantName)}
-                            disabled={!!deletingId}
-                            aria-label={`Cancel ${registration.participantName} registration`}
-                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
-                          >
-                            {deletingId === registration.id ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-red-600" /> : <Trash2 className="h-4 w-4" />}
-                          </button>
+                          {isLockedInGreenRoom ? (
+                            <span
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-500 cursor-not-allowed"
+                              title="Checked in at Green Room — cannot cancel"
+                            >
+                              <Lock className="h-3 w-3" />
+                              Locked
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(registration.id, registration.participantName)}
+                              disabled={!!deletingId}
+                              aria-label={`Cancel ${registration.participantName} registration`}
+                              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                            >
+                              {deletingId === registration.id ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-red-600" /> : <Trash2 className="h-4 w-4" />}
+                            </button>
+                          )}
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -460,80 +541,23 @@ export default function TeamRegistrationPage() {
               </div>
             )}
 
-            <div className="space-y-3">
-              {isGroup ? (
-                <>
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <label className="text-sm font-semibold text-slate-800">Select Group Leader</label>
-                      <span className="text-xs font-semibold text-blue-700">{participantIds.length ? '1 selected' : 'None selected'}</span>
-                    </div>
-                    <div className="max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
-                      {teamEligibleParticipants.map(participant => (
-                        <label key={participant.id} className="flex cursor-pointer items-center gap-3 px-3 py-3 hover:bg-slate-50">
-                          <input type="radio" name="group-leader" checked={participantIds[0] === participant.id}
-                            onChange={() => { setParticipantIds([participant.id]); setGroupMemberIds(current => current.filter(id => id !== participant.id)); }}
-                            className="h-4 w-4 shrink-0 border-slate-300 text-blue-600 focus:ring-blue-500" />
-                          <span className="min-w-0 flex-1">
-                            <span className="block text-sm font-medium text-slate-900">{participant.name}</span>
-                            <span className="block text-xs text-slate-500">{participant.bib || 'No Bib'}</span>
-                          </span>
-                          {participantIds[0] === participant.id && <Badge variant="success" size="sm">Leader</Badge>}
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <label className="text-sm font-semibold text-slate-800">Select Other Group Members</label>
-                      <span className="text-xs font-semibold text-blue-700">{groupMemberIds.length}/{Math.max(0, Number(selectedCompetition?.groupSize || 0) - 1)} selected</span>
-                    </div>
-                    <div className="max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
-                      {teamEligibleParticipants.filter(participant => participant.id !== participantIds[0]).map(participant => (
-                        <label key={participant.id} className="flex cursor-pointer items-center gap-3 px-3 py-3 hover:bg-slate-50">
-                          <input type="checkbox" checked={groupMemberIds.includes(participant.id)}
-                            disabled={!groupMemberIds.includes(participant.id) && groupMemberIds.length >= Math.max(0, Number(selectedCompetition?.groupSize || 0) - 1)}
-                            onChange={() => setGroupMemberIds(current => current.includes(participant.id) ? current.filter(id => id !== participant.id) : [...current, participant.id])}
-                            className="h-4 w-4 shrink-0 rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
-                          <span className="min-w-0 flex-1">
-                            <span className="block text-sm font-medium text-slate-900">{participant.name}</span>
-                            <span className="block text-xs text-slate-500">{participant.bib || 'No Bib'}</span>
-                          </span>
-                        </label>
-                      ))}
-                    </div>
-                    <p className="text-xs leading-5 text-slate-500">Choose exactly {Math.max(0, Number(selectedCompetition?.groupSize || 0) - 1)} additional participant(s). The group receives one registration and one shared result.</p>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="text-sm font-semibold text-slate-800">Select Team Participant(s)</label>
-                    <span className="text-xs font-semibold text-blue-700">{participantIds.length} selected</span>
-                  </div>
-                  <div className="max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
-                    {teamEligibleParticipants.map(participant => (
-                      <label key={participant.id} className="flex cursor-pointer items-center gap-3 px-3 py-3 hover:bg-slate-50">
-                        <input type="checkbox" checked={participantIds.includes(participant.id)} onChange={() => toggleParticipant(participant.id)}
-                          className="h-4 w-4 shrink-0 rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-sm font-medium text-slate-900">{participant.name}</span>
-                          <span className="block text-xs text-slate-500">{participant.bib || 'No Bib'}</span>
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                  <p className="text-xs leading-5 text-slate-500">Select multiple contestants. Each contestant gets a separate registration and Bib number.</p>
-                </>
-              )}
-              {participantsSyncState === 'loading' ? (
-                <p className="px-3 py-2 text-xs text-blue-700">Loading your team roster…</p>
-              ) : teamEligibleParticipants.length === 0 ? (
-                <p className="px-3 py-2 text-xs text-amber-700">
-                  {myTeamParticipants.length === 0 ? 'Your team has no participants yet. Add participants from My Participants first.' : `No team participants are eligible for ${selectedCategory?.name || 'this category'}.`}
-                </p>
-              ) : null}
-            </div>
+            {participantsSyncState === 'loading' ? (
+              <p className="px-3 py-2 text-xs text-blue-700">Loading your team roster…</p>
+            ) : (
+              <ParticipantRegistrationPicker
+                key={`${categoryId}-${competitionId}`}
+                isGroup={isGroup}
+                groupSize={selectedCompetition?.groupSize}
+                participants={teamEligibleParticipants}
+                selectedParticipantIds={participantIds}
+                onChangeSelectedParticipantIds={setParticipantIds}
+                groupMemberIds={groupMemberIds}
+                onChangeGroupMemberIds={setGroupMemberIds}
+                emptyMessage={myTeamParticipants.length === 0
+                  ? 'Your team has no participants yet. Add participants from My Participants first.'
+                  : `No team participants are eligible for ${selectedCategory?.name || 'this category'}.`}
+              />
+            )}
           </form>
         </Modal>
       </div>

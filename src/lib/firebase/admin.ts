@@ -396,6 +396,15 @@ export function createWorkloadIdentityCredential(targetProjectId: string): Workl
   return new WorkloadIdentityCredential(client);
 }
 
+export function resolveStorageBucketName(projectId?: string): string | undefined {
+  const configured =
+    process.env.FIREBASE_STORAGE_BUCKET?.trim() ||
+    process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET?.trim();
+  if (configured) return configured;
+  const resolvedProject = projectId?.trim();
+  return resolvedProject ? `${resolvedProject}.firebasestorage.app` : undefined;
+}
+
 export function getAdminApp(): App | null {
   const apps = getApps();
   const defaultApp = apps.find(a => a.name === '[DEFAULT]') || null;
@@ -427,8 +436,11 @@ export function getAdminApp(): App | null {
 
   if (isEmulator) {
     try {
+      const emulatorProjectId =
+        projectId && projectId !== 'inspirath-d6778' ? projectId : 'demo-sahithyolsav-2025';
       adminApp = initializeApp({
-        projectId: (projectId && projectId !== 'inspirath-d6778') ? projectId : 'demo-sahithyolsav-2025'
+        projectId: emulatorProjectId,
+        storageBucket: resolveStorageBucketName(emulatorProjectId),
       });
       return adminApp;
     } catch {

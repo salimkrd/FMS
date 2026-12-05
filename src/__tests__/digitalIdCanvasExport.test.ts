@@ -99,7 +99,7 @@ describe('Digital ID PNG canonical SVG rasterization', () => {
     expect(svgString).toContain('Team Alpha');
     expect(svgString).toContain('Senior');
     expect(svgString).toContain('0 Competitions');
-    expect(svgString).toContain('Bib Number');
+    expect(svgString).toContain('Chest Number');
     expect(svgString).toContain('Team Name');
     expect(svgString).toContain('Category Name');
     expect(svgString).toContain('Registered Contests:');

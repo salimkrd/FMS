@@ -60,4 +60,20 @@ describe('Participant login public-theme redesign', () => {
     expect(page).toContain('aria-label="Participant login navigation"');
     expect(page).toContain('aria-labelledby="participant-login-title"');
   });
+
+  it('applies Theme Builder CSS variables dynamically to mobile login backdrop and Participant Portal dashboard', () => {
+    const mobileBeforeSection = styles.slice(styles.indexOf('.participant-login::before'));
+    expect(mobileBeforeSection).toContain('var(--fest-surface');
+    expect(mobileBeforeSection).toContain('var(--fest-card');
+    expect(mobileBeforeSection).toContain('var(--fest-primary');
+    expect(mobileBeforeSection).toContain('var(--fest-secondary-rgb');
+    expect(mobileBeforeSection).toContain('var(--fest-accent-rgb');
+
+    const portalPage = readProjectFile('src/app/participant/page.tsx');
+    expect(portalPage).toContain('buildThemeCssVariables(theme)');
+    expect(portalPage).toContain('var(--fest-surface');
+    expect(portalPage).toContain('var(--fest-card');
+    expect(portalPage).toContain('var(--fest-primary');
+    expect(portalPage).not.toContain('min-h-screen bg-[#F5F7FC]');
+  });
 });

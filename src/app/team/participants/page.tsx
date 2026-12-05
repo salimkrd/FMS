@@ -174,7 +174,7 @@ export default function TeamParticipantsPage() {
           <div className="flex flex-col gap-3 border-b border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
             <div>
               <h2 className="text-sm font-bold text-slate-950">Participant directory</h2>
-              <p className="mt-1 text-xs text-slate-500">Search by name, Bib number or contact number.</p>
+              <p className="mt-1 text-xs text-slate-500">Search by name, Chest number or contact number.</p>
             </div>
             <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
               <div className="relative w-full sm:w-64">
@@ -241,7 +241,7 @@ export default function TeamParticipantsPage() {
                           <h3 className="break-words text-sm font-semibold text-slate-950">{participant.name}</h3>
                           <Badge variant="success" size="sm">{participant.idStatus || 'ID READY'}</Badge>
                         </div>
-                        <p className="mt-1 text-xs text-slate-500">Bib: <span className="font-mono font-semibold text-slate-700">{participant.bib || '—'}</span></p>
+                        <p className="mt-1 text-xs text-slate-500">Chest No: <span className="font-mono font-semibold text-slate-700">{participant.bib || '—'}</span></p>
                         <p className="mt-1 text-xs text-slate-600">{participant.categoryName || 'Uncategorized'} · {participant.classGrade || 'Class not set'}</p>
                         <p className="mt-1 text-xs text-slate-500">{participant.phone || 'No contact number'}</p>
                       </div>
@@ -270,7 +270,7 @@ export default function TeamParticipantsPage() {
                 <table className="min-w-[780px] w-full text-left text-sm">
                   <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                     <tr>
-                      <th className="px-5 py-3.5">Bib</th>
+                      <th className="px-5 py-3.5">Chest No</th>
                       <th className="px-5 py-3.5">Participant</th>
                       <th className="px-5 py-3.5">Category</th>
                       <th className="px-5 py-3.5">Class</th>

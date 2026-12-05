@@ -144,7 +144,7 @@ function DirectoryContent() {
               <input
                 id="searchDirectory"
                 type="text"
-                placeholder="Search candidate name, Bib # (e.g. #112), competition title, or guild..."
+                placeholder="Search candidate name, Chest # (e.g. #112), competition title, or guild..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="w-full h-11 pl-11 pr-10 bg-[var(--fest-surface,#1B090B)] text-[#F2F3E6] placeholder:text-[#F2F3E6]/40 text-xs sm:text-sm font-medium rounded-lg focus:outline-none focus:bg-[var(--fest-card-hover,#281014)] transition-all"
@@ -320,7 +320,7 @@ function DirectoryContent() {
             <h3 className="text-base font-bold text-[#F2F3E6]">No Results Found</h3>
             <p className="text-xs text-[#F2F3E6]/70 max-w-md mx-auto mt-1 leading-relaxed">
               {search
-                ? `No published competition matches "${search}". Try searching by another candidate name, Bib #, or division.`
+                ? `No published competition matches "${search}". Try searching by another candidate name, Chest #, or division.`
                 : 'No published results found for the selected division or format.'}
             </p>
             {(search || selectedCategory !== 'ALL' || selectedType !== 'ALL') && (
@@ -388,7 +388,7 @@ function DirectoryContent() {
                           <div className="min-w-0">
                             <h4 className="text-xs font-semibold text-[#F2F3E6] truncate">{rk.candidateName}</h4>
                             <div className="flex items-center gap-1.5 text-[10px] text-[#F2F3E6]/60">
-                              <span className={`font-mono ${rk.rank === 1 ? 'text-[var(--fest-accent,#FDBF0F)] font-bold' : rk.rank === 2 ? 'text-[#D8C8B7]' : 'text-[rgba(var(--fest-accent-rgb,253,191,15),0.8)]'}`}>Bib #{rk.bib}</span>
+                              <span className={`font-mono ${rk.rank === 1 ? 'text-[var(--fest-accent,#FDBF0F)] font-bold' : rk.rank === 2 ? 'text-[#D8C8B7]' : 'text-[rgba(var(--fest-accent-rgb,253,191,15),0.8)]'}`}>Chest #{rk.bib}</span>
                               <span>•</span>
                               <span className="truncate">{rk.teamName}</span>
                             </div>

@@ -43,6 +43,7 @@ export default function SuperAdminPage() {
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'DRAFT' | 'ARCHIVED'>('ALL');
   const [managingFestId, setManagingFestId] = useState<string | null>(null);
   const [auditLogsOpen, setAuditLogsOpen] = useState(false);
+  const [togglingBuilderFestId, setTogglingBuilderFestId] = useState<string | null>(null);
 
   // Create Festival modal/panel state
   const [showCreate, setShowCreate] = useState(false);
@@ -224,6 +225,40 @@ export default function SuperAdminPage() {
       await loadFestivals(currentUser);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update status.');
+    }
+  };
+
+  const handleToggleThemeBuilderAccess = async (fest: FestivalConsoleRecord) => {
+    if (!currentUser || togglingBuilderFestId) return;
+    const nextEnabled = !fest.themeBuilderEnabled;
+    setError('');
+    setSuccessMsg('');
+    setTogglingBuilderFestId(fest.id);
+    try {
+      const token = await currentUser.getIdToken();
+      const res = await fetch(`/api/super-admin/festivals/${encodeURIComponent(fest.id)}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ themeBuilderEnabled: nextEnabled }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not update Theme Builder access.');
+      setFestivals(prev =>
+        prev.map(f => (f.id === fest.id ? { ...f, themeBuilderEnabled: nextEnabled } : f))
+      );
+      setPrimaryFestival(prev =>
+        prev && prev.id === fest.id ? { ...prev, themeBuilderEnabled: nextEnabled } : prev
+      );
+      setSuccessMsg(
+        `Fest Admin Theme Builder ${nextEnabled ? 'enabled' : 'disabled'} for "${fest.name}".`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update Theme Builder access.');
+    } finally {
+      setTogglingBuilderFestId(null);
     }
   };
 
@@ -810,6 +845,40 @@ export default function SuperAdminPage() {
                                 <Palette className="h-3.5 w-3.5 text-[#D97706]" />
                                 <span>Theme Builder</span>
                               </Link>
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={Boolean(fest.themeBuilderEnabled)}
+                                aria-label={`Fest Admin Theme Builder access for ${fest.name}`}
+                                disabled={togglingBuilderFestId === fest.id}
+                                onClick={() => handleToggleThemeBuilderAccess(fest)}
+                                title={
+                                  fest.themeBuilderEnabled
+                                    ? 'Fest Admin can access Theme Builder. Click to disable.'
+                                    : 'Fest Admin cannot access Theme Builder. Click to enable.'
+                                }
+                                className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
+                                  fest.themeBuilderEnabled
+                                    ? 'border-[#34D399] bg-[#ECFDF5] text-[#065F46] hover:bg-[#D1FAE5]'
+                                    : 'border-[#CBD5E1] bg-white text-[#475569] hover:bg-[#F1F5F9]'
+                                }`}
+                              >
+                                {togglingBuilderFestId === fest.id ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <span
+                                    aria-hidden="true"
+                                    className={`inline-flex h-3.5 w-6 items-center rounded-full p-0.5 transition-colors ${
+                                      fest.themeBuilderEnabled ? 'bg-[#10B981] justify-end' : 'bg-[#CBD5E1] justify-start'
+                                    }`}
+                                  >
+                                    <span className="h-2.5 w-2.5 rounded-full bg-white shadow-xs" />
+                                  </span>
+                                )}
+                                <span>
+                                  Admin Builder: {fest.themeBuilderEnabled ? 'ON' : 'OFF'}
+                                </span>
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => handleDownloadBackup(fest)}

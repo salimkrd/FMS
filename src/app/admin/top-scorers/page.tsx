@@ -56,7 +56,7 @@ function ScorerTable({ rows }: { rows: TopScorerRow[] }) {
               <div className="min-w-0 flex-1">
                 <h3 className="break-words text-sm font-bold leading-5 text-[#111827]">{row.name}</h3>
                 <p className="mt-1 text-[11px] text-[#64748B]">
-                  {row.bib || 'No bib'} <span className="px-1 text-[#CBD5E1]">·</span> {row.categoryName || 'Uncategorized'}
+                  {row.bib || 'No chest no'} <span className="px-1 text-[#CBD5E1]">·</span> {row.categoryName || 'Uncategorized'}
                 </p>
                 <p className="mt-1 break-words text-xs font-medium text-[#475569]">
                   {row.teamName || 'Unassigned team'} {row.teamCode ? '(' + row.teamCode + ')' : ''}
@@ -105,7 +105,7 @@ function ScorerTable({ rows }: { rows: TopScorerRow[] }) {
                 <td className="px-4 py-4 align-middle">
                   <span className="block font-bold text-[#111827]">{row.name}</span>
                   <span className="mt-1 block text-[10px] text-[#64748B]">
-                    {row.bib || 'No bib'} <span className="px-1 text-[#CBD5E1]">·</span> {row.categoryName || 'Uncategorized'}
+                    {row.bib || 'No chest no'} <span className="px-1 text-[#CBD5E1]">·</span> {row.categoryName || 'Uncategorized'}
                   </span>
                 </td>
                 <td className="px-4 py-4 align-middle">
@@ -448,7 +448,7 @@ export default function TopScorersPage() {
                         type="search"
                         value={search}
                         onChange={event => setSearch(event.target.value)}
-                        placeholder="Search name, bib or team"
+                        placeholder="Search name, chest no or team"
                         aria-label="Search ranked participants"
                         className="h-10 w-full rounded-lg border border-[#DCE3EC] bg-white pl-9 pr-3 text-xs text-[#1F2937] outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
                       />

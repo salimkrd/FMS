@@ -35,7 +35,11 @@ import {
   GET as getSuperAdminFestivalTheme,
   POST as postSuperAdminFestivalTheme,
 } from '@/app/api/super-admin/festivals/[id]/theme/route';
-import { POST as postAdminTheme } from '@/app/api/admin/theme/route';
+import { PATCH as patchSuperAdminFestival } from '@/app/api/super-admin/festivals/[id]/route';
+import {
+  GET as getAdminTheme,
+  POST as postAdminTheme,
+} from '@/app/api/admin/theme/route';
 import type { ThemeBuilderSection } from '@/types/fest';
 
 const SAMPLE_SECTIONS: ThemeBuilderSection[] = [
@@ -213,11 +217,19 @@ describe('Elementor Theme Builder Domain & UI Boundaries', () => {
     );
   });
 
-  it('removes Theme Builder from Festival Admin UI and isolates Elementor studio to Super Admin', () => {
+  it('gates Fest Admin Theme Builder via Super Admin toggle and supports Fest Admin routes directly above Media', () => {
     const root = process.cwd();
     const adminLayout = fs.readFileSync(path.join(root, 'src/components/layout/AdminLayout.tsx'), 'utf8');
-    expect(adminLayout).not.toContain('/theme-builder');
     expect(adminLayout).not.toContain('/super-admin');
+    expect(adminLayout).toContain('themeBuilderEnabled');
+    const themeBuilderIdx = adminLayout.indexOf('`${adminBase}/theme-builder`');
+    const mediaIdx = adminLayout.indexOf('`${adminBase}/media`');
+    expect(themeBuilderIdx).toBeGreaterThan(-1);
+    expect(mediaIdx).toBeGreaterThan(themeBuilderIdx);
+
+    const superAdminPage = fs.readFileSync(path.join(root, 'src/app/super-admin/page.tsx'), 'utf8');
+    expect(superAdminPage).toContain('themeBuilderEnabled');
+    expect(superAdminPage).toContain('Admin Builder:');
 
     const modalSrc = fs.readFileSync(path.join(root, 'src/components/domain/FestivalSettingsModal.tsx'), 'utf8');
     expect(modalSrc).not.toContain('ThemeCanvasBuilder');
@@ -229,14 +241,16 @@ describe('Elementor Theme Builder Domain & UI Boundaries', () => {
     expect(studioPage).toContain('ElementorThemeBuilder');
     expect(studioPage).not.toContain('AdminLayout');
 
-    const adminRedirect = fs.readFileSync(path.join(root, 'src/app/admin/theme-builder/page.tsx'), 'utf8');
-    expect(adminRedirect).toContain("redirect('/admin')");
+    const adminBuilderPage = fs.readFileSync(path.join(root, 'src/app/admin/theme-builder/page.tsx'), 'utf8');
+    expect(adminBuilderPage).toContain('ElementorThemeBuilder');
+    expect(adminBuilderPage).toContain('mode="fest-admin"');
 
-    const festAdminRedirect = fs.readFileSync(
+    const festAdminBuilderPage = fs.readFileSync(
       path.join(root, 'src/app/[festSlug]/admin/theme-builder/page.tsx'),
       'utf8'
     );
-    expect(festAdminRedirect).toContain('redirect(');
+    expect(festAdminBuilderPage).toContain('ElementorThemeBuilder');
+    expect(festAdminBuilderPage).toContain('mode="fest-admin"');
 
     const builderSource = fs.readFileSync(path.join(root, 'src/components/domain/ElementorThemeBuilder.tsx'), 'utf8');
     expect(builderSource).toContain('1. Hero');
@@ -277,8 +291,8 @@ describe('Elementor Theme Builder Domain & UI Boundaries', () => {
     expect(publicHome).not.toContain('rgba(19, 8, 11, 0.72)');
     expect(builderSource).not.toContain('rgba(19, 8, 11, 0.72)');
 
-    const landingPage = fs.readFileSync(path.join(root, 'src/app/page.tsx'), 'utf8');
-    expect(landingPage).toContain('ThemeService.getPublishedTheme');
+    const publicLayoutFile = fs.readFileSync(path.join(root, 'src/app/public/layout.tsx'), 'utf8');
+    expect(publicLayoutFile).toContain('ThemeService.getPublishedTheme');
 
     const themeApi = fs.readFileSync(
       path.join(root, 'src/app/api/super-admin/festivals/[id]/theme/route.ts'),
@@ -556,7 +570,7 @@ describe('Elementor Theme Builder RBAC & Multi-Festival Isolation (Emulator)', (
     expect(themeA?.builderSections?.[0].widgets[0].animation?.preset).toBe('float-slow');
     expect(themeB?.builderSections || []).toHaveLength(0);
 
-    // Non-Super-Admin POST /api/admin/theme cannot overwrite or clear builderSections
+    // Non-Super-Admin POST /api/admin/theme cannot overwrite or clear builderSections while disabled
     const adminSave = await postAdminTheme(
       new NextRequest('http://localhost:3000/api/admin/theme', {
         method: 'POST',
@@ -578,6 +592,102 @@ describe('Elementor Theme Builder RBAC & Multi-Festival Isolation (Emulator)', (
     const themeAAfterAdminSave = await ThemeService.getPublishedTheme(resolveFestivalScope(festAObj));
     expect(themeAAfterAdminSave?.tagline).toBe('Updated by Festival Admin');
     expect(themeAAfterAdminSave?.builderSections).toHaveLength(1);
+
+    // Super Admin turns ON Theme Builder access for Festival A
+    const enableRes = await patchSuperAdminFestival(
+      new NextRequest(`http://localhost:3000/api/super-admin/festivals/${festAId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${superToken}` },
+        body: JSON.stringify({ themeBuilderEnabled: true }),
+      }),
+      { params: Promise.resolve({ id: festAId }) }
+    );
+    expect(enableRes.status).toBe(200);
+
+    // Fest Admin A sees Super Admin's published builderSections via GET /api/admin/theme
+    const adminGetEnabled = await getAdminTheme(
+      new NextRequest('http://localhost:3000/api/admin/theme', {
+        headers: { Authorization: `Bearer ${adminAToken}`, 'x-festival-id': festAId },
+      })
+    );
+    expect(adminGetEnabled.status).toBe(200);
+    const adminGetJson = await adminGetEnabled.json();
+    expect(adminGetJson.themeBuilderEnabled).toBe(true);
+    expect(adminGetJson.theme?.builderSections).toHaveLength(1);
+
+    // Fest Admin A updates builderSections via POST /api/admin/theme
+    const festAdminSections: ThemeBuilderSection[] = [
+      ...SAMPLE_SECTIONS,
+      {
+        id: 'sec-admin-added',
+        title: 'Fest Admin Highlight',
+        placement: 'after-hero',
+        columns: 1,
+        visible: true,
+        widgets: [
+          {
+            id: 'w-admin-heading',
+            type: 'heading',
+            visible: true,
+            align: 'center',
+            text: 'Added by Festival Admin',
+          },
+        ],
+      },
+    ];
+    const adminBuilderSave = await postAdminTheme(
+      new NextRequest('http://localhost:3000/api/admin/theme', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminAToken}`,
+          'x-festival-id': festAId,
+        },
+        body: JSON.stringify({ builderSections: festAdminSections }),
+      })
+    );
+    expect(adminBuilderSave.status).toBe(200);
+    const adminBuilderSaveJson = await adminBuilderSave.json();
+    expect(adminBuilderSaveJson.patch.builderSections).toHaveLength(2);
+
+    // Super Admin sees Fest Admin A's edits immediately (2-way sync)
+    const superGetSynced = await getSuperAdminFestivalTheme(
+      new NextRequest(`http://localhost:3000/api/super-admin/festivals/${festAId}/theme`, {
+        headers: { Authorization: `Bearer ${superToken}` },
+      }),
+      { params: Promise.resolve({ id: festAId }) }
+    );
+    expect(superGetSynced.status).toBe(200);
+    const superGetSyncedJson = await superGetSynced.json();
+    expect(superGetSyncedJson.theme?.builderSections).toHaveLength(2);
+    expect(superGetSyncedJson.theme?.builderSections?.[1]?.widgets?.[0]?.text).toBe('Added by Festival Admin');
+
+    // Festival B remains unaffected and Fest Admin A cannot access Festival B
+    const crossFestAttempt = await getAdminTheme(
+      new NextRequest('http://localhost:3000/api/admin/theme', {
+        headers: { Authorization: `Bearer ${adminAToken}`, 'x-festival-id': festBId },
+      })
+    );
+    expect(crossFestAttempt.status).toBe(403);
+    const themeBAfter = await ThemeService.getPublishedTheme(resolveFestivalScope(festBObj));
+    expect(themeBAfter?.builderSections || []).toHaveLength(0);
+
+    // Super Admin turns OFF Theme Builder access again; builderSections becomes protected once more
+    const disableRes = await patchSuperAdminFestival(
+      new NextRequest(`http://localhost:3000/api/super-admin/festivals/${festAId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${superToken}` },
+        body: JSON.stringify({ themeBuilderEnabled: false }),
+      }),
+      { params: Promise.resolve({ id: festAId }) }
+    );
+    expect(disableRes.status).toBe(200);
+    const adminGetDisabled = await getAdminTheme(
+      new NextRequest('http://localhost:3000/api/admin/theme', {
+        headers: { Authorization: `Bearer ${adminAToken}`, 'x-festival-id': festAId },
+      })
+    );
+    expect((await adminGetDisabled.json()).themeBuilderEnabled).toBe(false);
   });
 });
 

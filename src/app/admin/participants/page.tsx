@@ -226,7 +226,7 @@ export default function ParticipantsPage() {
           context.fillText(participant.name || 'Unnamed participant', margin, y);
           context.fillStyle = '#475569';
           context.font = '16px Arial, sans-serif';
-          context.fillText('Bib: ' + (participant.bib || '—') + '    Team: ' + (participant.teamName || '—'), margin, y + 30);
+          context.fillText('Chest No.: ' + (participant.bib || '—') + '    Team: ' + (participant.teamName || '—'), margin, y + 30);
           y += 66;
         } else {
           context.fillStyle = '#1e40af';
@@ -246,7 +246,7 @@ export default function ParticipantsPage() {
           context.font = '17px Arial, sans-serif';
           y += 42;
           const details = [
-            'Bib / Chest No.: ' + (participant.bib || '—'),
+            'Chest No.: ' + (participant.bib || '—'),
             'Team: ' + (participant.teamName || '—') + (participant.teamCode ? ' (' + participant.teamCode + ')' : ''),
             'Category: ' + (participant.categoryName || '—'),
             'Class / Grade: ' + (participant.classGrade || '—')
@@ -433,7 +433,7 @@ export default function ParticipantsPage() {
             <Search className="w-4 h-4 text-[#526070] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
-              placeholder="Search by Bib, Name, Email, or Place..."
+              placeholder="Search by Chest No, Name, Email, or Place..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full min-h-11 text-sm pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-500 transition-colors"
@@ -481,7 +481,7 @@ export default function ParticipantsPage() {
             <table className="w-full min-w-[1050px] text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 font-bold uppercase text-[10px] tracking-wide">
-                  <th className="py-3 px-4">Participant ID / Bib</th>
+                  <th className="py-3 px-4">Chest No.</th>
                   <th className="py-3 px-6">Photo &amp; Full Name</th>
                   <th className="py-3 px-6">Team Affiliation</th>
                   <th className="py-3 px-6">Place</th>
@@ -593,7 +593,7 @@ export default function ParticipantsPage() {
                         <h4 className="text-sm font-semibold text-slate-900 break-words">{p.name || 'Unnamed participant'}</h4>
                         <p className="text-xs text-slate-500 mt-0.5 break-all">{p.email || 'No email provided'}</p>
                       </div>
-                      <span className="shrink-0 rounded-md bg-blue-50 border border-blue-100 px-2 py-1 text-xs font-mono font-bold text-blue-700">{p.bib || 'No Bib'}</span>
+                      <span className="shrink-0 rounded-md bg-blue-50 border border-blue-100 px-2 py-1 text-xs font-mono font-bold text-blue-700">{p.bib || 'No Chest No'}</span>
                     </div>
                   </div>
                 </div>

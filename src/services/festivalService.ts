@@ -84,7 +84,10 @@ export class FestivalService {
     }
 
     const snap = await db.collection('festivals').get();
-    const list = snap.docs.map(doc => ({ ...(doc.data() as FestivalRecord), id: doc.id }));
+    const list = snap.docs.map(doc => {
+      const data = doc.data() as FestivalRecord;
+      return { ...data, id: doc.id, themeBuilderEnabled: data.themeBuilderEnabled === true };
+    });
     return list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
   }
 
@@ -115,12 +118,18 @@ export class FestivalService {
     let year = '2025';
     let updatedAt = new Date().toISOString();
     let adminEmail: string | undefined;
+    let themeBuilderEnabled = false;
 
     if (db) {
-      const [themeSnap, adminsSnap] = await Promise.all([
+      const [themeSnap, adminsSnap, controlsSnap] = await Promise.all([
         db.doc('settings/publicTheme').get().catch(() => null),
         db.collection('users').where('role', '==', 'ADMIN').get().catch(() => null),
+        db.doc('settings/superAdminControls').get().catch(() => null),
       ]);
+
+      if (controlsSnap?.exists) {
+        themeBuilderEnabled = controlsSnap.data()?.themeBuilderEnabled === true;
+      }
 
       if (themeSnap?.exists) {
         const themeData = themeSnap.data() as Partial<PublicThemeSettings> & { updatedAt?: string };
@@ -158,6 +167,7 @@ export class FestivalService {
       status: 'ACTIVE',
       isDefault: true,
       isLegacyRoot: true,
+      themeBuilderEnabled,
       ...(adminEmail ? { adminEmail } : {}),
       createdAt: updatedAt,
       updatedAt,
@@ -176,7 +186,31 @@ export class FestivalService {
       }
       return null;
     }
-    return { ...(festDoc.data() as FestivalRecord), id: festDoc.id };
+    const data = festDoc.data() as FestivalRecord;
+    return { ...data, id: festDoc.id, themeBuilderEnabled: data.themeBuilderEnabled === true };
+  }
+
+  static async isThemeBuilderEnabledForScope(
+    scope: ReturnType<typeof resolveFestivalScope>
+  ): Promise<boolean> {
+    await syncWorkloadIdentityToken().catch(() => {});
+    const db = getAdminDb();
+    if (!db) return false;
+
+    const controlsSnap = await db
+      .doc(getFestivalDocPath(scope, 'settings', 'superAdminControls'))
+      .get()
+      .catch(() => null);
+    if (controlsSnap?.exists) {
+      return controlsSnap.data()?.themeBuilderEnabled === true;
+    }
+    if (!scope.isLegacyRoot) {
+      const festSnap = await db.collection('festivals').doc(scope.festivalId).get().catch(() => null);
+      if (festSnap?.exists) {
+        return festSnap.data()?.themeBuilderEnabled === true;
+      }
+    }
+    return false;
   }
 
   static async createFestival(
@@ -242,6 +276,7 @@ export class FestivalService {
       status: input.status === 'DRAFT' ? 'DRAFT' : 'ACTIVE',
       isDefault: false,
       isLegacyRoot: false,
+      themeBuilderEnabled: false,
       ...(adminEmail ? { adminEmail } : {}),
       createdAt: now,
       updatedAt: now,
@@ -325,6 +360,11 @@ export class FestivalService {
       batch.set(db.doc(getFestivalDocPath(scope, 'settings', 'publicTheme')), publicTheme);
       batch.set(db.doc(getFestivalDocPath(scope, 'settings', 'festivalConfiguration')), festConfig);
       batch.set(db.doc(getFestivalDocPath(scope, 'settings', 'scoringProfile')), scoringProfile);
+      batch.set(db.doc(getFestivalDocPath(scope, 'settings', 'superAdminControls')), {
+        themeBuilderEnabled: false,
+        updatedAt: now,
+        updatedBy: superAdmin.uid,
+      });
       batch.set(
         db.collection(`festivals/${festivalId}/scoringProfiles`).doc(SAHITHYOLSAV_LEGACY_SCORING_PROFILE.id),
         SAHITHYOLSAV_LEGACY_SCORING_PROFILE
@@ -654,6 +694,7 @@ export class FestivalService {
       timezone?: string;
       defaultLocale?: FestivalLocale;
       enabledLocales?: FestivalLocale[];
+      themeBuilderEnabled?: boolean;
     }
   ): Promise<FestivalRecord> {
     const superAdmin = await AuthService.assertSuperAdmin(superAdminIdToken);
@@ -699,14 +740,33 @@ export class FestivalService {
     const batch = db.batch();
 
     const nextStatus = !isPrimaryRoot && updates.status ? updates.status : base.status;
+    const nextThemeBuilderEnabled =
+      updates.themeBuilderEnabled !== undefined
+        ? Boolean(updates.themeBuilderEnabled)
+        : Boolean(base.themeBuilderEnabled);
     if (!isPrimaryRoot) {
       const festPatch: Record<string, unknown> = {
         name: nextName,
         year: nextYear,
         status: nextStatus,
+        ...(updates.themeBuilderEnabled !== undefined
+          ? { themeBuilderEnabled: nextThemeBuilderEnabled }
+          : {}),
         updatedAt: now,
       };
       batch.update(db.collection('festivals').doc(festivalId), festPatch);
+    }
+
+    if (updates.themeBuilderEnabled !== undefined) {
+      batch.set(
+        db.doc(getFestivalDocPath(scope, 'settings', 'superAdminControls')),
+        {
+          themeBuilderEnabled: nextThemeBuilderEnabled,
+          updatedAt: now,
+          updatedBy: superAdmin.uid,
+        },
+        { merge: true }
+      );
     }
 
     const themePatch: Record<string, unknown> = {
@@ -764,6 +824,9 @@ export class FestivalService {
         ...(updates.institutionName !== undefined ? { institutionName: updates.institutionName.trim() } : {}),
         ...(nextTimezone ? { timezone: nextTimezone } : {}),
         ...(nextDefaultLocale ? { defaultLocale: nextDefaultLocale } : {}),
+        ...(updates.themeBuilderEnabled !== undefined
+          ? { themeBuilderEnabled: nextThemeBuilderEnabled }
+          : {}),
       },
       timestamp: now,
     });
@@ -775,6 +838,7 @@ export class FestivalService {
       name: nextName,
       year: nextYear,
       status: nextStatus,
+      themeBuilderEnabled: nextThemeBuilderEnabled,
       updatedAt: now,
     };
   }

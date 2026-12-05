@@ -179,6 +179,43 @@ describe('Green Room roster integrity', () => {
     expect(identityChanged.version).not.toBe(original.version);
   });
 
+  it('verifies groupMemberIds snapshot integrity when stored on Green Room assignment and keeps legacy records compatible', () => {
+    const groupIdentity = {
+      id: 'reg-grp-1',
+      competitionId: 'cmp-roster-test',
+      participantId: '',
+      participantName: 'Amina & Team',
+      teamId: 'team-1',
+      teamCode: 'SHA',
+      teamName: 'Al-Shamama',
+      chestNumber: 'GRP-SHA-123456',
+      groupLeaderId: 'part-leader',
+      groupMemberIds: ['part-m1', 'part-m2'],
+      groupSize: 3
+    };
+
+    const rosterWithSnapshot = buildGreenRoomRosterSnapshot('cmp-roster-test', [
+      assignment('reg-grp-1', 'A', 0, 'cmp-roster-test', groupIdentity)
+    ]);
+    expect(() => assertGreenRoomEntryMatchesRegistration(rosterWithSnapshot.entries[0], {
+      ...groupIdentity,
+      groupMemberIds: ['part-m2', 'part-m1']
+    })).not.toThrow();
+
+    expect(() => assertGreenRoomEntryMatchesRegistration(rosterWithSnapshot.entries[0], {
+      ...groupIdentity,
+      groupMemberIds: ['part-m1', 'part-tampered']
+    })).toThrow(/participant and group identity snapshot/);
+
+    const legacyWithoutSnapshot = buildGreenRoomRosterSnapshot('cmp-roster-test', [
+      assignment('reg-grp-1', 'A', 0, 'cmp-roster-test', {
+        ...groupIdentity,
+        groupMemberIds: undefined
+      })
+    ]);
+    expect(() => assertGreenRoomEntryMatchesRegistration(legacyWithoutSnapshot.entries[0], groupIdentity)).not.toThrow();
+  });
+
   it('changes the roster version whenever a Code Letter is mapped to another registration', () => {
     const original = buildGreenRoomRosterSnapshot('cmp-roster-test', [
       assignment('reg-1', 'A', 0),

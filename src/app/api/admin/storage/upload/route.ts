@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { syncWorkloadIdentityToken } from '@/lib/firebase/admin';
 import { resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import { getFestivalStoragePath } from '@/lib/firebase/festivalScope';
+import { isAllowedSameOrigin, resolveRequestOrigin } from '@/lib/requestOrigin';
 import { AuthService } from '@/services/authService';
 import { ObjectStorageService } from '@/services/objectStorageService';
 
@@ -29,8 +30,7 @@ const BINARY_IMAGE_TYPES = {
 
 export async function POST(req: NextRequest) {
   try {
-    const origin = req.headers.get('origin');
-    if (origin && origin !== req.nextUrl.origin) {
+    if (!isAllowedSameOrigin(req)) {
       return NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 });
     }
 
@@ -103,7 +103,7 @@ export async function POST(req: NextRequest) {
       bytes,
       contentType: mime,
       cacheControl: 'public, max-age=31536000, immutable',
-      requestOrigin: req.nextUrl.origin,
+      requestOrigin: resolveRequestOrigin(req),
     });
 
     return NextResponse.json(

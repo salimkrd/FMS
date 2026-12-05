@@ -103,7 +103,7 @@ export function ParticipantEditorModal({
             isLoading={saving}
             disabled={saving || !selectedTeam || !effectiveCategoryId}
           >
-            {participant ? 'Update Participant' : 'Save & Generate Bib'}
+            {participant ? 'Update Participant' : 'Save & Generate Chest No'}
           </Button>
         </div>
       }
@@ -122,8 +122,8 @@ export function ParticipantEditorModal({
           <div>
             <p className="text-xs font-bold text-[#111111]">Participant Profile</p>
             <p className="text-xs text-[#526070]">
-              {participant ? 'Bib ' + participant.bib + ' · Existing registrations preserved' :
-                'Bib number is generated automatically after saving'}
+              {participant ? 'Chest No ' + participant.bib + ' · Existing registrations preserved' :
+                'Chest number is generated automatically after saving'}
             </p>
           </div>
         </div>
@@ -180,7 +180,7 @@ export function ParticipantEditorModal({
             value={fields.dob}
             onChange={e => update('dob', e.target.value)}
             required
-            helperText="Required for participant Bib + DOB login"
+            helperText="Required for participant Chest No + DOB login"
           />
         </div>
 

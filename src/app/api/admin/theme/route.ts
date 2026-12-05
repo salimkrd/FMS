@@ -1,18 +1,69 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath } from 'next/cache';
 import { AuthService } from '@/services/authService';
+import { FestivalService } from '@/services/festivalService';
 import { ThemeService } from '@/services/themeService';
 import { resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import { validatePublicThemePatch } from '@/domain/platformConfig';
 import type { PublicThemeSettings } from '@/types/fest';
 
-export async function POST(req: NextRequest) {
+function extractBearerToken(req: NextRequest): string {
+  const authHeader = req.headers.get('authorization');
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return '';
+  }
+  return authHeader.slice(7).trim();
+}
+
+export async function GET(req: NextRequest) {
   try {
-    const authHeader = req.headers.get('authorization');
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    const idToken = extractBearerToken(req);
+    if (!idToken) {
       return NextResponse.json({ error: 'Unauthorized: Missing or malformed Bearer token.' }, { status: 401 });
     }
-    const idToken = authHeader.slice(7);
+
+    const adminUser = await AuthService.assertAdmin(idToken);
+    const scope = resolveApiFestivalScope(req, adminUser);
+
+    const [festival, theme, scopeEnabled] = await Promise.all([
+      scope.isLegacyRoot
+        ? FestivalService.getPrimaryRootFestival()
+        : FestivalService.getFestivalById(scope.festivalId),
+      ThemeService.getPublishedTheme(scope),
+      FestivalService.isThemeBuilderEnabledForScope(scope),
+    ]);
+
+    if (!festival) {
+      return NextResponse.json({ error: `Festival "${scope.festivalId}" not found.` }, { status: 404 });
+    }
+
+    const themeBuilderEnabled = adminUser.role === 'SUPER_ADMIN' || scopeEnabled;
+
+    return NextResponse.json(
+      {
+        festival: { ...festival, themeBuilderEnabled: scopeEnabled },
+        theme,
+        themeBuilderEnabled,
+      },
+      { status: 200, headers: { 'Cache-Control': 'no-store' } }
+    );
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Failed to load theme settings.';
+    const status = message.startsWith('Unauthorized')
+      ? 403
+      : message.includes('token')
+        ? 401
+        : 400;
+    return NextResponse.json({ error: message }, { status });
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const idToken = extractBearerToken(req);
+    if (!idToken) {
+      return NextResponse.json({ error: 'Unauthorized: Missing or malformed Bearer token.' }, { status: 401 });
+    }
 
     const adminUser = await AuthService.assertAdmin(idToken);
     const scope = resolveApiFestivalScope(req, adminUser);
@@ -22,12 +73,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid request body.' }, { status: 400 });
     }
 
-    // Visual Elementor page sections/widgets are strictly restricted to Super Admin.
+    const canUseThemeBuilder =
+      adminUser.role === 'SUPER_ADMIN' ||
+      (await FestivalService.isThemeBuilderEnabledForScope(scope));
+
+    // Visual Elementor page sections/widgets are restricted to Super Admin unless enabled for this festival.
     const { logoUrl: rawLogoUrl, ...restBody } = body;
-    const sanitizedBody: Partial<PublicThemeSettings> =
-      adminUser.role === 'SUPER_ADMIN'
-        ? restBody
-        : { ...restBody, builderSections: undefined };
+    const sanitizedBody: Partial<PublicThemeSettings> = canUseThemeBuilder
+      ? restBody
+      : { ...restBody, builderSections: undefined };
 
     const validatedPatch = validatePublicThemePatch(sanitizedBody);
 
@@ -49,13 +103,18 @@ export async function POST(req: NextRequest) {
 
     await ThemeService.updateTheme(validatedPatch, idToken, scope);
     try {
+      const slugToRevalidate =
+        scope.slug ||
+        (!scope.isLegacyRoot
+          ? (await FestivalService.getFestivalById(scope.festivalId))?.slug
+          : undefined);
       revalidatePath('/');
       revalidatePath('/public');
       revalidatePath('/public', 'layout');
       revalidatePath('/gallery', 'layout');
-      if (scope.slug) {
-        revalidatePath(`/${scope.slug}`);
-        revalidatePath(`/${scope.slug}`, 'layout');
+      if (slugToRevalidate) {
+        revalidatePath(`/${slugToRevalidate}`);
+        revalidatePath(`/${slugToRevalidate}`, 'layout');
       }
     } catch {
       // Ignore outside Next.js App Router runtime (e.g. direct route invocation in tests)

@@ -183,7 +183,7 @@ export function buildIdCardSvg(data: IdCardData, assets: IdCardAssets = {}): str
 
   <!-- Lower white information panel: only the fields requested in the reference -->
   <g text-anchor="start">
-    <text x="${detail.leftX}" y="${detail.bibLabelY}" fill="${ID_CARD_COLORS.textBlack}" font-size="${detail.labelFontSize}" font-weight="600">Bib Number</text>
+    <text x="${detail.leftX}" y="${detail.bibLabelY}" fill="${ID_CARD_COLORS.textBlack}" font-size="${detail.labelFontSize}" font-weight="600">Chest Number</text>
     <text x="${detail.leftX}" y="${detail.bibValueY}" fill="${ID_CARD_COLORS.textBlack}" font-size="23" font-weight="800">${bib}</text>
 
     <text x="${detail.leftX}" y="${detail.teamLabelY}" fill="${ID_CARD_COLORS.textBlack}" font-size="${detail.labelFontSize}" font-weight="600">Team Name</text>

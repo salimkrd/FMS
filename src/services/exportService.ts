@@ -86,9 +86,9 @@ export class ExportService {
 
     const header = [
       'Competition Code', 'Competition Name', 'Category', 'Type',
-      '1st Winner', '1st Bib', '1st Team', '1st Grade', '1st Points',
-      '2nd Winner', '2nd Bib', '2nd Team', '2nd Grade', '2nd Points',
-      '3rd Winner', '3rd Bib', '3rd Team', '3rd Grade', '3rd Points',
+      '1st Winner', '1st Chest No', '1st Team', '1st Grade', '1st Points',
+      '2nd Winner', '2nd Chest No', '2nd Team', '2nd Grade', '2nd Points',
+      '3rd Winner', '3rd Chest No', '3rd Team', '3rd Grade', '3rd Points',
       'Event Total Points'
     ].join(',');
 
@@ -150,17 +150,17 @@ export class ExportService {
       { header: 'Category', key: 'categoryName', width: 14 },
       { header: 'Event Type', key: 'type', width: 10 },
       { header: '1st Place Winner', key: 'rank1Name', width: 24 },
-      { header: '1st Bib', key: 'rank1Bib', width: 10 },
+      { header: '1st Chest No', key: 'rank1Bib', width: 12 },
       { header: '1st Team', key: 'rank1Team', width: 18 },
       { header: '1st Grade', key: 'rank1Grade', width: 10 },
       { header: '1st Points', key: 'rank1Points', width: 10 },
       { header: '2nd Place Winner', key: 'rank2Name', width: 24 },
-      { header: '2nd Bib', key: 'rank2Bib', width: 10 },
+      { header: '2nd Chest No', key: 'rank2Bib', width: 12 },
       { header: '2nd Team', key: 'rank2Team', width: 18 },
       { header: '2nd Grade', key: 'rank2Grade', width: 10 },
       { header: '2nd Points', key: 'rank2Points', width: 10 },
       { header: '3rd Place Winner', key: 'rank3Name', width: 24 },
-      { header: '3rd Bib', key: 'rank3Bib', width: 10 },
+      { header: '3rd Chest No', key: 'rank3Bib', width: 12 },
       { header: '3rd Team', key: 'rank3Team', width: 18 },
       { header: '3rd Grade', key: 'rank3Grade', width: 10 },
       { header: '3rd Points', key: 'rank3Points', width: 10 },
@@ -248,7 +248,7 @@ export class ExportService {
       return {
         nameLines: empty ? ['-'] : fitLines(name, 142).slice(0, 2),
         teamLines: empty ? [] : fitLines(team || '-', 142).slice(0, 2),
-        metaLines: empty ? [] : fitLines('Bib ' + (bib || '-') + ' | Grade ' + (grade || '-') + ' | +' + points + ' pts', 142).slice(0, 2)
+        metaLines: empty ? [] : fitLines('Chest ' + (bib || '-') + ' | Grade ' + (grade || '-') + ' | +' + points + ' pts', 142).slice(0, 2)
       };
     };
 

@@ -143,7 +143,7 @@ describe('INSPIRATH ID Card Canonical SVG Architecture (74mm x 105mm)', () => {
       expect(svg).toContain('stroke="#111111"');
       expect(svg).toContain('stroke-width="3"');
 
-      expect(svg).toContain('Bib Number');
+      expect(svg).toContain('Chest Number');
       expect(svg).toContain('Team Name');
       expect(svg).toContain('Category Name');
       expect(svg).toContain('Registered Contests:');

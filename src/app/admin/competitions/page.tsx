@@ -10,6 +10,11 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
+import {
+  findDuplicateCompetitionCode,
+  getNextCompetitionCode,
+  normalizeCompetitionCode
+} from '@/domain/competitionCode';
 import { Plus, Search, Edit2, Trash2, Trophy, MapPin, AlertCircle, FileDown } from 'lucide-react';
 
 export default function CompetitionsPage() {
@@ -37,7 +42,7 @@ export default function CompetitionsPage() {
       const margin = 70;
       const contentWidth = pageWidth - margin * 2;
       const columnWidths = [60, 145, 280, 210, 220, 185];
-      const columnLabels = ['No.', 'Bib / Chest No.', 'Participant / Group Leader', 'Team', 'Registration ID', 'Status'];
+      const columnLabels = ['No.', 'Chest No.', 'Participant / Group Leader', 'Team', 'Registration ID', 'Status'];
       const lineHeight = 22;
       const participantsById = new Map(participants.map((participant) => [participant.id, participant] as const));
       let currentPageNumber = 1;
@@ -269,6 +274,7 @@ export default function CompetitionsPage() {
   // Form State
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
+  const [codeAutoMode, setCodeAutoMode] = useState(true);
   const [categoryId, setCategoryId] = useState(categories[0]?.id || '');
   const [type, setType] = useState<CompetitionType>('SOLO');
   const [performanceMode, setPerformanceMode] = useState<CompetitionPerformanceMode | ''>('STAGE');
@@ -302,10 +308,15 @@ export default function CompetitionsPage() {
     return matchesSearch && matchesCat && matchesType && matchesPerformance;
   });
 
+  const suggestedNextCode = getNextCompetitionCode(competitions);
+  const displayedCode = !editingComp && codeAutoMode ? suggestedNextCode : code;
+  const liveDuplicateCode = findDuplicateCompetitionCode(competitions, displayedCode, editingComp?.id);
+
   const handleOpenAdd = () => {
     setEditingComp(null);
     setName('');
-    setCode('CMP-' + (competitions.length + 1).toString().padStart(2, '0'));
+    setCode(getNextCompetitionCode(competitions));
+    setCodeAutoMode(true);
     setCategoryId(categories[0]?.id || '');
     setType('SOLO');
     setPerformanceMode('STAGE');
@@ -321,6 +332,7 @@ export default function CompetitionsPage() {
     setEditingComp(comp);
     setName(comp.name);
     setCode(comp.code);
+    setCodeAutoMode(false);
     setCategoryId(comp.categoryId);
     setType(comp.type);
     setPerformanceMode(comp.performanceMode || '');
@@ -339,17 +351,14 @@ export default function CompetitionsPage() {
     if (saving) return;
     setError('');
 
-    const normalizedCode = code.trim().toLocaleUpperCase();
-    const duplicateCode = competitions.find(comp =>
-      comp.id !== editingComp?.id &&
-      comp.code.trim().toLocaleUpperCase() === normalizedCode
-    );
+    const normalizedCode = normalizeCompetitionCode(displayedCode);
+    const duplicateCode = findDuplicateCompetitionCode(competitions, normalizedCode, editingComp?.id);
     if (duplicateCode) {
       setError(`Competition code "${normalizedCode}" is already used by "${duplicateCode.name}". Use the existing competition or choose a unique code.`);
       return;
     }
 
-    if (!name || !code) {
+    if (!name || !normalizedCode) {
       setError('Please provide competition name and code.');
       return;
     }
@@ -375,7 +384,7 @@ export default function CompetitionsPage() {
     }
     const compData = {
       name,
-      code: code.toUpperCase(),
+      code: normalizedCode,
       categoryId: category.id,
       categoryName: category.name,
       type,
@@ -680,13 +689,38 @@ export default function CompetitionsPage() {
                   required
                 />
               </div>
-              <Input
-                label="Event Code"
-                placeholder="e.g. CMP-01"
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                required
-              />
+              <div className="space-y-1.5">
+                <Input
+                  label="Event Code"
+                  placeholder="e.g. CMP-01"
+                  value={displayedCode}
+                  onChange={(e) => {
+                    setCodeAutoMode(false);
+                    setCode(e.target.value);
+                  }}
+                  required
+                />
+                {liveDuplicateCode ? (
+                  <p className="text-[11px] font-semibold text-red-600">
+                    Already used by &ldquo;{liveDuplicateCode.name}&rdquo;.{' '}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCode(suggestedNextCode);
+                        setCodeAutoMode(!editingComp);
+                        setError('');
+                      }}
+                      className="underline hover:no-underline"
+                    >
+                      Use {suggestedNextCode}
+                    </button>
+                  </p>
+                ) : !editingComp ? (
+                  <p className="text-[11px] text-slate-500">
+                    Auto-assigned sequentially ({suggestedNextCode})
+                  </p>
+                ) : null}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5">

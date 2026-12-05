@@ -186,7 +186,7 @@ export default function TeamExportPage() {
                 <input
                   type="search"
                   aria-label="Search team results"
-                  placeholder="Search event, contestant or Bib…"
+                  placeholder="Search event, contestant or Chest No…"
                   value={search}
                   onChange={event => setSearch(event.target.value)}
                   className="min-h-11 w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
@@ -261,7 +261,7 @@ export default function TeamExportPage() {
                       <th className="px-4 py-3.5">Code</th>
                       <th className="px-4 py-3.5">Competition</th>
                       <th className="px-4 py-3.5">Contestant / group</th>
-                      <th className="px-4 py-3.5">Bib</th>
+                      <th className="px-4 py-3.5">Chest No</th>
                       <th className="px-4 py-3.5">Category / type</th>
                       <th className="px-4 py-3.5">Stage</th>
                       <th className="px-4 py-3.5 text-center">Rank</th>

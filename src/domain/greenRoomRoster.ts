@@ -19,6 +19,8 @@ export interface GreenRoomRosterEntry {
   teamName: string;
   chestNumber: string;
   groupMembers: string[];
+  groupMemberIds: string[];
+  hasGroupMemberIdsSnapshot: boolean;
   groupLeaderId: string;
   groupSize: number | null;
 }
@@ -62,6 +64,7 @@ export function assertGreenRoomEntryMatchesRegistration(
   const teamName = normalizedId(registration.teamName);
   const chestNumber = normalizedId(registration.chestNumber).toUpperCase();
   const groupMembers = normalizedIdList(registration.groupMembers);
+  const groupMemberIds = normalizedIdList(registration.groupMemberIds);
   const groupLeaderId = normalizedId(registration.groupLeaderId);
   const groupSize = normalizedGroupSize(registration.groupSize);
 
@@ -75,6 +78,7 @@ export function assertGreenRoomEntryMatchesRegistration(
     entry.teamName === teamName &&
     entry.chestNumber === chestNumber &&
     JSON.stringify(entry.groupMembers) === JSON.stringify(groupMembers) &&
+    (!entry.hasGroupMemberIdsSnapshot || JSON.stringify(entry.groupMemberIds) === JSON.stringify(groupMemberIds)) &&
     entry.groupLeaderId === groupLeaderId &&
     entry.groupSize === groupSize;
 
@@ -174,10 +178,12 @@ export function buildGreenRoomRosterSnapshot(
       teamName: normalizedId(data.teamName),
       chestNumber: normalizedId(data.chestNumber).toUpperCase(),
       groupMembers: normalizedIdList(data.groupMembers),
+      groupMemberIds: normalizedIdList(data.groupMemberIds),
+      hasGroupMemberIdsSnapshot: Array.isArray(data.groupMemberIds),
       groupLeaderId: normalizedId(data.groupLeaderId),
       groupSize: normalizedGroupSize(data.groupSize)
     };
-    if (!entry.participantId && !entry.participantName && entry.groupMembers.length === 0) {
+    if (!entry.participantId && !entry.participantName && entry.groupMembers.length === 0 && entry.groupMemberIds.length === 0) {
       throw new Error(
         `Roster Integrity Error: Code Letter "${rawCode}" has no verifiable participant or group identity. Judging has been blocked.`
       );
@@ -205,6 +211,7 @@ export function buildGreenRoomRosterSnapshot(
       teamName,
       chestNumber,
       groupMembers,
+      groupMemberIds,
       groupLeaderId,
       groupSize
     }) => ({
@@ -218,6 +225,7 @@ export function buildGreenRoomRosterSnapshot(
       teamName,
       chestNumber,
       groupMembers,
+      groupMemberIds,
       groupLeaderId,
       groupSize
     }))

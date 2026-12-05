@@ -40,7 +40,7 @@ export class TeamExportService {
   static generateCSV(rows: TeamResultExportRow[]): string {
     const headers = [
       'Competition Code', 'Competition', 'Category', 'Type', 'Stage / Venue',
-      'Contestant / Group', 'Bib', 'Grade', 'Prize Rank', 'Published Date'
+      'Contestant / Group', 'Chest No', 'Grade', 'Prize Rank', 'Published Date'
     ];
     const escape = (value: string | number) => '"' + String(value ?? '').replace(/"/g, '""') + '"';
     const lines = rows.map(row => [
@@ -92,7 +92,7 @@ export class TeamExportService {
       { header: 'Type', key: 'type', width: 10 },
       { header: 'Stage / Venue', key: 'stageName', width: 24 },
       { header: 'Contestant / Group', key: 'candidateName', width: 30 },
-      { header: 'Bib', key: 'bib', width: 12 },
+      { header: 'Chest No', key: 'bib', width: 12 },
       { header: 'Grade', key: 'grade', width: 14 },
       { header: 'Prize Rank', key: 'prizeRank', width: 24 },
       { header: 'Published Date', key: 'publishedDate', width: 18 }
@@ -134,7 +134,7 @@ export class TeamExportService {
     const margin = 26;
     const usableWidth = pageWidth - margin * 2;
     const widths = [60, 140, 160, 55, 90, 85, 80, 70];
-    const labels = ['CODE', 'COMPETITION', 'CONTESTANT / GROUP', 'BIB', 'CATEGORY / TYPE', 'STAGE', 'RANK', 'GRADE'];
+    const labels = ['CODE', 'COMPETITION', 'CONTESTANT / GROUP', 'CHEST NO', 'CATEGORY / TYPE', 'STAGE', 'RANK', 'GRADE'];
     const wrap = (value: string, width: number, maxLines = 3): string[] =>
       (doc.splitTextToSize(value || '-', width) as string[]).slice(0, maxLines);
     const generatedDate = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });

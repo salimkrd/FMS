@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isAllowedSameOrigin } from '@/lib/requestOrigin';
 import { PARTICIPANT_COOKIE_NAME, PARTICIPANT_COOKIE_OPTIONS } from '@/services/participantPortalAuth';
 
 export async function POST(req: NextRequest) {
-  const origin = req.headers.get('origin');
-  if (origin && origin !== req.nextUrl.origin) {
+  if (!isAllowedSameOrigin(req)) {
     return NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 });
   }
   const res = NextResponse.json({ success: true }, { headers: { 'Cache-Control': 'no-store' } });
