@@ -18,9 +18,6 @@ jobs:
   build-apk:
     name: Build Android APK
     runs-on: ubuntu-latest
-    env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     defaults:
       run:
         working-directory: android
@@ -33,11 +30,13 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # GitHub's Ubuntu Android runner already provides ANDROID_HOME and sdkmanager.
-      # Do not invoke setup-android here: its legacy "tools" package is unavailable.
+      - name: Configure Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
 
       - name: Install Android platform
-        run: /usr/local/lib/android/sdk/cmdline-tools/16.0/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Configure Gradle
         uses: gradle/actions/setup-gradle@v4
