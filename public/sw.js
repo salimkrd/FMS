@@ -76,7 +76,7 @@ self.addEventListener('activate', (event) => {
       const existingKeys = await caches.keys();
       await Promise.all(
         existingKeys.map((key) => {
-          if (!ACTIVE_CACHES.has(key)) {
+          if (key.startsWith('festio-') && !ACTIVE_CACHES.has(key)) {
             return caches.delete(key);
           }
           return Promise.resolve(false);
