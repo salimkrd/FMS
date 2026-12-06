@@ -1,5 +1,5 @@
 .landingRoot {
-  font-family: 'DM Sans', 'Montserrat', system-ui, -apple-system, sans-serif;
+  font-family: var(--font-dm-sans, 'DM Sans'), var(--font-montserrat, 'Montserrat'), system-ui, -apple-system, sans-serif;
   background-color: #eef2ff;
   color: #0f172a;
 }
@@ -8,7 +8,7 @@
 .landingRoot h2,
 .landingRoot h3,
 .landingRoot h4 {
-  font-family: 'Plus Jakarta Sans', 'DM Sans', 'Montserrat', system-ui, sans-serif;
+  font-family: var(--font-plus-jakarta-sans, 'Plus Jakarta Sans'), var(--font-dm-sans, 'DM Sans'), var(--font-montserrat, 'Montserrat'), system-ui, sans-serif;
 }
 
 /* Rich light tinted surfaces — never dark, never plain stark white */

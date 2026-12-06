@@ -27,9 +27,17 @@ export async function generateMetadata({
   if (!festival) {
     return { title: 'Festival Not Found' };
   }
+  const title = `${festival.name} (${festival.year}) | Festival Portal`;
+  const description = `${festival.name} — Official Festival Operations, Results & Live Standings`;
   return {
-    title: `${festival.name} (${festival.year}) | Festival Portal`,
-    description: `${festival.name} — Official Festival Operations, Results & Live Standings`,
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      url: `/${encodeURIComponent(festSlug)}`,
+      type: 'website',
+    },
   };
 }
 

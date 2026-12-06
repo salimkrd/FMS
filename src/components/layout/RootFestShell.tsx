@@ -1,13 +1,18 @@
 'use client';
 
 import React from 'react';
+import dynamic from 'next/dynamic';
 import { useParams, usePathname } from 'next/navigation';
-import { FestProvider } from '@/context/FestContext';
+
+const DynamicFestProvider = dynamic(
+  () => import('@/context/FestContext').then((mod) => mod.FestProvider),
+  { ssr: true }
+);
 
 /**
- * Root client shell that avoids mounting a redundant unhydrated FestProvider
- * on `/[festSlug]/*`, `/public/*`, and `/gallery/*` routes, where their own
- * dynamic server layouts mount `<FestProvider initialTheme={...}>` with SSR theme.
+ * Root client shell that avoids mounting or hydrating FestProvider (and Firebase client SDK)
+ * on the `/` marketing landing page or on `/[festSlug]/*`, `/public/*`, and `/gallery/*` routes,
+ * where dedicated server layouts mount `<FestProvider initialTheme={...}>`.
  */
 export function RootFestShell({ children }: { children: React.ReactNode }) {
   const params = useParams<{ festSlug?: string | string[] }>();
@@ -29,5 +34,5 @@ export function RootFestShell({ children }: { children: React.ReactNode }) {
     pathname === '/super-admin' ||
     pathname.startsWith('/super-admin/');
 
-  return <FestProvider disableDocumentBranding={isPlatformRoute}>{children}</FestProvider>;
+  return <DynamicFestProvider disableDocumentBranding={isPlatformRoute}>{children}</DynamicFestProvider>;
 }

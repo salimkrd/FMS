@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { getAdminDb } from './lib/firebase/admin';
 import { isLegacyRootFestivalEnabled } from './lib/firebase/festivalScope';
+import { CANONICAL_ORIGIN } from './lib/seo';
 
 const LEGACY_PRODUCTION_PROJECT_ID = 'inspirath-d6778';
 
@@ -22,7 +23,41 @@ function isLegacyRootPagePath(pathname: string): boolean {
   );
 }
 
+function resolveCanonicalRedirectUrl(request: NextRequest): URL | null {
+  const forwardedHost = (request.headers.get('x-forwarded-host') || '')
+    .split(',')[0]
+    ?.trim()
+    .toLowerCase();
+  const hostHeader = (request.headers.get('host') || '')
+    .split(',')[0]
+    ?.trim()
+    .toLowerCase();
+  const effectiveHost = forwardedHost || hostHeader || request.nextUrl.host.toLowerCase();
+  const hostname = effectiveHost.split(':')[0] || '';
+
+  const forwardedProto = (request.headers.get('x-forwarded-proto') || '')
+    .split(',')[0]
+    ?.trim()
+    .toLowerCase();
+  const effectiveProto =
+    forwardedProto || request.nextUrl.protocol.replace(/:$/, '').toLowerCase();
+
+  if (
+    hostname === 'festio.site' ||
+    (hostname === 'www.festio.site' && effectiveProto === 'http')
+  ) {
+    return new URL(`${request.nextUrl.pathname}${request.nextUrl.search}`, CANONICAL_ORIGIN);
+  }
+
+  return null;
+}
+
 export async function proxy(request: NextRequest) {
+  const canonicalRedirect = resolveCanonicalRedirectUrl(request);
+  if (canonicalRedirect) {
+    return NextResponse.redirect(canonicalRedirect, 308);
+  }
+
   const { pathname } = request.nextUrl;
 
   if (!isLegacyRootFestivalEnabled() && isLegacyRootPagePath(pathname)) {
@@ -102,21 +137,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    '/api/:path*',
-    '/public',
-    '/public/:path*',
-    '/gallery',
-    '/gallery/:path*',
-    '/admin',
-    '/admin/:path*',
-    '/team',
-    '/team/:path*',
-    '/judge',
-    '/judge/:path*',
-    '/participant',
-    '/participant/:path*',
-    '/management',
-    '/management/:path*',
-    '/x/:path*',
-  ]
+    '/((?!_next/static|_next/image).*)',
+  ],
 };

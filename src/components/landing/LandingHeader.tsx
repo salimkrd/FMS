@@ -7,8 +7,8 @@ import { FestioLogo } from '@/components/brand/FestioLogo';
 
 const NAV_ITEMS = [
   { label: 'How It Works', href: '#how-it-works' },
-  { label: 'Workflow', href: '#workflow' },
   { label: 'Features', href: '#features' },
+  { label: 'Architecture', href: '#architecture' },
   { label: 'Public Site', href: '#public-site' },
   { label: 'Formats', href: '#formats' },
 ] as const;

@@ -1,11 +1,11 @@
 export const FESTIO_BRAND = {
   name: 'FESTIO',
   productName: 'Festival Management Suite',
-  tagline: 'Plan, Run & Celebrate Any Festival — Effortlessly.',
-  eyebrow: 'FESTIO · ALL-IN-ONE FESTIVAL PLATFORM',
-  metaTitle: 'FESTIO | Run Any Festival Without the Chaos',
+  tagline: 'One Platform. Every Festival. Seamlessly Managed.',
+  eyebrow: 'FESTIO · FESTIVAL MANAGEMENT SUITE',
+  metaTitle: 'FESTIO | Festival Management Software for Schools & Colleges',
   metaDescription:
-    'FESTIO helps schools, colleges, and cultural organizers manage team registrations, green room check-ins, live judge scoring, and instant public results in one joyful workspace.',
+    'Discover FESTIO, a modern Festival Management Suite designed to simplify festival operations for schools, colleges, and cultural institutions. Explore its flexible architecture and platform capabilities.',
   colors: {
     background: '#EEF2FF',
     surface: '#F8FAFF',

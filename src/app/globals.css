@@ -11,18 +11,17 @@
     --border-neutral: #DCE4F7;
     --surface-base: #F8FAFF;
     --surface-pale: #EEF2FF;
-    --font-montserrat: 'Montserrat';
 
     /* Dynamic Theme Variables for Public Results */
     --fest-primary: #4F46E5;
     --fest-accent: #F59E0B;
-    --fest-font: 'Montserrat', sans-serif;
+    --fest-font: var(--font-montserrat, 'Montserrat'), sans-serif;
   }
 
   body {
     background-color: #FFFFFF;
     color: #0F172A;
-    font-family: 'DM Sans', var(--font-montserrat), sans-serif;
+    font-family: var(--font-dm-sans, 'DM Sans'), var(--font-montserrat, 'Montserrat'), sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -30,7 +29,7 @@
 
 /* Custom Utilities for FESTIO Brand Workspaces */
 .festio-workspace-canvas {
-  font-family: 'DM Sans', 'Montserrat', system-ui, -apple-system, sans-serif;
+  font-family: var(--font-dm-sans, 'DM Sans'), var(--font-montserrat, 'Montserrat'), system-ui, -apple-system, sans-serif;
   background-color: #EEF2FF;
   background-image:
     radial-gradient(760px 520px at 12% 8%, rgba(99, 102, 241, 0.14), transparent 65%),
@@ -43,7 +42,7 @@
 .festio-workspace-canvas h2,
 .festio-workspace-canvas h3,
 .festio-workspace-canvas h4 {
-  font-family: 'Plus Jakarta Sans', 'DM Sans', 'Montserrat', system-ui, -apple-system, sans-serif;
+  font-family: var(--font-plus-jakarta-sans, 'Plus Jakarta Sans'), var(--font-dm-sans, 'DM Sans'), var(--font-montserrat, 'Montserrat'), system-ui, -apple-system, sans-serif;
 }
 
 .bg-surface-base {

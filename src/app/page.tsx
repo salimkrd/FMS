@@ -17,31 +17,43 @@ import {
   BentoCapabilitiesSection,
   FestivalFormatsGrid,
   HangingFestTagsSection,
+  PlatformArchitectureSection,
   PublicPageBuilderShowcase,
   WorkflowCircuitSection,
 } from '@/components/landing/FestivalInteractiveShowcase';
 import { RevealSection } from '@/components/landing/RevealSection';
 import { ContactEnquiryForm } from '@/components/landing/ContactEnquiryForm';
 import { FESTIO_BRAND, FESTIO_CONTACT_CONFIG } from '@/lib/brand';
+import {
+  CANONICAL_HOME_URL,
+  INDEX_ROBOTS,
+  buildFestioStructuredData,
+  serializeJsonLd,
+} from '@/lib/seo';
 import styles from '@/components/landing/landing.module.css';
 
 export const metadata: Metadata = {
-  title: FESTIO_BRAND.metaTitle,
-  description: FESTIO_BRAND.metaDescription,
+  alternates: {
+    canonical: '/',
+  },
+  robots: INDEX_ROBOTS,
   openGraph: {
     title: FESTIO_BRAND.metaTitle,
     description: FESTIO_BRAND.metaDescription,
+    url: CANONICAL_HOME_URL,
     siteName: FESTIO_BRAND.name,
     type: 'website',
+    locale: 'en_IN',
+    alternateLocale: ['en_US'],
   },
 };
 
 const SIMPLE_FEST_STEPS = [
   {
     step: '01',
-    title: 'Set Up & Invite Teams',
+    title: 'Configure & Onboard Teams',
     description:
-      'Add your competitions, age categories, and points rules. Share one invite link so team managers can register participants online.',
+      'Set up competitions, divisions, and points preferences. Share one onboarding link so participating schools or teams can register contestants online.',
     icon: Users,
     cardBg: 'bg-[#F5F7FF] border-[#C7D2FE]',
     badgeClass: 'bg-[#4F46E5] text-white',
@@ -49,9 +61,9 @@ const SIMPLE_FEST_STEPS = [
   },
   {
     step: '02',
-    title: 'Check In at Green Room',
+    title: 'Coordinate Stage Check-In',
     description:
-      'Scan participant QR passes backstage. FESTIO assigns secret chest codes automatically so every performance stays fair.',
+      'Verify digital participant QR passes at each stage and support unbiased blind judging across multi-stage schedules.',
     icon: QrCode,
     cardBg: 'bg-[#ECFDF8] border-[#A7F3D0]',
     badgeClass: 'bg-[#0D9488] text-white',
@@ -59,9 +71,9 @@ const SIMPLE_FEST_STEPS = [
   },
   {
     step: '03',
-    title: 'Judges Score Live',
+    title: 'Evaluate Live on Any Device',
     description:
-      'Judges enter marks directly from a phone or tablet using an event access code. Ranks, grades, and tie-breaks calculate automatically.',
+      'Judges submit scores directly from mobile or tablet browsers while FESTIO handles automated tabulation, standings, and results verification.',
     icon: ClipboardCheck,
     cardBg: 'bg-[#FDF4FF] border-[#F5D0FE]',
     badgeClass: 'bg-[#7C3AED] text-white',
@@ -71,7 +83,7 @@ const SIMPLE_FEST_STEPS = [
     step: '04',
     title: 'Publish to Your Custom Public Site',
     description:
-      'Go live on your own custom-designed public festival page. Team standings, top scorers, photo gallery, and winner posters update immediately.',
+      'Go live on your own branded public festival page where team standings, competition results, photo galleries, and winner posters update immediately.',
     icon: Trophy,
     cardBg: 'bg-[#FFFBEB] border-[#FDE68A]',
     badgeClass: 'bg-[#F59E0B] text-white',
@@ -80,25 +92,29 @@ const SIMPLE_FEST_STEPS = [
 ] as const;
 
 const ORGANIZER_HIGHLIGHTS = [
-  { label: 'Custom-built public fest website', accent: 'bg-[#4F46E5]' },
-  { label: 'Blind judging with secret codes', accent: 'bg-[#0D9488]' },
-  { label: 'Instant winner posters', accent: 'bg-[#F59E0B]' },
-  { label: 'Zero messy spreadsheets', accent: 'bg-[#EC4899]' },
+  { label: 'Isolated multi-festival architecture', accent: 'bg-[#4F46E5]' },
+  { label: 'Role-based organizer & judge portals', accent: 'bg-[#0D9488]' },
+  { label: 'No-code custom public fest website', accent: 'bg-[#F59E0B]' },
+  { label: 'Instant winner posters & standings', accent: 'bg-[#EC4899]' },
 ] as const;
 
 export default function PlatformLandingPage() {
+  const structuredData = buildFestioStructuredData();
+
   return (
     <div id="top" className={`${styles.landingRoot} min-h-screen flex flex-col scroll-smooth`}>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(structuredData) }}
+      />
       <LandingHeader />
 
       <main className="flex-1">
         {/* Hero Section — Rich Light Tinted Canvas + Volumetric Rays + Ambient Sparkles */}
         <section className={`${styles.heroCanvas} relative overflow-hidden pt-12 pb-20 lg:pt-16 lg:pb-24`}>
-          {/* Volumetric light rays */}
           <div className={styles.prismRayOne} aria-hidden="true" />
           <div className={styles.prismRayTwo} aria-hidden="true" />
 
-          {/* Ambient drifting colorful sparkles */}
           <span
             className={`${styles.sparkleDot} h-2.5 w-2.5 bg-[#6366F1]/45 top-16 left-[10%]`}
             aria-hidden="true"
@@ -127,17 +143,17 @@ export default function PlatformLandingPage() {
                   {FESTIO_BRAND.eyebrow}
                 </span>
 
-                <h1 className="mt-5 text-[clamp(2.35rem,4.3vw,3.65rem)] font-bold leading-[1.07] tracking-tight text-[#0F172A] text-balance">
-                  Run Your Entire Festival{' '}
+                <h1 className="mt-5 text-[clamp(2.2rem,4.1vw,3.45rem)] font-bold leading-[1.08] tracking-tight text-[#0F172A] text-balance">
+                  Festival Management Software for{' '}
                   <span className="bg-gradient-to-r from-[#4F46E5] via-[#2563EB] to-[#0D9488] bg-clip-text text-transparent">
-                    Without the Chaos.
+                    Schools, Colleges &amp; Cultural Fests.
                   </span>
                 </h1>
 
                 <p className="mt-5 text-base sm:text-lg leading-relaxed text-[#334155] max-w-xl">
-                  From team signups and green room check-ins to live judge scoring and instant
-                  winner posters — FESTIO turns multi-day arts, college, and cultural festivals
-                  into a calm, joyful experience.
+                  FESTIO is a modern Festival Management Platform built to simplify multi-day arts,
+                  literary, and campus festivals — unifying registrations, stage coordination, live
+                  judging, and custom public portals in one workspace.
                 </p>
 
                 <div className="mt-8 flex flex-wrap items-center gap-3.5">
@@ -149,10 +165,10 @@ export default function PlatformLandingPage() {
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
                   <a
-                    href="#how-it-works"
+                    href="#architecture"
                     className="inline-flex items-center justify-center h-12 px-6 rounded-xl border border-[#C7D2FE] bg-[#F8FAFF] text-sm font-semibold text-[#1E1B4B] hover:bg-[#E0E7FF] transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]"
                   >
-                    See How a Fest Runs
+                    Explore Architecture
                   </a>
                 </div>
 
@@ -182,15 +198,15 @@ export default function PlatformLandingPage() {
                 <div className="max-w-2xl">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E0E7FF] px-3 py-1 text-xs font-semibold text-[#3730A3]">
                     <CalendarCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Simple 4-Step Guide
+                    End-to-End Platform Overview
                   </span>
                   <h2 className="mt-3 text-3xl sm:text-4xl font-bold tracking-tight text-[#0F172A] leading-[1.14] text-balance">
-                    How Easy Is Running a Festival on FESTIO?
+                    How FESTIO Streamlines Every Stage of Your Festival.
                   </h2>
                 </div>
                 <p className="text-sm sm:text-base text-[#475569] max-w-sm">
-                  Four straightforward steps take you from opening registrations to celebrating
-                  winners on stage.
+                  Four integrated stages take organizing committees from participant onboarding to
+                  celebrating winners live.
                 </p>
               </div>
             </RevealSection>
@@ -229,19 +245,22 @@ export default function PlatformLandingPage() {
           </div>
         </section>
 
-        {/* Dribbble-style Hanging Floating Tags */}
+        {/* Hanging Floating Tags */}
         <HangingFestTagsSection />
 
-        {/* Dribbble-style Animated Circuit Flow */}
+        {/* Animated Circuit Flow */}
         <WorkflowCircuitSection />
 
-        {/* Dribbble-style Vibrant Bento Capabilities */}
+        {/* Vibrant Bento Capabilities */}
         <BentoCapabilitiesSection />
+
+        {/* Flexible Architecture & Product Specifications */}
+        <PlatformArchitectureSection />
 
         {/* Interactive Custom Public Page Builder Showcase */}
         <PublicPageBuilderShowcase />
 
-        {/* Dribbble-style Staggered Tilted Festival Formats */}
+        {/* Staggered Tilted Festival Formats */}
         <FestivalFormatsGrid />
 
         {/* Ready-to-Launch CTA + Client Enquiry Section */}
@@ -325,6 +344,12 @@ export default function PlatformLandingPage() {
                 Features
               </a>
               <a
+                href="#architecture"
+                className="text-sm font-semibold text-[#334155] hover:text-[#4F46E5] transition-colors whitespace-nowrap"
+              >
+                Architecture
+              </a>
+              <a
                 href="#public-site"
                 className="text-sm font-semibold text-[#334155] hover:text-[#4F46E5] transition-colors whitespace-nowrap"
               >
@@ -356,7 +381,7 @@ export default function PlatformLandingPage() {
               &copy; {new Date().getFullYear()} {FESTIO_BRAND.name} — {FESTIO_BRAND.productName}.
               All rights reserved.
             </p>
-            <p>Designed for smooth, joyful festivals</p>
+            <p>Festival Management Software for Schools, Colleges &amp; Cultural Organizations</p>
           </div>
         </div>
       </footer>

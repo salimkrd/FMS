@@ -1,8 +1,8 @@
 {
   "projects": {
-    "production": "inspirath-d6778",
+    "production": "festio-live",
     "emulator": "demo-sahithyolsav-2025",
-    "default": "inspirath-d6778",
+    "default": "festio-live",
     "staging": "inspirath-staging"
   },
   "targets": {},
