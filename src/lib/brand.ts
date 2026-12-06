@@ -36,10 +36,10 @@ export const FESTIO_BRAND = {
 
 export const FESTIO_CONTACT_CONFIG = {
   /**
-   * Optional endpoint for Option 1 (e.g. '/api/enquiry') or a third-party form
+   * Default same-origin API endpoint (or a trusted override) or a third-party form
    * endpoint (Web3Forms / Formspree) via NEXT_PUBLIC_ENQUIRY_ENDPOINT.
    */
-  enquiryEndpoint: (process.env.NEXT_PUBLIC_ENQUIRY_ENDPOINT || '').trim() || null,
+  enquiryEndpoint: (process.env.NEXT_PUBLIC_ENQUIRY_ENDPOINT || '/api/enquiry').trim(),
   /**
    * Destination Gmail address for Option 2 (Gmail compose / mailto fallback).
    */
