@@ -58,6 +58,11 @@ export default function SuperAdminPage() {
   const [adminEmail, setAdminEmail] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
   const [adminDisplayName, setAdminDisplayName] = useState('');
+  const [cloneSourceFestId, setCloneSourceFestId] = useState('');
+  const [cloneCategories, setCloneCategories] = useState(true);
+  const [cloneTeams, setCloneTeams] = useState(true);
+  const [cloneCompetitions, setCloneCompetitions] = useState(true);
+  const [cloneParticipants, setCloneParticipants] = useState(true);
 
   const loadFestivals = useCallback(async (user: User) => {
     setLoadingList(true);
@@ -187,9 +192,41 @@ export default function SuperAdminPage() {
         throw new Error(data.error || 'Could not create festival.');
       }
 
+      let cloneNote = '';
+      if (cloneSourceFestId) {
+        const cloneRes = await fetch(
+          `/api/super-admin/festivals/${encodeURIComponent(data.festival.id)}/clone-from`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              sourceFestivalId: cloneSourceFestId,
+              mode: 'commit',
+              selection: {
+                categories: cloneCategories,
+                teams: cloneTeams,
+                competitions: cloneCompetitions,
+                participants: cloneParticipants,
+              },
+            }),
+          }
+        );
+        const cloneData = await cloneRes.json().catch(() => ({}));
+        if (cloneRes.ok && cloneData.createdCounts) {
+          const c = cloneData.createdCounts;
+          cloneNote = ` · Cloned ${c.categories || 0} categories, ${c.teams || 0} teams, ${c.competitions || 0} competitions, ${c.participants || 0} participants`;
+        } else {
+          cloneNote = ` · Note: Setup clone skipped (${cloneData.error || 'use Manage -> Import / Clone to retry'})`;
+        }
+      }
+
       setSuccessMsg(
         `Festival "${data.festival.name}" created at /${data.festival.slug}` +
-          (data.admin?.email ? ` (Admin: ${data.admin.email})` : '')
+          (data.admin?.email ? ` (Admin: ${data.admin.email})` : '') +
+          cloneNote
       );
       setCreatedFestivalForBuilder({ id: data.festival.id, name: data.festival.name });
       setShowCreate(false);
@@ -199,6 +236,7 @@ export default function SuperAdminPage() {
       setAdminEmail('');
       setAdminPassword('');
       setAdminDisplayName('');
+      setCloneSourceFestId('');
       await loadFestivals(currentUser);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create festival.');
@@ -609,6 +647,54 @@ export default function SuperAdminPage() {
               )}
             </div>
 
+            <div className="border-t border-[#DCE4F7] pt-4 space-y-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+                <div>
+                  <label className="block text-xs font-semibold text-[#1E293B] mb-1.5">
+                    Copy Setup From Existing Festival (Optional)
+                  </label>
+                  <select
+                    value={cloneSourceFestId}
+                    onChange={(e) => setCloneSourceFestId(e.target.value)}
+                    className="w-full rounded-xl border border-[#CBD5E1] bg-white px-3.5 py-2.5 text-sm text-[#0F172A] focus:border-[#4F46E5] focus:outline-none"
+                  >
+                    <option value="">Start blank (or import Excel later)</option>
+                    {[
+                      ...(primaryFestival && !festivals.some(f => f.isLegacyRoot || f.id === 'default')
+                        ? [primaryFestival]
+                        : []),
+                      ...festivals,
+                    ].map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.name} ({f.year}) — {f.status}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {cloneSourceFestId && (
+                  <div className="flex flex-wrap gap-3 text-xs text-[#1E293B] pb-2">
+                    {[
+                      { label: 'Categories', checked: cloneCategories, set: setCloneCategories },
+                      { label: 'Teams', checked: cloneTeams, set: setCloneTeams },
+                      { label: 'Competitions', checked: cloneCompetitions, set: setCloneCompetitions },
+                      { label: 'Participants', checked: cloneParticipants, set: setCloneParticipants },
+                    ].map((item) => (
+                      <label key={item.label} className="inline-flex items-center gap-1.5 font-semibold cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={item.checked}
+                          onChange={(e) => item.set(e.target.checked)}
+                          className="h-3.5 w-3.5 rounded text-[#4F46E5]"
+                        />
+                        <span>{item.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
             <div className="flex justify-end">
               <button
                 type="submit"
@@ -914,6 +1000,7 @@ export default function SuperAdminPage() {
                   <ManageFestDrawer
                     key={managingFest.id}
                     festival={managingFest}
+                    allFestivals={visibleFestivals}
                     currentUser={currentUser}
                     onClose={() => setManagingFestId(null)}
                     onUpdated={async (msg) => {

@@ -23,16 +23,19 @@ import {
   X,
 } from 'lucide-react';
 import { buildFestivalPortalUrls, resolveFestivalScope } from '@/lib/firebase/festivalScope';
+import { FestSetupDataPanel } from '@/components/super-admin/FestSetupDataPanel';
+import { FestErpConnectorPanel } from '@/components/super-admin/FestErpConnectorPanel';
 import type {
   FestivalConsoleRecord,
   FestivalLocale,
   FestivalStaffMemberSummary,
 } from '@/types/fest';
 
-type DrawerTab = 'overview' | 'details' | 'admin' | 'lifecycle';
+type DrawerTab = 'overview' | 'setup' | 'erp' | 'details' | 'admin' | 'lifecycle';
 
 interface ManageFestDrawerProps {
   festival: FestivalConsoleRecord | null;
+  allFestivals?: FestivalConsoleRecord[];
   currentUser: User | null;
   onClose: () => void;
   onUpdated: (message?: string) => Promise<void>;
@@ -51,6 +54,7 @@ interface ParsedBackupPreview {
 
 export function ManageFestDrawer({
   festival,
+  allFestivals = [],
   currentUser,
   onClose,
   onUpdated,
@@ -544,6 +548,8 @@ export function ManageFestDrawer({
           {(
             [
               { id: 'overview', label: 'Overview & Links' },
+              { id: 'setup', label: 'Import / Clone' },
+              { id: 'erp', label: 'ERP Sync' },
               { id: 'details', label: 'Details & Config' },
               { id: 'admin', label: 'Admin & Staff' },
               { id: 'lifecycle', label: 'Lifecycle & Backup' },
@@ -1199,6 +1205,35 @@ export function ManageFestDrawer({
                 )}
               </div>
             </div>
+          )}
+
+          {/* TAB: IMPORT, EXPORT & CLONE */}
+          {activeTab === 'setup' && (
+            <FestSetupDataPanel
+              festival={activeFest}
+              allFestivals={allFestivals}
+              currentUser={currentUser}
+              onFeedback={setFeedback}
+              onDataChanged={async (msg) => {
+                await reloadDetail();
+                await onUpdated(msg);
+                setFeedback({ type: 'success', text: msg });
+              }}
+            />
+          )}
+
+          {/* TAB: INSTITUTION ERP SYNC */}
+          {activeTab === 'erp' && (
+            <FestErpConnectorPanel
+              festival={activeFest}
+              currentUser={currentUser}
+              onFeedback={setFeedback}
+              onDataChanged={async (msg) => {
+                await reloadDetail();
+                await onUpdated(msg);
+                setFeedback({ type: 'success', text: msg });
+              }}
+            />
           )}
         </div>
       </div>
