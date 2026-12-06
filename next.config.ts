@@ -20,6 +20,7 @@ const NOINDEX_PATH_SOURCES = [
   "/login",
   "/x/:path*",
   "/management/:path*",
+  "/offline",
   "/api/:path*",
   "/:festSlug/admin/:path*",
   "/:festSlug/team/:path*",
@@ -54,6 +55,14 @@ const nextConfig: NextConfig = {
         source,
         headers: NOINDEX_HEADER,
       })),
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self'" },
+        ],
+      },
     ];
   },
   async redirects() {

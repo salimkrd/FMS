@@ -18,7 +18,7 @@ export function RootFestShell({ children }: { children: React.ReactNode }) {
   const params = useParams<{ festSlug?: string | string[] }>();
   const pathname = usePathname() || '';
   const hasFestSlug = typeof params?.festSlug === 'string' && params.festSlug.trim().length > 0;
-  const isMarketingRoot = pathname === '/';
+  const isMarketingRoot = pathname === '/' || pathname === '/offline';
   const hasDedicatedPublicProvider =
     pathname === '/public' ||
     pathname.startsWith('/public/') ||
