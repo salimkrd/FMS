@@ -6,6 +6,7 @@ on:
       - feat/festio-android-apk
       - fix/android-launcher-crash
       - fix/android-twa-quality-crash
+      - fix/android-manage-data-manifest
       - main
     paths:
       - 'android/**'
