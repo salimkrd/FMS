@@ -1,6 +1,9 @@
+'use client';
+
 import React from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import { FESTIO_CONTACT_CONFIG } from '@/lib/brand';
+import { trackWhatsAppClick } from '@/lib/analytics';
 import styles from './WhatsAppEnquiryButton.module.css';
 
 export type WhatsAppEnquiryVariant = 'primary' | 'subtle' | 'dark' | 'inline' | 'floating';
@@ -10,6 +13,7 @@ interface WhatsAppEnquiryButtonProps {
   label?: string;
   className?: string;
   showExternalIcon?: boolean;
+  trackingLocation?: string;
 }
 
 const VARIANT_CLASSES: Record<Exclude<WhatsAppEnquiryVariant, 'floating'>, string> = {
@@ -42,7 +46,12 @@ export function WhatsAppEnquiryButton({
   label = FESTIO_CONTACT_CONFIG.whatsappLabel,
   className = '',
   showExternalIcon = true,
+  trackingLocation,
 }: WhatsAppEnquiryButtonProps) {
+  const handleClick = () => {
+    trackWhatsAppClick(trackingLocation || variant);
+  };
+
   if (variant === 'floating') {
     return (
       <div className={styles.floatingWrap}>
@@ -51,6 +60,7 @@ export function WhatsAppEnquiryButton({
           href={FESTIO_CONTACT_CONFIG.whatsappUrl}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={handleClick}
           aria-label={`${label} — Message ${FESTIO_CONTACT_CONFIG.whatsappContactName} on WhatsApp`}
           className={`${styles.floatingPill} group inline-flex items-center justify-center h-12 min-w-12 px-3.5 rounded-full border border-white/80 text-sm font-semibold text-white hover:scale-[1.04] transition-transform whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] focus-visible:ring-offset-2 ${className}`.trim()}
         >
@@ -76,6 +86,7 @@ export function WhatsAppEnquiryButton({
       href={FESTIO_CONTACT_CONFIG.whatsappUrl}
       target="_blank"
       rel="noopener noreferrer"
+      onClick={handleClick}
       aria-label={`${label} — Message ${FESTIO_CONTACT_CONFIG.whatsappContactName} on WhatsApp`}
       className={`${VARIANT_CLASSES[variant]} ${className}`.trim()}
     >

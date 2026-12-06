@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { AlertCircle, Check, Copy, Info, Loader2, Mail, RotateCcw, Send } from 'lucide-react';
 import { FESTIO_CONTACT_CONFIG } from '@/lib/brand';
+import { trackGenerateLead } from '@/lib/analytics';
 import { WhatsAppEnquiryButton } from '@/components/brand/WhatsAppEnquiryButton';
 import {
   buildEnquiryMailtoUrl,
@@ -32,6 +33,7 @@ export function ContactEnquiryForm() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [endpointDelivered, setEndpointDelivered] = useState(false);
   const [copied, setCopied] = useState(false);
+  const trackedLeadSummariesRef = useRef<Set<string>>(new Set());
 
   const handleFieldChange = (field: EnquiryField, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -72,6 +74,7 @@ export function ContactEnquiryForm() {
     const summary = formatEnquirySummary(result.normalized);
 
     if (FESTIO_CONTACT_CONFIG.enquiryEndpoint) {
+      if (submitting) return;
       setSubmitting(true);
       try {
         const response = await fetch(FESTIO_CONTACT_CONFIG.enquiryEndpoint, {
@@ -93,6 +96,11 @@ export function ContactEnquiryForm() {
         setSubmittedData(result.normalized);
         setValidatedSummary(summary);
         setEndpointDelivered(true);
+
+        if (!trackedLeadSummariesRef.current.has(summary)) {
+          trackedLeadSummariesRef.current.add(summary);
+          trackGenerateLead('contact_enquiry_form', `lead_${trackedLeadSummariesRef.current.size}`);
+        }
       } catch {
         setSubmittedData(result.normalized);
         setValidatedSummary(summary);
@@ -388,7 +396,11 @@ export function ContactEnquiryForm() {
                 </>
               )}
             </button>
-            <WhatsAppEnquiryButton variant="subtle" label="Send on WhatsApp" />
+            <WhatsAppEnquiryButton
+              variant="subtle"
+              label="Send on WhatsApp"
+              trackingLocation="enquiry_summary"
+            />
           </div>
 
           <pre className="rounded-xl bg-white/90 border border-[#D1FAE5] p-3 text-xs text-[#334155] whitespace-pre-wrap font-mono leading-relaxed overflow-x-auto">
