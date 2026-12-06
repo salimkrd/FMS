@@ -27,6 +27,7 @@ export interface SetupWorkbookRows {
     classRange: string;
     eligibility: string;
     participantEligibility: string;
+    chestNumberStart?: number | string;
     status: string;
   }>;
   teams: Array<{
@@ -105,6 +106,7 @@ export class FestivalSetupExportService {
       { header: 'Class Range', key: 'classRange', width: 18 },
       { header: 'Eligibility', key: 'eligibility', width: 32 },
       { header: 'Participant Eligibility', key: 'participantEligibility', width: 22 },
+      { header: 'Chest No Start', key: 'chestNumberStart', width: 16 },
       { header: 'Status', key: 'status', width: 12 },
     ];
     styleHeaderRow(catSheet, '312E81');
@@ -171,7 +173,7 @@ export class FestivalSetupExportService {
         },
         {
           sheet: 'Categories',
-          notes: 'Code & Name are required. Participant Eligibility must be CATEGORY_ONLY or OPEN_TO_ALL (defaults to CATEGORY_ONLY).',
+          notes: 'Code & Name are required. Chest No Start (e.g. 1001, 2001, 3001) is auto-assigned from youngest/lowest tier to highest if blank. Participant Eligibility: CATEGORY_ONLY or OPEN_TO_ALL.',
         },
         {
           sheet: 'Teams',
@@ -179,11 +181,11 @@ export class FestivalSetupExportService {
         },
         {
           sheet: 'Competitions',
-          notes: 'Name and Category Code (or Category Name) are required. Code auto-generates CMP-XX if blank. Type: SOLO/GROUP. Performance Mode: STAGE/OFF_STAGE. Criteria format: "Clarity:40; Expression:30; Timing:30".',
+          notes: 'Name and Category Code (or Category Name) are required. Fresh sequential Competition Codes (CMP-01, CMP-02...) are generated automatically on import; duplicates are skipped only if Name + Category match.',
         },
         {
           sheet: 'Participants',
-          notes: 'Name, Team Code (or Team Name), and Category Code (or Category Name) are required. Fresh Bib numbers (#1001+) are assigned automatically. DOB should be YYYY-MM-DD.',
+          notes: 'Name, Team Code (or Team Name), and Category Code (or Category Name) are required. Category-wise Chest Numbers (e.g. #1001+, #2001+, #3001+) are assigned automatically. DOB should be YYYY-MM-DD.',
         },
       ]);
     }
@@ -205,6 +207,7 @@ export class FestivalSetupExportService {
             classRange: 'Class 5-7',
             eligibility: 'Upper Primary Students',
             participantEligibility: 'CATEGORY_ONLY',
+            chestNumberStart: 1001,
             status: 'ACTIVE',
           },
           {
@@ -214,6 +217,7 @@ export class FestivalSetupExportService {
             classRange: 'Class 8-10',
             eligibility: 'High School Students',
             participantEligibility: 'CATEGORY_ONLY',
+            chestNumberStart: 2001,
             status: 'ACTIVE',
           },
         ],
@@ -339,6 +343,9 @@ export class FestivalSetupExportService {
         classRange: String(c.classRange || '').trim(),
         eligibility: String(c.eligibility || '').trim(),
         participantEligibility: c.participantEligibility === 'OPEN_TO_ALL' ? 'OPEN_TO_ALL' : 'CATEGORY_ONLY',
+        chestNumberStart: Number.isInteger(Number(c.chestNumberStart)) && Number(c.chestNumberStart) > 0
+          ? Number(c.chestNumberStart)
+          : '',
         status: c.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
       })),
       teams: teams.map((t) => ({

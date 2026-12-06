@@ -96,6 +96,9 @@ export class FestivalCloneService {
           classRange: String(c.classRange || '').trim(),
           eligibility: String(c.eligibility || '').trim(),
           participantEligibility: c.participantEligibility === 'OPEN_TO_ALL' ? 'OPEN_TO_ALL' : 'CATEGORY_ONLY',
+          ...(Number.isInteger(Number(c.chestNumberStart)) && Number(c.chestNumberStart) > 0
+            ? { chestNumberStart: Number(c.chestNumberStart) }
+            : {}),
           status: c.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
         });
       });
@@ -145,7 +148,7 @@ export class FestivalCloneService {
         const p = d.data() as Partial<Participant>;
         const team = p.teamId ? teamById.get(p.teamId) : undefined;
         const cat = p.categoryId ? catById.get(p.categoryId) : undefined;
-        // Fresh Bib numbers will be generated in target festival; omit old bib.
+        // Fresh category-wise Chest Numbers will be generated in target festival; omit old chest number.
         participants.push({
           rowNumber: idx + 2,
           name: String(p.name || '').trim(),

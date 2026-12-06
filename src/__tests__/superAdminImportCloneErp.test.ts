@@ -324,4 +324,85 @@ describe('Super Admin Setup Export, Bulk Import & ERP Integration', () => {
     expect(() => validateErpEndpointUrl('not-a-url')).toThrow();
     expect(validateErpEndpointUrl('https://erp.example.edu/api/students').hostname).toBe('erp.example.edu');
   });
+
+  it('ignores imported competition codes, allows same competition across different categories, and skips only same-category duplicates', async () => {
+    const workbook = FestivalSetupExportService.buildWorkbookFromRows({
+      categories: [
+        { code: 'SEC', name: 'SECONDARY ZONE', ageRange: '', classRange: '', eligibility: '', participantEligibility: 'CATEGORY_ONLY', status: 'ACTIVE' },
+        { code: 'MAS', name: 'MASTERS ZONE', ageRange: '', classRange: '', eligibility: '', participantEligibility: 'CATEGORY_ONLY', status: 'ACTIVE' },
+        { code: 'GEN', name: 'GENERAL', ageRange: '', classRange: '', eligibility: '', participantEligibility: 'OPEN_TO_ALL', status: 'ACTIVE' },
+      ],
+      teams: [],
+      competitions: [
+        { code: 'CMP-01', name: "Tahaddil Qira'ah", categoryCode: 'SEC', categoryName: 'SECONDARY ZONE', type: 'SOLO', performanceMode: 'OFF_STAGE', groupSize: 1, durationMinutes: 90, maxEntriesPerTeam: 15, criteria: '' },
+        { code: 'CMP-02', name: 'Translation', categoryCode: 'SEC', categoryName: 'SECONDARY ZONE', type: 'SOLO', performanceMode: 'OFF_STAGE', groupSize: 1, durationMinutes: 90, maxEntriesPerTeam: 15, criteria: '' },
+        // Same competition name in a DIFFERENT category must NOT be skipped
+        { code: 'CMP-31', name: "Tahaddil Qira'ah", categoryCode: 'MAS', categoryName: 'MASTERS ZONE', type: 'SOLO', performanceMode: 'OFF_STAGE', groupSize: 1, durationMinutes: 90, maxEntriesPerTeam: 10, criteria: '' },
+        // Same code CMP-70 in file for two different competitions in GEN must BOTH import with fresh codes
+        { code: 'CMP-70', name: 'Close Encounter', categoryCode: 'GEN', categoryName: 'GENERAL', type: 'GROUP', performanceMode: 'STAGE', groupSize: 3, durationMinutes: 90, maxEntriesPerTeam: 2, criteria: '' },
+        { code: 'CMP-70', name: 'hifuzl quran ', categoryCode: 'GEN', categoryName: 'GENERAL', type: 'SOLO', performanceMode: 'OFF_STAGE', groupSize: 1, durationMinutes: 90, maxEntriesPerTeam: 20, criteria: '' },
+        // True duplicate: same name in SAME category SEC
+        { code: 'CMP-99', name: "Tahaddil Qira'ah", categoryCode: 'SEC', categoryName: 'SECONDARY ZONE', type: 'SOLO', performanceMode: 'OFF_STAGE', groupSize: 1, durationMinutes: 90, maxEntriesPerTeam: 15, criteria: '' },
+      ],
+      participants: [],
+    });
+
+    const buffer = await FestivalSetupExportService.workbookToBuffer(workbook);
+    const parsed = await parseSetupWorkbookBuffer(buffer);
+    const planned = planBulkImport(parsed, {
+      categories: [],
+      teams: [],
+      // Pre-existing competitions already using CMP-01 and CMP-02 with different names
+      competitions: [
+        {
+          id: 'existing-1',
+          code: 'CMP-01',
+          name: 'Pre-existing Event A',
+          categoryId: 'other-cat',
+          categoryName: 'Other',
+          type: 'SOLO',
+          entriesCount: 0,
+          stageId: '',
+          stageName: '',
+          assignedJudges: [],
+          status: 'SCHEDULED',
+          date: '',
+          timeSlot: '',
+          durationMinutes: 60,
+          maxEntriesPerTeam: 2,
+          criteria: [],
+        },
+        {
+          id: 'existing-2',
+          code: 'CMP-02',
+          name: 'Pre-existing Event B',
+          categoryId: 'other-cat',
+          categoryName: 'Other',
+          type: 'SOLO',
+          entriesCount: 0,
+          stageId: '',
+          stageName: '',
+          assignedJudges: [],
+          status: 'SCHEDULED',
+          date: '',
+          timeSlot: '',
+          durationMinutes: 60,
+          maxEntriesPerTeam: 2,
+          criteria: [],
+        },
+      ],
+      participants: [],
+    });
+
+    expect(planned.preview.canCommit).toBe(true);
+    expect(planned.preview.summary.competitions.toCreate).toBe(5);
+    expect(planned.preview.summary.competitions.skippedDuplicates).toBe(1);
+    expect(planned.competitionsToCreate.map((c) => c.code)).toEqual([
+      'CMP-03',
+      'CMP-04',
+      'CMP-05',
+      'CMP-06',
+      'CMP-07',
+    ]);
+  });
 });

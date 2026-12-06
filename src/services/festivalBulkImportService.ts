@@ -4,6 +4,13 @@ import { getAdminDb } from '@/lib/firebase/admin';
 import { getAdminFestivalCollection, getAdminFestivalDoc } from '@/lib/firebase/festivalApiScope';
 import type { FestivalScopeTarget } from '@/lib/firebase/festivalScope';
 import { getNextCompetitionCode, normalizeCompetitionCode } from '@/domain/competitionCode';
+import {
+  computeNextCategoryChestNumber,
+  formatChestNumber,
+  getParticipantChestCounterDocId,
+  resolveCategoryChestStarts,
+  type CategoryChestConfigLike,
+} from '@/domain/chestNumbering';
 import { TeamService } from '@/services/teamService';
 import type {
   Category,
@@ -33,6 +40,7 @@ export interface ParsedCategoryRow {
   classRange: string;
   eligibility: string;
   participantEligibility: CategoryParticipantEligibility;
+  chestNumberStart?: number;
   status: 'ACTIVE' | 'INACTIVE';
 }
 
@@ -104,10 +112,17 @@ export interface BulkImportPreviewResult {
   };
 }
 
+export interface CategoryChestRangeSummary {
+  categoryId: string;
+  categoryName: string;
+  from: string;
+  to: string;
+}
+
 export interface BulkImportCommitResult extends BulkImportPreviewResult {
   committed: true;
   createdCounts: Record<ImportSheetKey, number>;
-  assignedBibRange?: { from: string; to: string };
+  assignedChestRanges?: CategoryChestRangeSummary[];
 }
 
 const DEFAULT_TEAM_PALETTE = [
@@ -316,6 +331,9 @@ export async function parseSetupWorkbookBuffer(buffer: Buffer | ArrayBuffer): Pr
       for (const { rowNumber, record } of readSheetRows(sheet)) {
         const rawEligibility = pickField(record, ['participantEligibility', 'eligibilityMode', 'access']).toUpperCase();
         const rawStatus = pickField(record, ['status']).toUpperCase();
+        const rawChestStart = Number(
+          pickField(record, ['chestNumberStart', 'chestNoStart', 'chestStart', 'startingChestNo'])
+        );
         categories.push({
           rowNumber,
           code: pickField(record, ['code', 'categoryCode']).toUpperCase(),
@@ -324,6 +342,7 @@ export async function parseSetupWorkbookBuffer(buffer: Buffer | ArrayBuffer): Pr
           classRange: pickField(record, ['classRange', 'classes', 'gradeRange']),
           eligibility: pickField(record, ['eligibility', 'description', 'notes']),
           participantEligibility: rawEligibility === 'OPEN_TO_ALL' ? 'OPEN_TO_ALL' : 'CATEGORY_ONLY',
+          ...(Number.isInteger(rawChestStart) && rawChestStart > 0 ? { chestNumberStart: rawChestStart } : {}),
           status: rawStatus === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
         });
       }
@@ -416,7 +435,7 @@ interface ExistingFestivalSnapshot {
 }
 
 function normKey(value: string): string {
-  return value.trim().toLowerCase();
+  return value.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
 function buildParticipantDedupeKey(teamId: string, name: string, dob: string): string {
@@ -454,9 +473,6 @@ export function planBulkImport(
     if (team.name) teamByName.set(normKey(team.name), { id: team.id, name: team.name, code: team.code });
   }
 
-  const existingCompCodes = new Set<string>(
-    existing.competitions.map((c) => normalizeCompetitionCode(c.code)).filter(Boolean)
-  );
   const existingCompNameCat = new Set<string>(
     existing.competitions.map((c) => `${normKey(c.name)}::${c.categoryId}`)
   );
@@ -496,6 +512,7 @@ export function planBulkImport(
     }
 
     const id = `cat-${randomUUID().slice(0, 8)}`;
+    const isOpenToAll = row.participantEligibility === 'OPEN_TO_ALL';
     const entry = {
       id,
       code: row.code,
@@ -504,6 +521,8 @@ export function planBulkImport(
       classRange: row.classRange,
       eligibility: row.eligibility,
       participantEligibility: row.participantEligibility,
+      chestNumberMode: (!isOpenToAll && row.chestNumberStart ? 'MANUAL' : 'AUTO') as 'AUTO' | 'MANUAL',
+      ...(!isOpenToAll && row.chestNumberStart ? { chestNumberStart: row.chestNumberStart } : {}),
       status: row.status,
       enrolledCount: 0,
       competitionsCount: 0,
@@ -513,6 +532,23 @@ export function planBulkImport(
     categoriesToCreate.push(entry);
     categoryByCode.set(row.code, { id, name: row.name, code: row.code });
     categoryByName.set(normKey(row.name), { id, name: row.name, code: row.code });
+  }
+
+  // Assign category-wise starting chest numbers (1001, 2001, 3001, 4001...) ordered from lowest to highest tier
+  // OPEN_TO_ALL categories are skipped automatically.
+  if (categoriesToCreate.length > 0) {
+    const resolvedStarts = resolveCategoryChestStarts([
+      ...existing.categories,
+      ...categoriesToCreate,
+    ]);
+    for (const cat of categoriesToCreate) {
+      const assignedStart = resolvedStarts.get(cat.id);
+      if (assignedStart !== undefined) {
+        cat.chestNumberStart = assignedStart;
+      } else {
+        delete cat.chestNumberStart;
+      }
+    }
   }
 
   // 2. Teams (always AWAITING_MANAGER on bulk import)
@@ -615,35 +651,26 @@ export function planBulkImport(
       continue;
     }
 
-    if (row.code && existingCompCodes.has(row.code)) {
+    const compKey = `${normKey(row.name)}::${matchedCat.id}`;
+    if (existingCompNameCat.has(compKey)) {
       compSkipped += 1;
       warnings.push({
         sheet: 'competitions',
         rowNumber: row.rowNumber,
-        message: `Skipped duplicate competition code "${row.code}" (${row.name}).`,
+        message: `Skipped duplicate competition "${row.name.trim()}" in category "${matchedCat.name}".`,
       });
       continue;
     }
 
-    if (!row.code && existingCompNameCat.has(`${normKey(row.name)}::${matchedCat.id}`)) {
-      compSkipped += 1;
-      warnings.push({
-        sheet: 'competitions',
-        rowNumber: row.rowNumber,
-        message: `Skipped duplicate competition "${row.name}" in category "${matchedCat.name}".`,
-      });
-      continue;
-    }
-
-    const code = row.code || getNextCompetitionCode(plannedCompRecordsForNextCode);
-    existingCompCodes.add(code);
-    existingCompNameCat.add(`${normKey(row.name)}::${matchedCat.id}`);
+    // Always let the system assign a fresh sequential code regardless of imported file code
+    const code = getNextCompetitionCode(plannedCompRecordsForNextCode);
+    existingCompNameCat.add(compKey);
     plannedCompRecordsForNextCode.push({ code });
 
     competitionsToCreate.push({
       id: `cmp-${randomUUID().slice(0, 8)}`,
       code,
-      name: row.name,
+      name: row.name.trim(),
       categoryId: matchedCat.id,
       categoryName: matchedCat.name,
       type: row.type,
@@ -837,32 +864,96 @@ export class FestivalBulkImportService {
   }
 
   /**
-   * Reserves a contiguous range of sequential Bib numbers (#1001+) atomically
-   * via systemCounters/participantBib so bulk batch writes stay collision-free.
+   * Reserves sequential category-wise Chest Numbers (#1001+, #2001+, #3001+...) atomically
+   * via per-category counters (systemCounters/participantChest_{categoryId}) so concurrent writes
+   * and bulk imports remain collision-free across all categories.
    */
-  static async reserveBibRange(
+  static async reserveCategoryChestNumbers(
     db: FirebaseFirestore.Firestore,
     scope: FestivalScopeTarget,
-    count: number
-  ): Promise<number> {
-    if (count <= 0) return 1001;
-    const counterRef = getAdminFestivalDoc(db, scope, 'systemCounters', 'participantBib');
+    planned: PlannedImportData
+  ): Promise<{
+    assignedByParticipantId: Map<string, string>;
+    assignedChestRanges: CategoryChestRangeSummary[];
+  }> {
+    const assignedByParticipantId = new Map<string, string>();
+    const assignedChestRanges: CategoryChestRangeSummary[] = [];
+    if (planned.participantsToCreate.length === 0) {
+      return { assignedByParticipantId, assignedChestRanges };
+    }
+
+    const byCategory = new Map<string, typeof planned.participantsToCreate>();
+    for (const part of planned.participantsToCreate) {
+      const list = byCategory.get(part.categoryId) || [];
+      list.push(part);
+      byCategory.set(part.categoryId, list);
+    }
+
+    const categoryIds = Array.from(byCategory.keys());
+    const counterRefs = categoryIds.map((catId) =>
+      getAdminFestivalDoc(db, scope, 'systemCounters', getParticipantChestCounterDocId(catId))
+    );
 
     return db.runTransaction(async (tx) => {
-      const counterSnap = await tx.get(counterRef);
-      let lastBibNumber = Number(counterSnap.data()?.value);
-      if (!Number.isInteger(lastBibNumber) || lastBibNumber < 1000) {
-        const existingParts = await tx.get(getAdminFestivalCollection(db, scope, 'participants'));
-        lastBibNumber = existingParts.docs.reduce((maxVal, docSnap) => {
-          const match = /^#?(\d+)$/.exec(String(docSnap.data().bib || '').trim());
-          return match ? Math.max(maxVal, Number(match[1])) : maxVal;
-        }, 1000);
-      }
+      const [existingCatsSnap, existingPartsSnap, ...counterSnaps] = await Promise.all([
+        tx.get(getAdminFestivalCollection(db, scope, 'categories')),
+        tx.get(getAdminFestivalCollection(db, scope, 'participants')),
+        ...counterRefs.map((ref) => tx.get(ref)),
+      ]);
 
-      const startBib = lastBibNumber + 1;
-      const endBib = lastBibNumber + count;
-      tx.set(counterRef, { value: endBib, updatedAt: new Date().toISOString() }, { merge: true });
-      return startBib;
+      const allCategories: CategoryChestConfigLike[] = [
+        ...existingCatsSnap.docs.map(
+          (d) => ({ id: d.id, ...(d.data() as Omit<CategoryChestConfigLike, 'id'>) })
+        ),
+        ...planned.categoriesToCreate,
+      ];
+      const catNameById = new Map(allCategories.map((c) => [c.id, c.name || c.code || c.id]));
+
+      const existingParticipants: Array<{ categoryId?: string; bib?: string }> = existingPartsSnap.docs.map((d) => ({
+        categoryId: String(d.data().categoryId || ''),
+        bib: String(d.data().bib || ''),
+      }));
+
+      const now = new Date().toISOString();
+
+      categoryIds.forEach((catId, idx) => {
+        const parts = byCategory.get(catId) || [];
+        const counterLastValue = Number(counterSnaps[idx]?.data()?.value);
+        let firstNum: number | null = null;
+        let lastNum: number | null = null;
+
+        let rollingCounter = Number.isInteger(counterLastValue) ? counterLastValue : undefined;
+        for (const part of parts) {
+          const nextNum = computeNextCategoryChestNumber({
+            categoryId: catId,
+            allCategories,
+            existingParticipants,
+            counterLastValue: rollingCounter,
+          });
+          const formatted = formatChestNumber(nextNum);
+          assignedByParticipantId.set(part.id, formatted);
+          existingParticipants.push({ categoryId: catId, bib: formatted });
+          rollingCounter = nextNum;
+          if (firstNum === null) firstNum = nextNum;
+          lastNum = nextNum;
+        }
+
+        if (firstNum !== null && lastNum !== null) {
+          tx.set(
+            counterRefs[idx],
+            { value: lastNum, categoryId: catId, updatedAt: now },
+            { merge: true }
+          );
+          assignedChestRanges.push({
+            categoryId: catId,
+            categoryName: catNameById.get(catId) || catId,
+            from: formatChestNumber(firstNum),
+            to: formatChestNumber(lastNum),
+          });
+        }
+      });
+
+      return { assignedByParticipantId, assignedChestRanges };
     });
   }
 
@@ -881,7 +972,11 @@ export class FestivalBulkImportService {
       );
     }
 
-    const startBib = await this.reserveBibRange(db, scope, planned.participantsToCreate.length);
+    const { assignedByParticipantId, assignedChestRanges } = await this.reserveCategoryChestNumbers(
+      db,
+      scope,
+      planned
+    );
     const writes: Array<{ ref: FirebaseFirestore.DocumentReference; data: Record<string, unknown>; merge?: boolean }> = [];
 
     for (const cat of planned.categoriesToCreate) {
@@ -943,8 +1038,8 @@ export class FestivalBulkImportService {
       });
     }
 
-    planned.participantsToCreate.forEach((part, index) => {
-      const bib = `#${startBib + index}`;
+    planned.participantsToCreate.forEach((part) => {
+      const bib = assignedByParticipantId.get(part.id) || '#1001';
       writes.push({
         ref: getAdminFestivalDoc(db, scope, 'participants', part.id),
         data: { ...part, bib } as unknown as Record<string, unknown>,
@@ -973,21 +1068,13 @@ export class FestivalBulkImportService {
       participants: planned.participantsToCreate.length,
     };
 
-    const assignedBibRange =
-      planned.participantsToCreate.length > 0
-        ? {
-            from: `#${startBib}`,
-            to: `#${startBib + planned.participantsToCreate.length - 1}`,
-          }
-        : undefined;
-
     await Promise.all([
       getAdminFestivalCollection(db, scope, 'auditLogs').doc().set({
         action: auditAction,
         actorId: actor.uid,
         actorEmail: actor.email,
         actorRole: 'SUPER_ADMIN',
-        details: { createdCounts, assignedBibRange, ...auditDetails },
+        details: { createdCounts, assignedChestRanges, ...auditDetails },
         timestamp: new Date().toISOString(),
       }),
       db.collection('auditLogs').doc().set({
@@ -997,7 +1084,7 @@ export class FestivalBulkImportService {
         actorRole: 'SUPER_ADMIN',
         targetCollection: 'festivals',
         targetDocId: scope.festivalId,
-        details: { createdCounts, assignedBibRange, ...auditDetails },
+        details: { createdCounts, assignedChestRanges, ...auditDetails },
         timestamp: new Date().toISOString(),
       }),
     ]);
@@ -1006,7 +1093,7 @@ export class FestivalBulkImportService {
       ...planned.preview,
       committed: true,
       createdCounts,
-      assignedBibRange,
+      ...(assignedChestRanges.length > 0 ? { assignedChestRanges } : {}),
     };
   }
 

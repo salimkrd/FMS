@@ -34,6 +34,8 @@ export interface FirestoreCategory {
   classRange: string;
   status: 'ACTIVE' | 'INACTIVE';
   participantEligibility?: 'CATEGORY_ONLY' | 'OPEN_TO_ALL';
+  chestNumberStart?: number;
+  chestNumberMode?: 'AUTO' | 'MANUAL';
   createdAt: string;
   updatedAt?: string;
 }

@@ -3,6 +3,8 @@ import { getAdminDb, syncWorkloadIdentityToken } from '@/lib/firebase/admin';
 import { getAdminFestivalCollection, getAdminFestivalDoc, resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import { AuthService } from '@/services/authService';
 import { handleApiError } from '@/lib/apiErrorHelper';
+import { type CategoryChestConfigLike } from '@/domain/chestNumbering';
+import { rebalanceCategoriesInFirestore } from '@/lib/categoryChestSync';
 
 function extractToken(req: NextRequest, body?: unknown): string {
   const authorization = req.headers.get('authorization') || '';
@@ -97,14 +99,46 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Check code uniqueness across existing categories
+    // Check code uniqueness and resolve chest number starting block
     const categoriesCol = getAdminFestivalCollection(db, scope, 'categories');
-    const existingCodeSnap = await categoriesCol.where('code', '==', code).get();
-    if (!existingCodeSnap.empty) {
+    const allCatsSnap = await categoriesCol.get();
+    const existingCats = allCatsSnap.docs.map(d => ({ id: d.id, ...(d.data() as Omit<CategoryChestConfigLike, 'id'>) }));
+    if (existingCats.some(c => String(c.code || '').trim().toUpperCase() === code)) {
       return NextResponse.json(
         { error: `Validation Error: A category with code "${code}" already exists.` },
         { status: 400 }
       );
+    }
+
+    const participantEligibility = body.participantEligibility === 'OPEN_TO_ALL' ? 'OPEN_TO_ALL' : 'CATEGORY_ONLY';
+    const requestedMode = body.chestNumberMode === 'MANUAL' ? 'MANUAL' : 'AUTO';
+
+    let chestNumberStart: number | undefined;
+    let chestNumberMode: 'AUTO' | 'MANUAL' = requestedMode;
+
+    if (participantEligibility === 'OPEN_TO_ALL') {
+      chestNumberStart = undefined;
+      chestNumberMode = 'AUTO';
+    } else if (
+      requestedMode === 'MANUAL' &&
+      body.chestNumberStart !== undefined &&
+      body.chestNumberStart !== null &&
+      body.chestNumberStart !== ''
+    ) {
+      const parsedStart = Number(body.chestNumberStart);
+      if (!Number.isInteger(parsedStart) || parsedStart < 1) {
+        return NextResponse.json(
+          { error: 'Validation Error: Chest number start must be a positive whole number (e.g. 1001, 2001).' },
+          { status: 400 }
+        );
+      }
+      if (existingCats.some(c => Number(c.chestNumberStart) === parsedStart)) {
+        return NextResponse.json(
+          { error: `Validation Error: Chest number start ${parsedStart} is already used by another category.` },
+          { status: 400 }
+        );
+      }
+      chestNumberStart = parsedStart;
     }
 
     const id = typeof body.id === 'string' && body.id.trim()
@@ -122,16 +156,21 @@ export async function POST(req: NextRequest) {
       status: body.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
       enrolledCount: typeof body.enrolledCount === 'number' ? body.enrolledCount : 0,
       competitionsCount: typeof body.competitionsCount === 'number' ? body.competitionsCount : 0,
-      participantEligibility: body.participantEligibility === 'OPEN_TO_ALL' ? 'OPEN_TO_ALL' : 'CATEGORY_ONLY',
+      participantEligibility,
+      chestNumberMode,
+      ...(chestNumberStart !== undefined ? { chestNumberStart } : {}),
       createdAt: now,
       updatedAt: now
     };
 
     await getAdminFestivalDoc(db, scope, 'categories', id).set(categoryDoc);
+    const categories = await rebalanceCategoriesInFirestore(db, scope);
+    const createdCategory = categories.find(c => c.id === id) || categoryDoc;
 
     return NextResponse.json({
       success: true,
-      category: categoryDoc
+      category: createdCategory,
+      categories,
     }, { status: 201 });
   } catch (error) {
     return handleApiError(error);

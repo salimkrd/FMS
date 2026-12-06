@@ -259,15 +259,16 @@ export function FestErpConnectorPanel({
         setSyncPreview(null);
         const added = data.createdCounts?.participants || 0;
         const skipped = data.summary?.participants?.skippedDuplicates || 0;
-        const bibInfo = data.assignedBibRange
-          ? ` (Bibs ${data.assignedBibRange.from}–${data.assignedBibRange.to})`
+        const ranges = Array.isArray(data.assignedChestRanges) ? data.assignedChestRanges : [];
+        const chestInfo = ranges.length > 0
+          ? ` (Chest Nos: ${ranges.map((r: { categoryName: string; from: string; to: string }) => `${r.categoryName} ${r.from}–${r.to}`).join(', ')})`
           : '';
         setLastSyncInfo({
           at: new Date().toISOString(),
           status: 'SUCCESS',
           summary: `Fetched ${data.fetchedCount}, added ${added}, skipped ${skipped}.`,
         });
-        await onDataChanged(`ERP Sync complete: added ${added} participants, skipped ${skipped}${bibInfo}.`);
+        await onDataChanged(`ERP Sync complete: added ${added} participants, skipped ${skipped}${chestInfo}.`);
       }
     } catch (err) {
       onFeedback({
@@ -277,6 +278,43 @@ export function FestErpConnectorPanel({
     } finally {
       setBusy(false);
     }
+  };
+
+  const isLocalHost =
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+  const handleLoadLocalDemoPreset = () => {
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:3000';
+    setEnabled(true);
+    setProviderLabel('Demo Campus ERP');
+    setEndpointUrl(`${origin}/api/dev/mock-erp/students`);
+    setResponseDataPath('data.students');
+    setAuthType('BEARER');
+    setSecretPlaintext('demo-erp-token-2026');
+    setFieldMapping({
+      externalId: 'admissionNo',
+      name: 'fullName',
+      team: 'house',
+      category: '',
+      classGrade: 'class',
+      dob: 'dob',
+      place: 'city',
+      phone: 'mobile',
+      email: 'email',
+      remarks: '',
+    });
+    setClassRules([
+      { matchPattern: '+1, +2', categoryCodeOrName: 'SEC' },
+      { matchPattern: 'UG, PG', categoryCodeOrName: 'MAS' },
+    ]);
+    setTeamAliasText('Qahira House=QHR\nBukhara House=BKR');
+    setTestResult(null);
+    setSyncPreview(null);
+    onFeedback({
+      type: 'success',
+      text: 'Loaded local demo ERP settings. Click "Test Connection", then "Save ERP Config" -> "Preview ERP Sync".',
+    });
   };
 
   if (loading) {
@@ -405,6 +443,15 @@ export function FestErpConnectorPanel({
             {testing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wifi className="h-3.5 w-3.5" />}
             <span>{testing ? 'Testing...' : 'Test Connection & Inspect Fields'}</span>
           </button>
+          {isLocalHost && (
+            <button
+              type="button"
+              onClick={handleLoadLocalDemoPreset}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] hover:bg-[#D1FAE5] px-3.5 py-2 text-xs font-bold text-[#065F46] cursor-pointer"
+            >
+              <span>Load Local Demo ERP</span>
+            </button>
+          )}
         </div>
 
         {testResult && (

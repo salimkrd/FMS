@@ -243,13 +243,14 @@ export function FestSetupDataPanel({
       if (!res.ok) throw new Error(data.error || 'Import failed.');
 
       const c = data.createdCounts || {};
-      const bibInfo = data.assignedBibRange
-        ? ` (Bibs ${data.assignedBibRange.from}–${data.assignedBibRange.to})`
+      const ranges = Array.isArray(data.assignedChestRanges) ? data.assignedChestRanges : [];
+      const chestInfo = ranges.length > 0
+        ? ` (Chest Nos: ${ranges.map((r: { categoryName: string; from: string; to: string }) => `${r.categoryName} ${r.from}–${r.to}`).join(', ')})`
         : '';
       setImportPreview(null);
       setSelectedFile(null);
       await onDataChanged(
-        `Imported ${c.categories || 0} categories, ${c.teams || 0} teams, ${c.competitions || 0} competitions, ${c.participants || 0} participants${bibInfo}.`
+        `Imported ${c.categories || 0} categories, ${c.teams || 0} teams, ${c.competitions || 0} competitions, ${c.participants || 0} participants${chestInfo}.`
       );
     } catch (err) {
       onFeedback({
@@ -292,12 +293,13 @@ export function FestSetupDataPanel({
         setClonePreview(data as BulkImportPreviewResult);
       } else {
         const c = data.createdCounts || {};
-        const bibInfo = data.assignedBibRange
-          ? ` (Fresh Bibs ${data.assignedBibRange.from}–${data.assignedBibRange.to})`
+        const ranges = Array.isArray(data.assignedChestRanges) ? data.assignedChestRanges : [];
+        const chestInfo = ranges.length > 0
+          ? ` (Chest Nos: ${ranges.map((r: { categoryName: string; from: string; to: string }) => `${r.categoryName} ${r.from}–${r.to}`).join(', ')})`
           : '';
         setClonePreview(null);
         await onDataChanged(
-          `Cloned ${c.categories || 0} categories, ${c.teams || 0} teams, ${c.competitions || 0} competitions, ${c.participants || 0} participants${bibInfo}.`
+          `Cloned ${c.categories || 0} categories, ${c.teams || 0} teams, ${c.competitions || 0} competitions, ${c.participants || 0} participants${chestInfo}.`
         );
       }
     } catch (err) {
@@ -370,7 +372,7 @@ export function FestSetupDataPanel({
           <p className="mt-1 text-xs text-[#475569]">
             Upload a single workbook with sheets <strong>Categories</strong>, <strong>Teams</strong>,{' '}
             <strong>Competitions</strong>, and <strong>Participants</strong>. Existing duplicates are skipped
-            automatically; teams are created in Awaiting Manager status; new Bib numbers (#1001+) are assigned.
+            automatically; teams are created in Awaiting Manager status; category-wise Chest Numbers (#1001+, #2001+, #3001+...) are assigned.
           </p>
         </div>
 
@@ -415,7 +417,7 @@ export function FestSetupDataPanel({
           </h3>
           <p className="mt-1 text-xs text-[#475569]">
             Copy Categories, Teams, Competitions, and/or Participants from an existing or past festival.
-            Duplicates are skipped, Teams await new managers, and Participants receive fresh Bib numbers.
+            Duplicates are skipped, Teams await new managers, and Participants receive fresh category-wise Chest Numbers.
           </p>
         </div>
 

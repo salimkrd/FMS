@@ -8,6 +8,12 @@ import { sanitizeForFirestore } from '@/lib/firebase/sanitize';
 import { festivalNameFontFamily, festivalFontStylesheet } from '@/domain/festivalFonts';
 import { createUnloadedFestivalTheme, mergePublishedFestivalTheme } from '@/domain/festivalSettings';
 import { isParticipantEligibleForCategory } from '@/domain/eligibility';
+import {
+  computeNextCategoryChestNumber,
+  formatChestNumber,
+  rebalanceAutoCategoryChestStarts,
+  suggestNextChestNumberStart,
+} from '@/domain/chestNumbering';
 import { findDuplicateCompetitionCode, normalizeCompetitionCode } from '@/domain/competitionCode';
 import type { PosterMediaRecord, ReleasedPoster } from '@/services/posterService';
 import {
@@ -1363,7 +1369,10 @@ export function FestProvider({
               classRange: dt.classRange || '',
               enrolledCount: dt.enrolledCount || 0,
               competitionsCount: dt.competitionsCount || 0,
-              status: dt.status || 'ACTIVE'
+              status: dt.status || 'ACTIVE',
+              ...(dt.participantEligibility ? { participantEligibility: dt.participantEligibility } : {}),
+              ...(typeof dt.chestNumberStart === 'number' ? { chestNumberStart: dt.chestNumberStart } : {}),
+              ...(dt.chestNumberMode ? { chestNumberMode: dt.chestNumberMode } : {}),
             };
           });
           setCategories(liveCategories);
@@ -2118,6 +2127,7 @@ export function FestProvider({
 
   const addCategory = async (catData: Omit<Category, 'id' | 'enrolledCount' | 'competitionsCount'>) => {
     let newCat: Category;
+    let rebalancedList: Category[] | null = null;
 
     if (!isIsolatedDemoOrTest) {
       const user = auth?.currentUser;
@@ -2139,27 +2149,38 @@ export function FestProvider({
       }
       const data = await res.json();
       newCat = data.category;
+      if (Array.isArray(data.categories)) {
+        rebalancedList = data.categories as Category[];
+      }
     } else {
       const newId = 'cat-' + Date.now().toString(36) + '-' + Math.random().toString(36).substring(2, 6);
+      const isOpen = catData.participantEligibility === 'OPEN_TO_ALL';
       newCat = {
         ...catData,
         id: newId,
+        chestNumberMode: isOpen ? 'AUTO' : (catData.chestNumberMode || 'AUTO'),
+        ...(isOpen ? { chestNumberStart: undefined } : { chestNumberStart: catData.chestNumberStart || suggestNextChestNumberStart(categories) }),
         enrolledCount: 0,
         competitionsCount: 0
       };
+      const counts = new Map<string, number>();
+      participants.forEach(p => { if (p.categoryId) counts.set(p.categoryId, (counts.get(p.categoryId) || 0) + 1); });
+      const merged = [...categories, newCat];
+      const starts = rebalanceAutoCategoryChestStarts(merged, counts);
+      rebalancedList = merged.map(c => ({ ...c, chestNumberStart: starts.get(c.id) }));
       if (db) {
-        await setDoc(festDoc(db, 'categories', newId), sanitizeForFirestore(newCat));
+        await setDoc(festDoc(db, 'categories', newId), sanitizeForFirestore(rebalancedList.find(c => c.id === newId) || newCat));
       }
     }
 
-    setCategories(prev => [...prev.filter(c => c.id !== newCat.id), newCat]);
+    setCategories(prev => rebalancedList ?? [...prev.filter(c => c.id !== newCat.id), newCat]);
 
     if (typeof window !== 'undefined') {
       try {
         const cached = localStorage.getItem('fest_categories_v2');
         if (cached) {
           const list: Category[] = JSON.parse(cached);
-          localStorage.setItem('fest_categories_v2', JSON.stringify([...list.filter(c => c.id !== newCat.id), newCat]));
+          localStorage.setItem('fest_categories_v2', JSON.stringify(rebalancedList ?? [...list.filter(c => c.id !== newCat.id), newCat]));
         }
       } catch (e) {
         console.warn('[FestContext] Error updating cached categories on add:', e);
@@ -2169,6 +2190,7 @@ export function FestProvider({
 
   const updateCategory = async (id: string, updated: Partial<Category>) => {
     let updatedCat: Category | null = null;
+    let rebalancedList: Category[] | null = null;
 
     if (!isIsolatedDemoOrTest) {
       const user = auth?.currentUser;
@@ -2190,13 +2212,21 @@ export function FestProvider({
       }
       const data = await res.json();
       updatedCat = data.category;
+      if (Array.isArray(data.categories)) {
+        rebalancedList = data.categories as Category[];
+      }
     } else {
       if (db) {
         await updateDoc(festDoc(db, 'categories', id), sanitizeForFirestore(updated));
       }
+      const counts = new Map<string, number>();
+      participants.forEach(p => { if (p.categoryId) counts.set(p.categoryId, (counts.get(p.categoryId) || 0) + 1); });
+      const merged = categories.map(c => (c.id === id ? { ...c, ...updated } : c));
+      const starts = rebalanceAutoCategoryChestStarts(merged, counts);
+      rebalancedList = merged.map(c => ({ ...c, chestNumberStart: starts.get(c.id) }));
     }
 
-    setCategories(prev => prev.map(c => {
+    setCategories(prev => rebalancedList ?? prev.map(c => {
       if (c.id === id) {
         return updatedCat ? updatedCat : { ...c, ...updated };
       }
@@ -2208,7 +2238,7 @@ export function FestProvider({
         const cached = localStorage.getItem('fest_categories_v2');
         if (cached) {
           const list: Category[] = JSON.parse(cached);
-          localStorage.setItem('fest_categories_v2', JSON.stringify(list.map(c => {
+          localStorage.setItem('fest_categories_v2', JSON.stringify(rebalancedList ?? list.map(c => {
             if (c.id === id) {
               return updatedCat ? updatedCat : { ...c, ...updated };
             }
@@ -2464,15 +2494,15 @@ export function FestProvider({
       if (!response.ok) throw new Error(payload.error || 'Could not register the participant.');
       newParticipant = payload.participant as Participant;
     } else {
-      let maxBibNum = 1000;
-      for (const participant of participants) {
-        const num = parseInt((participant.bib || '').replace('#', ''), 10);
-        if (!isNaN(num) && num > maxBibNum) maxBibNum = num;
-      }
+      const nextChestNum = computeNextCategoryChestNumber({
+        categoryId: partData.categoryId,
+        allCategories: categories,
+        existingParticipants: participants,
+      });
       newParticipant = {
         ...partData,
         id: 'part-' + Date.now().toString(36) + '-' + Math.random().toString(36).substring(2, 6),
-        bib: `#${maxBibNum + 1}`,
+        bib: formatChestNumber(nextChestNum),
         idStatus: 'GENERATED'
       };
     }

@@ -4,6 +4,7 @@ import { getAdminFestivalCollection, getAdminFestivalDoc, resolveApiFestivalScop
 import { AuthService } from '@/services/authService';
 import { handleApiError } from '@/lib/apiErrorHelper';
 import { resolveCategoryEligibilityPolicy, isParticipantEligibleForCategory } from '@/domain/eligibility';
+import { rebalanceCategoriesInFirestore } from '@/lib/categoryChestSync';
 import { Category, Competition, Participant } from '@/types/fest';
 
 class CategoryConflictError extends Error {
@@ -170,6 +171,33 @@ export async function PATCH(
       if (typeof body.enrolledCount === 'number') updateData.enrolledCount = body.enrolledCount;
       if (typeof body.competitionsCount === 'number') updateData.competitionsCount = body.competitionsCount;
 
+      if (body.chestNumberMode === 'AUTO' || body.chestNumberMode === 'MANUAL') {
+        updateData.chestNumberMode = body.chestNumberMode;
+      }
+
+      if (body.chestNumberStart !== undefined && body.participantEligibility !== 'OPEN_TO_ALL') {
+        if (body.chestNumberStart === null || body.chestNumberStart === '') {
+          updateData.chestNumberMode = 'AUTO';
+        } else {
+          const parsedStart = Number(body.chestNumberStart);
+          if (!Number.isInteger(parsedStart) || parsedStart < 1) {
+            throw new Error('Validation Error: Chest number start must be a positive whole number (e.g. 1001, 2001).');
+          }
+          const existingStart = Number(catDoc.data()?.chestNumberStart);
+          if (parsedStart !== existingStart || body.chestNumberMode === 'MANUAL') {
+            const allCatsSnap = await transaction.get(getAdminFestivalCollection(db, scope, 'categories'));
+            const conflict = allCatsSnap.docs.find(d => d.id !== id && Number(d.data().chestNumberStart) === parsedStart);
+            if (conflict) {
+              throw new Error(`Validation Error: Chest number start ${parsedStart} is already used by "${String(conflict.data().name || conflict.id)}".`);
+            }
+            updateData.chestNumberStart = parsedStart;
+            if (body.chestNumberMode !== 'AUTO') {
+              updateData.chestNumberMode = 'MANUAL';
+            }
+          }
+        }
+      }
+
       if (body.participantEligibility !== undefined) {
         if (body.participantEligibility !== 'CATEGORY_ONLY' && body.participantEligibility !== 'OPEN_TO_ALL') {
           throw new Error('Validation Error: Participant eligibility must be CATEGORY_ONLY or OPEN_TO_ALL.');
@@ -260,9 +288,13 @@ export async function PATCH(
       return { id, ...catDoc.data(), ...updateData };
     });
 
+    const categories = await rebalanceCategoriesInFirestore(db, scope);
+    const syncedCategory = categories.find(c => c.id === id) || updatedCategory;
+
     return NextResponse.json({
       success: true,
-      category: updatedCategory
+      category: syncedCategory,
+      categories,
     }, { status: 200 });
   } catch (error) {
     if (error instanceof CategoryConflictError) {

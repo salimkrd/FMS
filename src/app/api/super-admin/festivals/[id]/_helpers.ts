@@ -57,7 +57,8 @@ export function mapSuperAdminRouteError(err: unknown, fallbackMessage: string): 
   const message = err instanceof Error ? err.message : fallbackMessage;
   const lower = message.toLowerCase();
   let status = 400;
-  if (lower.includes('unauthorized') || lower.includes('security')) status = 403;
+  if (lower.startsWith('unauthorized:') || lower.includes('security violation') || lower.includes('security error')) status = 403;
+  else if (lower.includes('erp endpoint returned') || lower.includes('erp response error')) status = 502;
   else if (lower.includes('not found')) status = 404;
   else if (lower.includes('conflict')) status = 409;
   else if (lower.includes('unavailable')) status = 503;
