@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Menu, X } from 'lucide-react';
 import { FestioLogo } from '@/components/brand/FestioLogo';
+import { trackContactClick, trackLoginClick } from '@/lib/analytics';
 
 const NAV_ITEMS = [
   { label: 'Overview', href: '#how-it-works' },
@@ -72,13 +73,17 @@ export function LandingHeader() {
         <div className="flex items-center gap-3 shrink-0">
           <a
             href="#contact"
-            onClick={(e) => handleAnchorClick(e, '#contact')}
+            onClick={(e) => {
+              trackContactClick('header_desktop');
+              handleAnchorClick(e, '#contact');
+            }}
             className="hidden sm:inline-flex items-center justify-center h-10 px-4 rounded-xl border border-[#C7D2FE] bg-[#F8FAFF] text-sm font-semibold text-[#1E1B4B] hover:bg-[#E0E7FF] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]"
           >
             Book Setup
           </a>
           <Link
             href="/login"
+            onClick={() => trackLoginClick('header')}
             className="inline-flex items-center justify-center gap-1.5 h-10 px-5 rounded-xl bg-gradient-to-r from-[#4F46E5] to-[#2563EB] text-sm font-semibold text-white hover:from-[#4338CA] hover:to-[#1D4ED8] transition-all shadow-[0_8px_20px_-8px_rgba(79,70,229,0.55)] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] focus-visible:ring-offset-2"
           >
             Login
@@ -120,7 +125,10 @@ export function LandingHeader() {
             ))}
             <a
               href="#contact"
-              onClick={(e) => handleAnchorClick(e, '#contact')}
+              onClick={(e) => {
+                trackContactClick('header_mobile');
+                handleAnchorClick(e, '#contact');
+              }}
               className="mt-2 min-h-[44px] flex items-center justify-center rounded-xl border border-[#C7D2FE] bg-[#EEF2FF] text-sm font-semibold text-[#1E1B4B] hover:bg-[#E0E7FF] transition-colors"
             >
               Book Setup

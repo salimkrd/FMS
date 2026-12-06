@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import type { Metadata } from 'next';
 import {
   ArrowRight,
@@ -10,6 +9,7 @@ import {
 } from 'lucide-react';
 import { FestioLogo } from '@/components/brand/FestioLogo';
 import { WhatsAppEnquiryButton } from '@/components/brand/WhatsAppEnquiryButton';
+import { TrackedLink } from '@/components/analytics/TrackedLink';
 import { LandingHeader } from '@/components/landing/LandingHeader';
 import { HeroPlatformVisual } from '@/components/landing/HeroPlatformVisual';
 import {
@@ -157,13 +157,16 @@ export default function PlatformLandingPage() {
                 </p>
 
                 <div className="mt-8 flex flex-wrap items-center gap-3.5">
-                  <Link
+                  <TrackedLink
                     href="/login"
+                    useNextLink
+                    eventName="login_click"
+                    location="hero"
                     className="inline-flex items-center justify-center gap-2 h-12 px-6 rounded-xl bg-gradient-to-r from-[#4F46E5] to-[#2563EB] text-sm font-semibold text-white hover:from-[#4338CA] hover:to-[#1D4ED8] transition-all shadow-[0_12px_28px_-10px_rgba(79,70,229,0.55)] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] focus-visible:ring-offset-2"
                   >
                     Open Portal Login
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </Link>
+                  </TrackedLink>
                   <a
                     href="#architecture"
                     className="inline-flex items-center justify-center h-12 px-6 rounded-xl border border-[#C7D2FE] bg-[#F8FAFF] text-sm font-semibold text-[#1E1B4B] hover:bg-[#E0E7FF] transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]"
@@ -289,14 +292,21 @@ export default function PlatformLandingPage() {
                   </div>
 
                   <div className="mt-6 flex flex-wrap items-center gap-4">
-                    <WhatsAppEnquiryButton variant="primary" label="Enquire on WhatsApp" />
-                    <Link
+                    <WhatsAppEnquiryButton
+                      variant="primary"
+                      label="Enquire on WhatsApp"
+                      trackingLocation="contact_section"
+                    />
+                    <TrackedLink
                       href="/login"
+                      useNextLink
+                      eventName="login_click"
+                      location="contact_section"
                       className="inline-flex items-center gap-2 text-sm font-bold text-[#4F46E5] hover:text-[#3730A3] transition-colors"
                     >
                       Already have a fest account? Sign in here
                       <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </Link>
+                    </TrackedLink>
                   </div>
                 </div>
 
@@ -360,18 +370,23 @@ export default function PlatformLandingPage() {
               >
                 Formats
               </a>
-              <Link
+              <TrackedLink
                 href="/login"
+                useNextLink
+                eventName="login_click"
+                location="footer"
                 className="text-sm font-semibold text-[#334155] hover:text-[#4F46E5] transition-colors whitespace-nowrap"
               >
                 Login
-              </Link>
-              <a
+              </TrackedLink>
+              <TrackedLink
                 href="#contact"
+                eventName="contact_click"
+                location="footer"
                 className="text-sm font-semibold text-[#334155] hover:text-[#4F46E5] transition-colors whitespace-nowrap"
               >
                 Contact
-              </a>
+              </TrackedLink>
             </nav>
           </div>
 
@@ -390,6 +405,7 @@ export default function PlatformLandingPage() {
         variant="floating"
         label="WhatsApp Enquiry"
         showExternalIcon={false}
+        trackingLocation="floating"
       />
     </div>
   );
