@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { getJudgeAssignmentDisplayStatus } from '../judgeAssignmentStatus';
+import {
+  getJudgeAssignmentDisplayStatus,
+  isJudgeAssignmentActive,
+  isJudgeAssignmentExpired
+} from '../judgeAssignmentStatus';
 
 describe('judge assignment display status', () => {
   const now = Date.parse('2026-11-25T10:00:00.000Z');
@@ -45,5 +49,24 @@ describe('judge assignment display status', () => {
       status: 'NOT_STARTED',
       expiresAt: 'invalid-date'
     }, now)).toBe('NOT_STARTED');
+  });
+
+  it('correctly classifies expired and active assignments for panel readiness and revocation', () => {
+    const expiredUnsubmitted = { status: 'ACTIVE', expiresAt: '2026-11-25T09:00:00.000Z', revoked: false };
+    const submittedPastExpiry = { status: 'SUBMITTED', expiresAt: '2026-11-25T09:00:00.000Z', revoked: false };
+    const revokedPastExpiry = { status: 'REVOKED', expiresAt: '2026-11-25T09:00:00.000Z', revoked: true };
+    const activeUnexpired = { status: 'ACTIVE', expiresAt: '2026-11-25T11:00:00.000Z', revoked: false };
+
+    expect(isJudgeAssignmentExpired(expiredUnsubmitted, now)).toBe(true);
+    expect(isJudgeAssignmentActive(expiredUnsubmitted, now)).toBe(false);
+
+    expect(isJudgeAssignmentExpired(submittedPastExpiry, now)).toBe(false);
+    expect(isJudgeAssignmentActive(submittedPastExpiry, now)).toBe(true);
+
+    expect(isJudgeAssignmentExpired(revokedPastExpiry, now)).toBe(false);
+    expect(isJudgeAssignmentActive(revokedPastExpiry, now)).toBe(false);
+
+    expect(isJudgeAssignmentExpired(activeUnexpired, now)).toBe(false);
+    expect(isJudgeAssignmentActive(activeUnexpired, now)).toBe(true);
   });
 });

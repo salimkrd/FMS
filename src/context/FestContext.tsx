@@ -55,6 +55,10 @@ import {
 import {
   createJudgeAssignment
 } from '@/domain/judgeAuth';
+import {
+  isJudgeAssignmentActive,
+  isJudgeAssignmentExpired
+} from '@/domain/judgeAssignmentStatus';
 
 interface FestContextType {
   theme: PublicThemeSettings;
@@ -131,9 +135,18 @@ interface FestContextType {
     judgeName: string;
     judgePhone: string;
     stageName?: string;
-  }) => Promise<{ assignmentId: string; accessCode: string; oneTimeSecret: string; directUrl: string }>;
+    autoRevokeExpired?: boolean;
+  }) => Promise<{ assignmentId: string; accessCode: string; oneTimeSecret: string; directUrl: string; autoRevokedExpiredCount?: number }>;
   submitJudgeMarks: (markEntryId: string, scores: MarkEntry['scores'], verificationHash?: string) => void;
   revokeJudgeAssignment: (markEntryId: string) => Promise<{ resultRefreshWarning?: string }>;
+  revokeExpiredJudgeAssignments: (options?: { competitionId?: string }) => Promise<{
+    revokedCount: number;
+    revokedIds: string[];
+    affectedCompetitions: string[];
+    skippedCount: number;
+    skippedCompetitions: Array<{ competitionId: string; competitionName: string; reason: string; expiredCount: number }>;
+    resultRefreshWarnings: Array<{ competitionId: string; warning: string }>;
+  }>;
   cleanupOrphanedJudgeAssignments: (options?: { dryRun?: boolean; confirm?: boolean }) => Promise<{
     success: boolean;
     dryRun?: boolean;
@@ -3169,11 +3182,14 @@ export function FestProvider({
     judgeName: string;
     judgePhone: string;
     stageName?: string;
-  }): Promise<{ assignmentId: string; accessCode: string; oneTimeSecret: string; directUrl: string }> => {
+    autoRevokeExpired?: boolean;
+  }): Promise<{ assignmentId: string; accessCode: string; oneTimeSecret: string; directUrl: string; autoRevokedExpiredCount?: number }> => {
     const comp = competitions.find(c => c.id === params.competitionId);
+    const shouldAutoRevokeExpired = params.autoRevokeExpired !== false;
     let assignment: MarkEntry;
     let oneTimeSecret: string;
     let directUrl: string;
+    let autoRevokedIds: string[] = [];
 
     if (isIsolatedDemoOrTest || !db) {
       const creds = await createJudgeAssignment({
@@ -3205,6 +3221,12 @@ export function FestProvider({
       };
       oneTimeSecret = creds.oneTimeSecret;
       directUrl = creds.directLoginUrl;
+      if (shouldAutoRevokeExpired) {
+        const nowMs = Date.now();
+        autoRevokedIds = markEntries
+          .filter(entry => entry.competitionId === params.competitionId && isJudgeAssignmentExpired(entry, nowMs))
+          .map(entry => entry.id);
+      }
     } else {
       const user = auth?.currentUser;
       if (!user) {
@@ -3220,7 +3242,8 @@ export function FestProvider({
         body: JSON.stringify({
           competitionId: params.competitionId,
           judgeName: params.judgeName,
-          judgePhone: params.judgePhone
+          judgePhone: params.judgePhone,
+          autoRevokeExpired: shouldAutoRevokeExpired
         })
       });
       const payload = await response.json().catch(() => ({}));
@@ -3235,15 +3258,25 @@ export function FestProvider({
       } as MarkEntry;
       oneTimeSecret = payload.oneTimeSecret;
       directUrl = payload.directUrl;
+      if (Array.isArray(payload.autoRevokedExpiredIds)) {
+        autoRevokedIds = payload.autoRevokedExpiredIds.filter((id: unknown): id is string => typeof id === 'string');
+      }
     }
 
-    setMarkEntries(prev => [...prev.filter(m => m.id !== assignment.id), assignment]);
+    const revokedSet = new Set(autoRevokedIds);
+    setMarkEntries(prev => [
+      ...prev
+        .filter(m => m.id !== assignment.id)
+        .map(m => (revokedSet.has(m.id) ? { ...m, revoked: true, status: 'REVOKED' as const } : m)),
+      assignment
+    ]);
 
     return {
       assignmentId: assignment.id,
       accessCode: assignment.accessCode,
       oneTimeSecret,
-      directUrl
+      directUrl,
+      autoRevokedExpiredCount: autoRevokedIds.length
     };
   };
 
@@ -3267,12 +3300,11 @@ export function FestProvider({
         throw new Error('This competition has entered result publication. Judge assignments can no longer be changed.');
       }
 
+      const nowMs = Date.now();
       const remainingAssignments = markEntries.filter(entry =>
         entry.competitionId === assignment.competitionId &&
         entry.id !== markEntryId &&
-        !entry.revoked &&
-        entry.status !== 'REVOKED' &&
-        entry.status !== 'EXPIRED'
+        isJudgeAssignmentActive(entry, nowMs)
       );
       if (remainingAssignments.length === 0) {
         throw new Error('At least one active judge must remain assigned to this competition.');
@@ -3329,6 +3361,123 @@ export function FestProvider({
       resultRefreshWarning: typeof payload.resultRefreshWarning === 'string'
         ? payload.resultRefreshWarning
         : undefined
+    };
+  };
+
+  const revokeExpiredJudgeAssignments = async (options?: { competitionId?: string }) => {
+    const targetCompetitionId = options?.competitionId?.trim() || '';
+
+    if (isIsolatedDemoOrTest) {
+      const nowMs = Date.now();
+      const revokedIds: string[] = [];
+      const affectedCompetitions: string[] = [];
+      const skippedCompetitions: Array<{ competitionId: string; competitionName: string; reason: string; expiredCount: number }> = [];
+
+      const byComp = new Map<string, MarkEntry[]>();
+      markEntries.forEach(entry => {
+        if (targetCompetitionId && entry.competitionId !== targetCompetitionId) return;
+        if (!isJudgeAssignmentExpired(entry, nowMs)) return;
+        const list = byComp.get(entry.competitionId) || [];
+        list.push(entry);
+        byComp.set(entry.competitionId, list);
+      });
+
+      const compReadyUpdates = new Map<string, boolean>();
+      for (const [compId, expiredList] of byComp.entries()) {
+        const existingResult = results.find(result => result.competitionId === compId);
+        if (existingResult && ['PUBLISHED', 'READY_TO_PUBLISH'].includes(existingResult.resultStatus)) {
+          skippedCompetitions.push({
+            competitionId: compId,
+            competitionName: expiredList[0]?.competitionName || compId,
+            reason: 'Result publication has already started for this competition.',
+            expiredCount: expiredList.length
+          });
+          continue;
+        }
+        const expiredSet = new Set(expiredList.map(item => item.id));
+        const remainingValid = markEntries.filter(entry =>
+          entry.competitionId === compId &&
+          !expiredSet.has(entry.id) &&
+          isJudgeAssignmentActive(entry, nowMs)
+        );
+        if (remainingValid.length === 0) {
+          skippedCompetitions.push({
+            competitionId: compId,
+            competitionName: expiredList[0]?.competitionName || compId,
+            reason: 'No active or submitted judge would remain; assign a replacement judge first.',
+            expiredCount: expiredList.length
+          });
+          continue;
+        }
+        revokedIds.push(...expiredList.map(item => item.id));
+        affectedCompetitions.push(compId);
+        compReadyUpdates.set(compId, remainingValid.every(item => item.status === 'SUBMITTED'));
+      }
+
+      if (revokedIds.length > 0) {
+        const revokedSet = new Set(revokedIds);
+        setMarkEntries(prev => prev.map(entry =>
+          revokedSet.has(entry.id) ? { ...entry, revoked: true, status: 'REVOKED' } : entry
+        ));
+        setResults(prev => prev.map(result => {
+          if (!compReadyUpdates.has(result.competitionId)) return result;
+          const allSubmitted = compReadyUpdates.get(result.competitionId)!;
+          return {
+            ...result,
+            marksStatus: allSubmitted ? 'COMPLETE' : 'PARTIAL',
+            resultStatus: allSubmitted ? 'READY_FOR_REVIEW' : 'AWAITING_MARKS'
+          };
+        }));
+      }
+
+      return {
+        revokedCount: revokedIds.length,
+        revokedIds,
+        affectedCompetitions,
+        skippedCount: skippedCompetitions.reduce((sum, item) => sum + item.expiredCount, 0),
+        skippedCompetitions,
+        resultRefreshWarnings: []
+      };
+    }
+
+    if (!db || !auth?.currentUser) {
+      throw new Error('Administrator sign-in and a live Firestore connection are required to revoke expired judge links.');
+    }
+
+    const response = await fetch('/api/admin/judge-assignments/revoke-expired', {
+      method: 'POST',
+      headers: scopedHeaders({
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${await auth.currentUser.getIdToken()}`
+      }),
+      body: JSON.stringify(targetCompetitionId ? { competitionId: targetCompetitionId } : {})
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(
+        typeof payload.error === 'string'
+          ? payload.error
+          : 'Could not revoke expired judge assignments.'
+      );
+    }
+
+    const revokedIds: string[] = Array.isArray(payload.revokedIds)
+      ? payload.revokedIds.filter((id: unknown): id is string => typeof id === 'string')
+      : [];
+    if (revokedIds.length > 0) {
+      const revokedSet = new Set(revokedIds);
+      setMarkEntries(prev => prev.map(entry =>
+        revokedSet.has(entry.id) ? { ...entry, revoked: true, status: 'REVOKED' } : entry
+      ));
+    }
+
+    return {
+      revokedCount: typeof payload.revokedCount === 'number' ? payload.revokedCount : revokedIds.length,
+      revokedIds,
+      affectedCompetitions: Array.isArray(payload.affectedCompetitions) ? payload.affectedCompetitions : [],
+      skippedCount: typeof payload.skippedCount === 'number' ? payload.skippedCount : 0,
+      skippedCompetitions: Array.isArray(payload.skippedCompetitions) ? payload.skippedCompetitions : [],
+      resultRefreshWarnings: Array.isArray(payload.resultRefreshWarnings) ? payload.resultRefreshWarnings : []
     };
   };
 
@@ -3721,6 +3870,7 @@ export function FestProvider({
         addOrUpdateJudgeAssignment,
         submitJudgeMarks,
         revokeJudgeAssignment,
+        revokeExpiredJudgeAssignments,
         cleanupOrphanedJudgeAssignments,
         results,
         resultsSyncState,

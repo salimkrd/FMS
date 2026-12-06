@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server';
 import { DELETE as deleteCompetitionHandler } from '../competitions/[id]/route';
 import { POST as cleanupOrphanedHandler } from '../judge-assignments/cleanup-orphaned/route';
 import { POST as revokeJudgeAssignmentHandler } from '../judge-assignments/revoke/route';
+import { POST as revokeExpiredJudgeAssignmentsHandler } from '../judge-assignments/revoke-expired/route';
 import { GET as judgeScorecardHandler } from '../judge-assignments/[assignmentId]/scorecard/route';
 import { DELETE as deleteCategoryHandler } from '../categories/[id]/route';
 import { AuthService } from '@/services/authService';
@@ -77,6 +78,17 @@ describe('Admin Endpoints Authentication and Authorization Protection', () => {
     });
 
     const res = await revokeJudgeAssignmentHandler(req);
+    expect(res.status).toBe(401);
+    expect((await res.json()).error).toContain('Unauthorized');
+  });
+
+  it('4b. POST /api/admin/judge-assignments/revoke-expired rejects requests without an admin token', async () => {
+    const req = new NextRequest('http://localhost/api/admin/judge-assignments/revoke-expired', {
+      method: 'POST',
+      body: JSON.stringify({})
+    });
+
+    const res = await revokeExpiredJudgeAssignmentsHandler(req);
     expect(res.status).toBe(401);
     expect((await res.json()).error).toContain('Unauthorized');
   });

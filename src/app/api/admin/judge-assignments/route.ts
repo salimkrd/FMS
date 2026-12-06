@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { FieldValue } from 'firebase-admin/firestore';
 import { JudgeService } from '@/services/judgeService';
 import { getAdminDb, syncWorkloadIdentityToken } from '@/lib/firebase/admin';
 import { getAdminFestivalDoc, resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
@@ -24,7 +23,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { competitionId, judgeName, judgePhone } = body;
+    const { competitionId, judgeName, judgePhone, autoRevokeExpired } = body;
     if (
       typeof competitionId !== 'string' ||
       typeof judgeName !== 'string' ||
@@ -77,11 +76,9 @@ export async function POST(req: NextRequest) {
       type: competition.type || 'SOLO',
       stageName: competition.stageName || 'Main Stage',
       baseUrl,
+      autoRevokeExpired: autoRevokeExpired !== false,
       adminIdToken,
       scope
-    });
-    await competitionSnapshot.ref.update({
-      assignedJudges: FieldValue.arrayUnion(judgeName.trim())
     });
 
     return NextResponse.json({
@@ -103,7 +100,9 @@ export async function POST(req: NextRequest) {
         type: credentials.assignment.type
       },
       oneTimeSecret: credentials.oneTimeSecret,
-      directUrl: credentials.directLoginUrl
+      directUrl: credentials.directLoginUrl,
+      autoRevokedExpiredCount: credentials.autoRevokedExpiredCount,
+      autoRevokedExpiredIds: credentials.autoRevokedExpiredIds
     }, { status: 201 });
   } catch (error) {
     return handleApiError(error);

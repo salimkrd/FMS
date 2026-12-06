@@ -73,7 +73,15 @@ const formatAssignmentCreatedAt = (value?: string) => {
 };
 
 export default function MarkEntryPage() {
-  const { markEntries, markEntriesSyncState, competitions, addOrUpdateJudgeAssignment, revokeJudgeAssignment, cleanupOrphanedJudgeAssignments } = useFest();
+  const {
+    markEntries,
+    markEntriesSyncState,
+    competitions,
+    addOrUpdateJudgeAssignment,
+    revokeJudgeAssignment,
+    revokeExpiredJudgeAssignments,
+    cleanupOrphanedJudgeAssignments
+  } = useFest();
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -81,11 +89,15 @@ export default function MarkEntryPage() {
   const [dispatchCredentials, setDispatchCredentials] = useState<{ oneTimeSecret: string; directUrl: string } | null>(null);
   const [assignModalOpen, setAssignModalOpen] = useState(false);
   const [savingAssignment, setSavingAssignment] = useState(false);
+  const [autoRevokeExpiredOnAssign, setAutoRevokeExpiredOnAssign] = useState(true);
   const [assignmentToRemove, setAssignmentToRemove] = useState<MarkEntry | null>(null);
   const [removingAssignment, setRemovingAssignment] = useState(false);
   const [removeError, setRemoveError] = useState('');
   const [removeFeedback, setRemoveFeedback] = useState('');
   const [removeFeedbackIsWarning, setRemoveFeedbackIsWarning] = useState(false);
+  const [revokeExpiredModalOpen, setRevokeExpiredModalOpen] = useState(false);
+  const [revokingExpired, setRevokingExpired] = useState(false);
+  const [revokeExpiredError, setRevokeExpiredError] = useState('');
   const [scorecardAssignment, setScorecardAssignment] = useState<MarkEntry | null>(null);
   const [scorecardLoading, setScorecardLoading] = useState(false);
   const [scorecardError, setScorecardError] = useState('');
@@ -167,13 +179,18 @@ export default function MarkEntryPage() {
   const notStartedCount = displayEntries.filter(m => m.status === 'NOT_STARTED').length;
   const inProgressCount = displayEntries.filter(m => m.status === 'IN_PROGRESS').length;
   const submittedCount = displayEntries.filter(m => m.status === 'SUBMITTED').length;
-  const expiredCount = displayEntries.filter(m => m.status === 'EXPIRED').length;
+  const expiredEntries = displayEntries.filter(m => m.status === 'EXPIRED');
+  const expiredCount = expiredEntries.length;
   const revokedCount = displayEntries.filter(m => m.status === 'REVOKED' || m.revoked).length;
+  const selectedCompExpiredCount = displayEntries.filter(
+    m => m.competitionId === competitionId && m.status === 'EXPIRED'
+  ).length;
 
   const handleOpenAssign = () => {
     setCompetitionId(competitions[0]?.id || '');
     setJudgeName('');
     setJudgePhone('+91 9847');
+    setAutoRevokeExpiredOnAssign(true);
     setError('');
     setAssignModalOpen(true);
   };
@@ -191,7 +208,8 @@ export default function MarkEntryPage() {
       const credentials = await addOrUpdateJudgeAssignment({
         competitionId,
         judgeName,
-        judgePhone
+        judgePhone,
+        autoRevokeExpired: autoRevokeExpiredOnAssign
       });
       const competition = competitions.find(item => item.id === competitionId);
       setSelectedForDispatch({
@@ -214,6 +232,12 @@ export default function MarkEntryPage() {
         oneTimeSecret: credentials.oneTimeSecret,
         directUrl: credentials.directUrl
       });
+      if ((credentials.autoRevokedExpiredCount || 0) > 0) {
+        setRemoveFeedbackIsWarning(false);
+        setRemoveFeedback(
+          `Assigned ${judgeName} to ${competition?.name || 'the competition'} and automatically revoked ${credentials.autoRevokedExpiredCount} expired unsubmitted judge link(s).`
+        );
+      }
       setAssignModalOpen(false);
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Could not create the judge assignment.');
@@ -291,6 +315,49 @@ export default function MarkEntryPage() {
     }
   };
 
+  const handleConfirmRevokeExpired = async () => {
+    setRevokingExpired(true);
+    setRevokeExpiredError('');
+    setRemoveFeedback('');
+    setRemoveFeedbackIsWarning(false);
+    try {
+      const result = await revokeExpiredJudgeAssignments();
+      setRevokeExpiredModalOpen(false);
+
+      const parts: string[] = [];
+      if (result.revokedCount > 0) {
+        parts.push(
+          `Revoked ${result.revokedCount} expired judge link(s) across ${result.affectedCompetitions.length} competition(s).`
+        );
+      } else {
+        parts.push('No expired judge links were revoked.');
+      }
+
+      if (result.skippedCompetitions.length > 0) {
+        const skippedSummary = result.skippedCompetitions
+          .slice(0, 3)
+          .map(item => `${item.competitionName} (${item.reason})`)
+          .join('; ');
+        parts.push(`Skipped ${result.skippedCount} link(s): ${skippedSummary}`);
+      }
+
+      if (result.resultRefreshWarnings.length > 0) {
+        parts.push(
+          `Result refresh warning: ${result.resultRefreshWarnings.map(w => w.warning).join('; ')}`
+        );
+      }
+
+      setRemoveFeedbackIsWarning(
+        result.skippedCompetitions.length > 0 || result.resultRefreshWarnings.length > 0
+      );
+      setRemoveFeedback(parts.join(' '));
+    } catch (err: unknown) {
+      setRevokeExpiredError(err instanceof Error ? err.message : 'Could not revoke expired judge links.');
+    } finally {
+      setRevokingExpired(false);
+    }
+  };
+
   const getStatusBadge = (st: MarkEntry['status']) => {
     switch (st) {
       case 'SUBMITTED':
@@ -321,6 +388,20 @@ export default function MarkEntryPage() {
             </p>
           </div>
           <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:justify-end">
+            {expiredCount > 0 && (
+              <Button
+                variant="outline"
+                size="md"
+                className="w-full border-amber-300 text-amber-800 hover:bg-amber-50 sm:w-auto"
+                leftIcon={<AlertCircle className="w-4 h-4 text-amber-600" />}
+                onClick={() => {
+                  setRevokeExpiredError('');
+                  setRevokeExpiredModalOpen(true);
+                }}
+              >
+                Revoke Expired ({expiredCount})
+              </Button>
+            )}
             <Button
               variant="outline"
               size="md"
@@ -752,7 +833,97 @@ export default function MarkEntryPage() {
               helperText="Credentials and evaluation link will be dispatched to this WhatsApp contact"
               required
             />
+
+            {selectedCompExpiredCount > 0 && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
+                This competition currently has <strong>{selectedCompExpiredCount}</strong> expired unsubmitted judge link(s). Keeping auto-revoke enabled clears the expired blocker so the new judge&apos;s submitted marks can proceed to Results.
+              </div>
+            )}
+
+            <label className="flex items-start gap-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs text-[#334155] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={autoRevokeExpiredOnAssign}
+                onChange={(e) => setAutoRevokeExpiredOnAssign(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+              />
+              <span>
+                <span className="font-semibold text-[#0F172A] block">
+                  Automatically revoke expired unsubmitted links for this competition
+                </span>
+                <span className="text-[11px] text-[#64748B]">
+                  Submitted scorecards are never affected.
+                </span>
+              </span>
+            </label>
           </form>
+        </Modal>
+
+        {/* Bulk Revoke Expired Judge Links Confirmation Modal */}
+        <Modal
+          isOpen={revokeExpiredModalOpen}
+          onClose={() => {
+            if (!revokingExpired) {
+              setRevokeExpiredModalOpen(false);
+              setRevokeExpiredError('');
+            }
+          }}
+          title="Revoke All Expired Judge Links?"
+          description="Clear expired unsubmitted links so submitted judges' marks can finalize to Results."
+          maxWidth="md"
+          footer={
+            <div className="flex w-full items-center justify-end gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={revokingExpired}
+                onClick={() => {
+                  setRevokeExpiredModalOpen(false);
+                  setRevokeExpiredError('');
+                }}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                className="bg-amber-600 text-white hover:bg-amber-700"
+                leftIcon={<UserMinus className="h-3.5 w-3.5" />}
+                onClick={handleConfirmRevokeExpired}
+                disabled={revokingExpired || expiredCount === 0}
+                isLoading={revokingExpired}
+              >
+                {revokingExpired ? 'Revoking...' : `Confirm Revoke Expired (${expiredCount})`}
+              </Button>
+            </div>
+          }
+        >
+          <div className="space-y-3">
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
+              All expired unsubmitted links whose competitions still have at least one active or submitted judge will be revoked, and affected results will be refreshed automatically. Submitted scorecards are never touched. Competitions with no remaining active or submitted judge will be skipped until a replacement judge is assigned.
+            </div>
+            {expiredEntries.length > 0 && (
+              <div className="max-h-44 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+                {expiredEntries.slice(0, 8).map(item => (
+                  <div key={item.id} className="flex items-center justify-between gap-2 border-b border-slate-200 pb-1.5 text-xs last:border-0 last:pb-0">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-900 truncate">{item.judgeName}</p>
+                      <p className="text-[11px] text-slate-500 truncate">{item.competitionName}</p>
+                    </div>
+                    <span className="shrink-0 font-mono text-[10px] font-bold text-slate-600">{item.competitionCode}</span>
+                  </div>
+                ))}
+                {expiredEntries.length > 8 && (
+                  <p className="text-[11px] italic text-slate-500">...and {expiredEntries.length - 8} more expired link(s)</p>
+                )}
+              </div>
+            )}
+            {revokeExpiredError && (
+              <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs leading-5 text-red-800">
+                {revokeExpiredError}
+              </div>
+            )}
+          </div>
         </Modal>
 
         {/* Admin-Authorized Dry-Run & Confirmed Orphan Inspection Modal */}
