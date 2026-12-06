@@ -100,20 +100,20 @@ export function PublicPageBuilderShowcase() {
                   Custom Public Festival Website
                 </span>
                 <h2 className="mt-4 text-3xl sm:text-4xl font-bold tracking-tight text-[#0F172A] leading-[1.13] text-balance">
-                  Custom-Build Your Own Public Festival Page — No Coding Needed.
+                  Customizable Public Festival Pages Without Custom Code.
                 </h2>
                 <p className="mt-4 text-base leading-relaxed text-[#475569]">
-                  Every festival edition receives a customizable public website you can brand
-                  visually. Choose colors, hero artwork, typography, and English, Malayalam, or
-                  Arabic labels, and decide which live sections your audience sees.
+                  Each festival edition includes a configurable public website tailored to your
+                  institution. Customize brand colors, hero banners, typography, and English,
+                  Malayalam, or Arabic public labels, and control which sections appear.
                 </p>
 
                 <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {[
                     { icon: Palette, text: 'Custom colors, logos & hero banners' },
-                    { icon: SlidersHorizontal, text: 'Show, hide & reorder page sections' },
-                    { icon: Type, text: 'Custom festival & poster typography' },
-                    { icon: Languages, text: 'Multilingual English, Malayalam & Arabic' },
+                    { icon: SlidersHorizontal, text: 'Configurable page section visibility' },
+                    { icon: Type, text: 'Curated festival & poster typography' },
+                    { icon: Languages, text: 'English, Malayalam & Arabic public portals' },
                   ].map((feat) => {
                     const Icon = feat.icon;
                     return (

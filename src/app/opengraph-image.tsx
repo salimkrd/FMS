@@ -138,10 +138,10 @@ export function renderFestioSocialCard() {
           }}
         >
           {[
-            { label: 'Multi-Festival Architecture', bg: '#EEF2FF', border: '#C7D2FE', text: '#3730A3' },
-            { label: 'QR Stage Check-In', bg: '#ECFDF5', border: '#A7F3D0', text: '#065F46' },
-            { label: 'Blind Judge Scoring', bg: '#F5F3FF', border: '#DDD6FE', text: '#5B21B6' },
-            { label: 'Live Public Results & Posters', bg: '#FFFBEB', border: '#FDE68A', text: '#92400E' },
+            { label: 'Modular Architecture', bg: '#EEF2FF', border: '#C7D2FE', text: '#3730A3' },
+            { label: 'Configurable Environments', bg: '#ECFDF5', border: '#A7F3D0', text: '#065F46' },
+            { label: 'Role-Based Security', bg: '#F5F3FF', border: '#DDD6FE', text: '#5B21B6' },
+            { label: 'Custom Public Portals', bg: '#FFFBEB', border: '#FDE68A', text: '#92400E' },
           ].map((pill) => (
             <div
               key={pill.label}

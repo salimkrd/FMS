@@ -173,13 +173,27 @@ describe('FESTIO Technical SEO & Search Visibility Verification', () => {
   });
 
   describe('5. On-Page SEO & Semantic Hierarchy', () => {
-    it('maintains a single H1 heading and covers target keywords naturally without exposing internal schemas', () => {
+    it('maintains a single H1 heading and covers target keywords naturally without exposing internal schemas or procedures', () => {
       const homeSrc = readProjectFile('src/app/page.tsx');
+      const showcaseSrc = readProjectFile('src/components/landing/FestivalInteractiveShowcase.tsx');
+      const heroVisualSrc = readProjectFile('src/components/landing/HeroPlatformVisual.tsx');
+      const circuitSrc = readProjectFile('src/components/landing/WorkflowCircuitSection.tsx');
+      const combinedPublic = [homeSrc, showcaseSrc, heroVisualSrc, circuitSrc].join('\n');
+
       const h1Matches = homeSrc.match(/<h1\b/g) || [];
       expect(h1Matches).toHaveLength(1);
-      expect(homeSrc).toContain('Festival Management Software');
-      expect(homeSrc).toContain('Festival Management Platform');
-      expect(homeSrc).not.toMatch(/firestore|festivalSlugs|markEntries|greenRoomAssignments/i);
+      expect(combinedPublic).toContain('Festival Management Software');
+      expect(combinedPublic).toContain('Festival Management Platform');
+      expect(combinedPublic).toContain('Festival Management Suite');
+      expect(combinedPublic).toContain('School Festival Management Software');
+      expect(combinedPublic).toContain('College Fest Management Software');
+
+      expect(combinedPublic).not.toMatch(
+        /firestore|festivalSlugs|markEntries|greenRoomAssignments|Green Room|Code Spinner|Chest #|tabulation|1\.8k Parents/i
+      );
+
+      const ldJson = JSON.stringify(buildFestioStructuredData());
+      expect(ldJson).not.toMatch(/green room|blind code|mark entry|tabulation/i);
     });
   });
 });

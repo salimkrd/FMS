@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import {
   Award,
   CheckCircle2,
-  Mic2,
+  Layers,
   Sparkles,
   Trophy,
   Users,
@@ -12,12 +12,12 @@ import {
 import { FestioLogo } from '@/components/brand/FestioLogo';
 import styles from './landing.module.css';
 
-type ConsoleTab = 'overview' | 'greenroom' | 'scoring' | 'results';
+type ConsoleTab = 'overview' | 'environments' | 'security' | 'public';
 
 interface TabContent {
   label: string;
   headline: string;
-  progressBars: { label: string; pct: number; color: string; pillBg: string }[];
+  progressBars: { label: string; badge: string; pct: number; color: string; pillBg: string }[];
   kpis: { value: string; label: string; dotColor: string }[];
   chartTitle: string;
   chartBadge: string;
@@ -30,110 +30,110 @@ interface TabContent {
 const TAB_DATA: Record<ConsoleTab, TabContent> = {
   overview: {
     label: 'Overview',
-    headline: 'Welcome back, Fest Coordinator',
+    headline: 'FESTIO Festival Management Suite',
     progressBars: [
-      { label: 'Teams', pct: 92, color: 'bg-[#4F46E5]', pillBg: 'bg-[#EEF2FF] text-[#3730A3]' },
-      { label: 'Check-Ins', pct: 84, color: 'bg-[#0D9488]', pillBg: 'bg-[#CCFBF1] text-[#0F766E]' },
-      { label: 'Published', pct: 68, color: 'bg-[#F59E0B]', pillBg: 'bg-[#FEF3C7] text-[#B45309]' },
+      { label: 'Structure', badge: 'Modular', pct: 90, color: 'bg-[#4F46E5]', pillBg: 'bg-[#EEF2FF] text-[#3730A3]' },
+      { label: 'Branding', badge: 'Custom', pct: 86, color: 'bg-[#0D9488]', pillBg: 'bg-[#CCFBF1] text-[#0F766E]' },
+      { label: 'Portals', badge: 'Scoped', pct: 94, color: 'bg-[#F59E0B]', pillBg: 'bg-[#FEF3C7] text-[#B45309]' },
     ],
     kpis: [
-      { value: '24', label: 'Events', dotColor: 'bg-[#4F46E5]' },
-      { value: '06', label: 'Stages', dotColor: 'bg-[#14B8A6]' },
-      { value: '412', label: 'Entries', dotColor: 'bg-[#F59E0B]' },
+      { value: 'Web', label: 'Platform', dotColor: 'bg-[#4F46E5]' },
+      { value: 'Cloud', label: 'Sync', dotColor: 'bg-[#14B8A6]' },
+      { value: '3', label: 'Locales', dotColor: 'bg-[#F59E0B]' },
     ],
-    chartTitle: 'Results Published Across Fest Days',
-    chartBadge: 'Day 2 · 42 Published',
-    highlightTitle: 'Live Championship',
-    highlightSubtitle: 'Instant team standings & posters',
+    chartTitle: 'Unified Festival Operations Overview',
+    chartBadge: 'Configurable Architecture',
+    highlightTitle: 'Public Standings',
+    highlightSubtitle: 'Live championship & result views',
     highlightPills: [
-      { top: '1st · Phoenix', bottom: '248 pts', rotateClass: '-rotate-2' },
-      { top: '2nd · Orion', bottom: '231 pts', rotateClass: 'rotate-2' },
+      { top: 'Institutional Portal', bottom: 'Custom Theme Ready', rotateClass: '-rotate-2' },
+      { top: 'Live Updates', bottom: 'Real-Time Public Sync', rotateClass: 'rotate-2' },
     ],
     queueItems: [
-      { title: 'Classical Vocal · Sr', status: 'Live on Stage 1', statusBg: 'bg-[#ECFDF5] text-[#047857]' },
-      { title: 'Extempore Speech', status: 'Scoring Done', statusBg: 'bg-[#EEF2FF] text-[#4338CA]' },
-      { title: 'Group Folk Dance', status: 'Check-In Open', statusBg: 'bg-[#FEF3C7] text-[#B45309]' },
+      { title: 'College Arts & Youth Fest', status: 'Dedicated Route', statusBg: 'bg-[#ECFDF5] text-[#047857]' },
+      { title: 'School Cultural Meet', status: 'Custom Ruleset', statusBg: 'bg-[#EEF2FF] text-[#4338CA]' },
+      { title: 'Inter-Campus Edition', status: 'Theme Active', statusBg: 'bg-[#FEF3C7] text-[#B45309]' },
     ],
   },
-  greenroom: {
-    label: 'Stage Check-In',
-    headline: 'Stage Readiness & QR Verification',
+  environments: {
+    label: 'Environments',
+    headline: 'Isolated Festival Environments',
     progressBars: [
-      { label: 'QR Scans', pct: 96, color: 'bg-[#0D9488]', pillBg: 'bg-[#CCFBF1] text-[#0F766E]' },
-      { label: 'Verified', pct: 100, color: 'bg-[#4F46E5]', pillBg: 'bg-[#EEF2FF] text-[#3730A3]' },
-      { label: 'On Stage', pct: 76, color: 'bg-[#F43F5E]', pillBg: 'bg-[#FFE4E6] text-[#BE123C]' },
+      { label: 'Data Scope', badge: 'Isolated', pct: 95, color: 'bg-[#0D9488]', pillBg: 'bg-[#CCFBF1] text-[#0F766E]' },
+      { label: 'Routing', badge: 'Slugged', pct: 92, color: 'bg-[#4F46E5]', pillBg: 'bg-[#EEF2FF] text-[#3730A3]' },
+      { label: 'Config', badge: 'Flexible', pct: 88, color: 'bg-[#F43F5E]', pillBg: 'bg-[#FFE4E6] text-[#BE123C]' },
     ],
     kpis: [
-      { value: '100%', label: 'Fair', dotColor: 'bg-[#0D9488]' },
-      { value: 'Fast', label: 'Check-In', dotColor: 'bg-[#4F46E5]' },
-      { value: 'Live', label: 'Queue', dotColor: 'bg-[#10B981]' },
+      { value: 'Multi', label: 'Editions', dotColor: 'bg-[#0D9488]' },
+      { value: 'Custom', label: 'Slugs', dotColor: 'bg-[#4F46E5]' },
+      { value: 'Clean', label: 'Isolation', dotColor: 'bg-[#10B981]' },
     ],
-    chartTitle: 'Participants Checked In Across Stages',
-    chartBadge: 'Live Stage Readiness',
-    highlightTitle: 'Fair Stage Ordering',
-    highlightSubtitle: 'Blind participant identification',
+    chartTitle: 'Per-Festival Configuration & Scope',
+    chartBadge: 'Independent Workspaces',
+    highlightTitle: 'Institutional Fit',
+    highlightSubtitle: 'Tailored to each edition',
     highlightPills: [
-      { top: 'QR Pass Verified', bottom: 'Ready for Stage', rotateClass: '-rotate-2' },
-      { top: 'Anonymous Mode', bottom: 'Unbiased Judging', rotateClass: 'rotate-2' },
+      { top: 'Dedicated Public URL', bottom: 'Clean Brand Identity', rotateClass: '-rotate-2' },
+      { top: 'Isolated Settings', bottom: 'Categories & Divisions', rotateClass: 'rotate-2' },
     ],
     queueItems: [
-      { title: 'Stage 1 · Solo Song', status: 'All Reported', statusBg: 'bg-[#ECFDF5] text-[#047857]' },
-      { title: 'Stage 2 · Mono Act', status: 'Ready on Deck', statusBg: 'bg-[#EEF2FF] text-[#4338CA]' },
-      { title: 'Hall B · Calligraphy', status: 'Ready to Begin', statusBg: 'bg-[#FEF3C7] text-[#B45309]' },
+      { title: 'Annual School Kalolsavam', status: 'Active Edition', statusBg: 'bg-[#ECFDF5] text-[#047857]' },
+      { title: 'University Arts Festival', status: 'Multi-Stage Config', statusBg: 'bg-[#EEF2FF] text-[#4338CA]' },
+      { title: 'Regional Cultural Fest', status: 'Custom Branding', statusBg: 'bg-[#FEF3C7] text-[#B45309]' },
     ],
   },
-  scoring: {
-    label: 'Judge Scoring',
-    headline: 'Mobile & Tablet Mark Entry',
+  security: {
+    label: 'Access Control',
+    headline: 'Role-Scoped Portal Architecture',
     progressBars: [
-      { label: 'Scored', pct: 88, color: 'bg-[#7C3AED]', pillBg: 'bg-[#F3E8FF] text-[#6D28D9]' },
-      { label: 'Tabulated', pct: 88, color: 'bg-[#2563EB]', pillBg: 'bg-[#DBEAFE] text-[#1D4ED8]' },
-      { label: 'Verified', pct: 94, color: 'bg-[#0D9488]', pillBg: 'bg-[#CCFBF1] text-[#0F766E]' },
+      { label: 'Auth Gate', badge: 'Verified', pct: 94, color: 'bg-[#7C3AED]', pillBg: 'bg-[#F3E8FF] text-[#6D28D9]' },
+      { label: 'Permissions', badge: 'Role-Based', pct: 90, color: 'bg-[#2563EB]', pillBg: 'bg-[#DBEAFE] text-[#1D4ED8]' },
+      { label: 'Sessions', badge: 'Scoped', pct: 96, color: 'bg-[#0D9488]', pillBg: 'bg-[#CCFBF1] text-[#0F766E]' },
     ],
     kpis: [
-      { value: '3/3', label: 'Judges', dotColor: 'bg-[#7C3AED]' },
-      { value: 'Auto', label: 'Ranks', dotColor: 'bg-[#2563EB]' },
-      { value: '100%', label: 'Synced', dotColor: 'bg-[#0D9488]' },
+      { value: 'RBAC', label: 'Portals', dotColor: 'bg-[#7C3AED]' },
+      { value: 'Scoped', label: 'Access', dotColor: 'bg-[#2563EB]' },
+      { value: 'HTTPS', label: 'Protected', dotColor: 'bg-[#0D9488]' },
     ],
-    chartTitle: 'Scorecards Verified Live',
-    chartBadge: '3 Judges · All Locked',
-    highlightTitle: 'Zero Spreadsheet Work',
-    highlightSubtitle: 'Ranks & grades auto-calculated',
+    chartTitle: 'Dedicated Role Portal Separation',
+    chartBadge: 'Authenticated Workspaces',
+    highlightTitle: 'Security Principles',
+    highlightSubtitle: 'Cleanly separated workspaces',
     highlightPills: [
-      { top: 'Grade A+', bottom: '94.5 / 100', rotateClass: '-rotate-2' },
-      { top: 'Tabulation', bottom: 'Approved', rotateClass: 'rotate-2' },
+      { top: 'Scoped Credentials', bottom: 'Festival-Bound Access', rotateClass: '-rotate-2' },
+      { top: 'Private Routes', bottom: 'Auth-Protected Views', rotateClass: 'rotate-2' },
     ],
     queueItems: [
-      { title: 'Arabic Elocution', status: '3/3 Judges Done', statusBg: 'bg-[#ECFDF5] text-[#047857]' },
-      { title: 'Pencil Drawing', status: 'Awaiting Lock', statusBg: 'bg-[#F3E8FF] text-[#6D28D9]' },
-      { title: 'Quiz Finals', status: 'Published', statusBg: 'bg-[#DBEAFE] text-[#1D4ED8]' },
+      { title: 'Organizer Workspace', status: 'Role Verified', statusBg: 'bg-[#ECFDF5] text-[#047857]' },
+      { title: 'Team Coordinator View', status: 'Team Scoped', statusBg: 'bg-[#F3E8FF] text-[#6D28D9]' },
+      { title: 'Participant Portal', status: 'Session Protected', statusBg: 'bg-[#DBEAFE] text-[#1D4ED8]' },
     ],
   },
-  results: {
-    label: 'Results & Posters',
-    headline: 'Instant Public Portal & Posters',
+  public: {
+    label: 'Public Site',
+    headline: 'Customizable Public Festival Portal',
     progressBars: [
-      { label: 'Posters', pct: 95, color: 'bg-[#F59E0B]', pillBg: 'bg-[#FEF3C7] text-[#B45309]' },
-      { label: 'Public', pct: 100, color: 'bg-[#0D9488]', pillBg: 'bg-[#CCFBF1] text-[#0F766E]' },
-      { label: 'Toppers', pct: 100, color: 'bg-[#4F46E5]', pillBg: 'bg-[#EEF2FF] text-[#3730A3]' },
+      { label: 'Themes', badge: 'Visual', pct: 95, color: 'bg-[#F59E0B]', pillBg: 'bg-[#FEF3C7] text-[#B45309]' },
+      { label: 'Mobile', badge: 'Responsive', pct: 98, color: 'bg-[#0D9488]', pillBg: 'bg-[#CCFBF1] text-[#0F766E]' },
+      { label: 'Locales', badge: 'EN/ML/AR', pct: 92, color: 'bg-[#4F46E5]', pillBg: 'bg-[#EEF2FF] text-[#3730A3]' },
     ],
     kpis: [
-      { value: '1-Tap', label: 'Go Live', dotColor: 'bg-[#F59E0B]' },
-      { value: 'HD', label: 'Posters', dotColor: 'bg-[#4F46E5]' },
-      { value: 'Live', label: 'Standings', dotColor: 'bg-[#0D9488]' },
+      { value: 'Visual', label: 'Builder', dotColor: 'bg-[#F59E0B]' },
+      { value: 'RTL', label: 'Ready', dotColor: 'bg-[#4F46E5]' },
+      { value: 'Live', label: 'Results', dotColor: 'bg-[#0D9488]' },
     ],
-    chartTitle: 'Results & Posters Published',
-    chartBadge: '1.8k Parents & Students Viewing',
-    highlightTitle: 'Poster Studio Built In',
-    highlightSubtitle: 'Auto-generated winner posters',
+    chartTitle: 'Public Engagement & Result Views',
+    chartBadge: 'Responsive Across Devices',
+    highlightTitle: 'Brand Customization',
+    highlightSubtitle: 'Colors, typography & sections',
     highlightPills: [
-      { top: '1st Place Poster', bottom: 'Ready Instantly', rotateClass: '-rotate-2' },
-      { top: 'Poster Themes', bottom: 'Auto-Generated', rotateClass: 'rotate-2' },
+      { top: 'Section Visibility', bottom: 'Show or Hide Blocks', rotateClass: '-rotate-2' },
+      { top: 'Result Posters', bottom: 'Template-Based Cards', rotateClass: 'rotate-2' },
     ],
     queueItems: [
-      { title: 'Mappila Pattu · Jr', status: 'Poster Published', statusBg: 'bg-[#FEF3C7] text-[#B45309]' },
-      { title: 'Essay Malayalam', status: 'Top Scorer Added', statusBg: 'bg-[#ECFDF5] text-[#047857]' },
-      { title: 'Overall Trophy', status: 'Updated Live', statusBg: 'bg-[#EEF2FF] text-[#4338CA]' },
+      { title: 'Public Leaderboard', status: 'Live Display', statusBg: 'bg-[#FEF3C7] text-[#B45309]' },
+      { title: 'Event Schedule & Stages', status: 'Mobile Friendly', statusBg: 'bg-[#ECFDF5] text-[#047857]' },
+      { title: 'Curated Photo Gallery', status: 'Theme Matched', statusBg: 'bg-[#EEF2FF] text-[#4338CA]' },
     ],
   },
 };
@@ -144,15 +144,15 @@ export function HeroPlatformVisual() {
 
   return (
     <div className="relative w-full pb-6">
-      {/* Floating outer Dribbble-style micro badge (top-right) */}
+      {/* Floating micro badge (top-right) */}
       <div
         className={`${styles.floatSecondary} hidden sm:flex items-center gap-2 absolute -top-5 -right-3 z-20 rounded-2xl border border-[#C7D2FE] bg-[#F8FAFF]/95 backdrop-blur-md px-3.5 py-2 shadow-[0_14px_30px_-10px_rgba(79,70,229,0.28)]`}
       >
         <span className="h-2.5 w-2.5 rounded-full bg-[#14B8A6] animate-pulse" aria-hidden="true" />
-        <span className="text-xs font-semibold text-[#1E1B4B]">Live Results Synced</span>
+        <span className="text-xs font-semibold text-[#1E1B4B]">Cloud-Synced Web Platform</span>
       </div>
 
-      {/* Floating outer micro badge (bottom-right, clear of footer text) */}
+      {/* Floating micro badge (bottom-right) */}
       <div
         className={`${styles.floatPrimary} hidden sm:flex items-center gap-2.5 absolute -bottom-1 right-4 z-20 rounded-2xl border border-[#FDE68A] bg-[#FFFBEB]/95 backdrop-blur-md px-3.5 py-2 shadow-[0_16px_32px_-12px_rgba(245,158,11,0.32)]`}
       >
@@ -160,12 +160,12 @@ export function HeroPlatformVisual() {
           <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
         </span>
         <div>
-          <p className="text-[11px] font-bold text-[#78350F] leading-none">Zero Spreadsheets</p>
-          <p className="text-[10px] font-medium text-[#B45309] mt-0.5">Auto Ranks &amp; Posters</p>
+          <p className="text-[11px] font-bold text-[#78350F] leading-none">Configurable Suite</p>
+          <p className="text-[10px] font-medium text-[#B45309] mt-0.5">Schools &amp; Colleges</p>
         </div>
       </div>
 
-      {/* Main Light-Theme Interactive Festival Console Card */}
+      {/* Main Light-Theme Interactive Platform Preview Card */}
       <div className="relative rounded-3xl border border-[#CBD5F5] bg-[#F8FAFF]/95 backdrop-blur-md p-4 sm:p-6 overflow-hidden shadow-[0_28px_70px_-24px_rgba(79,70,229,0.28)]">
         <div className={`absolute inset-0 ${styles.subtleGrid} opacity-70 pointer-events-none`} aria-hidden="true" />
         <div
@@ -184,13 +184,13 @@ export function HeroPlatformVisual() {
               <FestioLogo variant="icon" size="sm" />
               <div>
                 <p className="text-xs font-bold text-[#0F172A] leading-tight">{current.headline}</p>
-                <p className="text-[11px] text-[#475569]">Click tabs to preview how a fest runs</p>
+                <p className="text-[11px] text-[#475569]">Select a pillar to explore platform capabilities</p>
               </div>
             </div>
 
             <div
               role="tablist"
-              aria-label="Festival workflow preview tabs"
+              aria-label="FESTIO platform architecture preview tabs"
               className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-[#EEF2FF] p-1 border border-[#DCE4F7]"
             >
               {(Object.keys(TAB_DATA) as ConsoleTab[]).map((tabKey) => {
@@ -215,7 +215,7 @@ export function HeroPlatformVisual() {
             </div>
           </div>
 
-          {/* Progress Pills + KPI Row */}
+          {/* Capability Pills + KPI Row */}
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
             <div className="sm:col-span-6 grid grid-cols-3 gap-2">
               {current.progressBars.map((bar) => (
@@ -225,7 +225,7 @@ export function HeroPlatformVisual() {
                 >
                   <div className="flex items-center justify-between gap-1">
                     <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-md ${bar.pillBg}`}>
-                      {bar.pct}%
+                      {bar.badge}
                     </span>
                   </div>
                   <p className="mt-1.5 text-[10px] font-semibold text-[#475569] leading-tight">
@@ -259,13 +259,12 @@ export function HeroPlatformVisual() {
             </div>
           </div>
 
-          {/* 3-Column Bento Dashboard Preview */}
+          {/* 3-Column Bento Architecture Preview */}
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch">
-            {/* Left Live Queue Summary */}
             <div className="sm:col-span-4 rounded-2xl border border-[#DCE4F7] bg-[#F3F6FF] p-3 flex flex-col justify-between">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-[#1E1B4B]">Live Stages</span>
-                <Mic2 className="h-3.5 w-3.5 text-[#4F46E5]" aria-hidden="true" />
+                <span className="text-[11px] font-bold text-[#1E1B4B]">Platform Views</span>
+                <Layers className="h-3.5 w-3.5 text-[#4F46E5]" aria-hidden="true" />
               </div>
               <div className="mt-2.5 space-y-2">
                 {current.queueItems.map((item) => (
@@ -284,7 +283,6 @@ export function HeroPlatformVisual() {
               </div>
             </div>
 
-            {/* Center Animated Spline Trend Card */}
             <div className="sm:col-span-4 rounded-2xl border border-[#DCE4F7] bg-[#FFFFFF]/95 p-3 flex flex-col justify-between">
               <div>
                 <p className="text-[11px] font-bold text-[#0F172A]">{current.chartTitle}</p>
@@ -324,13 +322,12 @@ export function HeroPlatformVisual() {
               </div>
 
               <div className="flex items-center justify-between text-[10px] font-medium text-[#64748B] pt-1 border-t border-[#F1F5F9]">
-                <span>Day 1</span>
-                <span>Day 2</span>
-                <span>Finals</span>
+                <span>Setup</span>
+                <span>Operations</span>
+                <span>Public Site</span>
               </div>
             </div>
 
-            {/* Right Electric Indigo-Cobalt Highlight Card with Tilted Nested Pills */}
             <div className="sm:col-span-4 rounded-2xl bg-gradient-to-br from-[#4F46E5] via-[#2563EB] to-[#0EA5E9] p-3.5 text-white flex flex-col justify-between shadow-[0_16px_32px_-12px_rgba(37,99,235,0.45)] overflow-hidden relative">
               <div
                 className={`${styles.sparkleRise} h-1.5 w-1.5 bg-white/80 bottom-4 left-4`}
@@ -348,7 +345,7 @@ export function HeroPlatformVisual() {
                     <Award className="h-3.5 w-3.5 text-white" aria-hidden="true" />
                   </span>
                   <span className="text-[10px] font-semibold uppercase tracking-wider text-blue-100">
-                    Live View
+                    Suite
                   </span>
                 </div>
                 <p className="mt-2 text-xs font-bold leading-snug">{current.highlightTitle}</p>
@@ -372,11 +369,10 @@ export function HeroPlatformVisual() {
             </div>
           </div>
 
-          {/* Bottom helper bar */}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1 pb-2 text-[11px] text-[#475569]">
             <span className="inline-flex items-center gap-1.5 font-medium">
               <Users className="h-3.5 w-3.5 text-[#4F46E5]" aria-hidden="true" />
-              Separate portals for Admin, Team Managers, Green Room, Judges &amp; Participants
+              Role-scoped portals for festival organizers, coordinators, judges, and participants
             </span>
           </div>
         </div>

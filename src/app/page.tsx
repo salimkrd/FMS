@@ -2,12 +2,11 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import {
   ArrowRight,
-  CalendarCheck2,
-  ClipboardCheck,
-  QrCode,
+  Globe,
+  Layers,
+  ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
-  Trophy,
-  Users,
 } from 'lucide-react';
 import { FestioLogo } from '@/components/brand/FestioLogo';
 import { WhatsAppEnquiryButton } from '@/components/brand/WhatsAppEnquiryButton';
@@ -48,54 +47,54 @@ export const metadata: Metadata = {
   },
 };
 
-const SIMPLE_FEST_STEPS = [
+const PLATFORM_FOUNDATIONS = [
   {
     step: '01',
-    title: 'Configure & Onboard Teams',
+    title: 'Dedicated Environments',
     description:
-      'Set up competitions, divisions, and points preferences. Share one onboarding link so participating schools or teams can register contestants online.',
-    icon: Users,
+      'Provision isolated festival workspaces with custom URL slugs, institutional details, and independent configuration under one unified platform.',
+    icon: Layers,
     cardBg: 'bg-[#F5F7FF] border-[#C7D2FE]',
     badgeClass: 'bg-[#4F46E5] text-white',
     pillBg: 'bg-[#E0E7FF] text-[#3730A3]',
   },
   {
     step: '02',
-    title: 'Coordinate Stage Check-In',
+    title: 'Configurable Structure',
     description:
-      'Verify digital participant QR passes at each stage and support unbiased blind judging across multi-stage schedules.',
-    icon: QrCode,
+      'Adapt event categories, solo and group competition formats, and institutional rules to match school, college, or cultural guidelines.',
+    icon: SlidersHorizontal,
     cardBg: 'bg-[#ECFDF8] border-[#A7F3D0]',
     badgeClass: 'bg-[#0D9488] text-white',
     pillBg: 'bg-[#CCFBF1] text-[#0F766E]',
   },
   {
     step: '03',
-    title: 'Evaluate Live on Any Device',
+    title: 'Role-Scoped Security',
     description:
-      'Judges submit scores directly from mobile or tablet browsers while FESTIO handles automated tabulation, standings, and results verification.',
-    icon: ClipboardCheck,
+      'Keep administrative workspaces protected behind role-based authentication and scoped access controls separated from public festival pages.',
+    icon: ShieldCheck,
     cardBg: 'bg-[#FDF4FF] border-[#F5D0FE]',
     badgeClass: 'bg-[#7C3AED] text-white',
     pillBg: 'bg-[#F3E8FF] text-[#6D28D9]',
   },
   {
     step: '04',
-    title: 'Publish to Your Custom Public Site',
+    title: 'Custom Public Portals',
     description:
-      'Go live on your own branded public festival page where team standings, competition results, photo galleries, and winner posters update immediately.',
-    icon: Trophy,
+      'Publish responsive, brand-matched festival websites featuring schedules, standings, galleries, and winner posters in English, Malayalam, or Arabic.',
+    icon: Globe,
     cardBg: 'bg-[#FFFBEB] border-[#FDE68A]',
     badgeClass: 'bg-[#F59E0B] text-white',
     pillBg: 'bg-[#FEF3C7] text-[#B45309]',
   },
 ] as const;
 
-const ORGANIZER_HIGHLIGHTS = [
-  { label: 'Isolated multi-festival architecture', accent: 'bg-[#4F46E5]' },
-  { label: 'Role-based organizer & judge portals', accent: 'bg-[#0D9488]' },
-  { label: 'No-code custom public fest website', accent: 'bg-[#F59E0B]' },
-  { label: 'Instant winner posters & standings', accent: 'bg-[#EC4899]' },
+const PLATFORM_HIGHLIGHTS = [
+  { label: 'Configurable festival environments', accent: 'bg-[#4F46E5]' },
+  { label: 'Role-based portal security', accent: 'bg-[#0D9488]' },
+  { label: 'Responsive mobile-first design', accent: 'bg-[#F59E0B]' },
+  { label: 'Customizable public festival sites', accent: 'bg-[#EC4899]' },
 ] as const;
 
 export default function PlatformLandingPage() {
@@ -151,9 +150,10 @@ export default function PlatformLandingPage() {
                 </h1>
 
                 <p className="mt-5 text-base sm:text-lg leading-relaxed text-[#334155] max-w-xl">
-                  FESTIO is a modern Festival Management Platform built to simplify multi-day arts,
-                  literary, and campus festivals — unifying registrations, stage coordination, live
-                  judging, and custom public portals in one workspace.
+                  FESTIO is a modern Festival Management Suite and Festival Management Platform
+                  engineered for educational institutions and cultural organizations — combining
+                  configurable festival environments, role-scoped security, and custom public
+                  portals in a responsive web architecture.
                 </p>
 
                 <div className="mt-8 flex flex-wrap items-center gap-3.5">
@@ -172,9 +172,8 @@ export default function PlatformLandingPage() {
                   </a>
                 </div>
 
-                {/* Organizer quick highlights */}
                 <div className="mt-9 pt-6 border-t border-[#CBD5F5] grid grid-cols-2 gap-3 max-w-lg">
-                  {ORGANIZER_HIGHLIGHTS.map((item) => (
+                  {PLATFORM_HIGHLIGHTS.map((item) => (
                     <div key={item.label} className="flex items-center gap-2 text-xs sm:text-sm font-medium text-[#1E293B]">
                       <span className={`h-2 w-2 rounded-full ${item.accent} shrink-0`} aria-hidden="true" />
                       <span>{item.label}</span>
@@ -190,29 +189,29 @@ export default function PlatformLandingPage() {
           </div>
         </section>
 
-        {/* How Simple It Is to Run a Fest — 4 Clear Steps */}
+        {/* Platform Foundations — 4 Architectural Pillars */}
         <section id="how-it-works" className={`scroll-mt-20 ${styles.tintedSectionIndigo} border-t border-[#DCE4F7] py-20 lg:py-26`}>
           <div className="mx-auto max-w-6xl px-5 sm:px-8">
             <RevealSection>
               <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-6">
                 <div className="max-w-2xl">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E0E7FF] px-3 py-1 text-xs font-semibold text-[#3730A3]">
-                    <CalendarCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    End-to-End Platform Overview
+                    <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                    Platform Overview
                   </span>
                   <h2 className="mt-3 text-3xl sm:text-4xl font-bold tracking-tight text-[#0F172A] leading-[1.14] text-balance">
-                    How FESTIO Streamlines Every Stage of Your Festival.
+                    Structured Platform Foundation for Educational &amp; Cultural Institutions.
                   </h2>
                 </div>
                 <p className="text-sm sm:text-base text-[#475569] max-w-sm">
-                  Four integrated stages take organizing committees from participant onboarding to
-                  celebrating winners live.
+                  Four core pillars unite institutional configuration, portal security, and public
+                  presentation in one maintainable suite.
                 </p>
               </div>
             </RevealSection>
 
             <div className="mt-12 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-              {SIMPLE_FEST_STEPS.map((item, idx) => {
+              {PLATFORM_FOUNDATIONS.map((item, idx) => {
                 const Icon = item.icon;
                 return (
                   <RevealSection key={item.step} delayMs={idx * 70}>
@@ -227,7 +226,7 @@ export default function PlatformLandingPage() {
                             <Icon className="h-5 w-5" aria-hidden="true" />
                           </span>
                           <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${item.pillBg} tabular-nums`}>
-                            Step {item.step}
+                            Pillar {item.step}
                           </span>
                         </div>
                         <h3 className="mt-6 text-lg font-bold tracking-tight text-[#0F172A]">
@@ -248,13 +247,13 @@ export default function PlatformLandingPage() {
         {/* Hanging Floating Tags */}
         <HangingFestTagsSection />
 
-        {/* Animated Circuit Flow */}
+        {/* Interactive Architecture Circuit */}
         <WorkflowCircuitSection />
 
         {/* Vibrant Bento Capabilities */}
         <BentoCapabilitiesSection />
 
-        {/* Flexible Architecture & Product Specifications */}
+        {/* Platform Specifications & Architectural Principles */}
         <PlatformArchitectureSection />
 
         {/* Interactive Custom Public Page Builder Showcase */}
@@ -329,19 +328,19 @@ export default function PlatformLandingPage() {
                 href="#how-it-works"
                 className="text-sm font-semibold text-[#334155] hover:text-[#4F46E5] transition-colors whitespace-nowrap"
               >
-                How It Works
+                Overview
               </a>
               <a
                 href="#workflow"
                 className="text-sm font-semibold text-[#334155] hover:text-[#4F46E5] transition-colors whitespace-nowrap"
               >
-                Workflow
+                Modules
               </a>
               <a
                 href="#features"
                 className="text-sm font-semibold text-[#334155] hover:text-[#4F46E5] transition-colors whitespace-nowrap"
               >
-                Features
+                Capabilities
               </a>
               <a
                 href="#architecture"

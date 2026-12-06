@@ -25,40 +25,40 @@ export { PublicPageBuilderShowcase } from './PublicPageBuilderShowcase';
 
 const HANGING_TAGS = [
   {
-    label: 'Teams Onboarded',
-    sub: 'Digital QR passes',
+    label: 'Isolated Environments',
+    sub: 'Dedicated fest portals',
     bg: 'bg-[#EEF2FF] border-[#C7D2FE] text-[#3730A3]',
     dot: 'bg-[#4F46E5]',
     lineH: 'h-10 sm:h-12',
     motion: styles.hangTagLeft,
   },
   {
-    label: 'Stage Check-In Ready',
-    sub: 'Backstage pass verified',
+    label: 'Responsive Web UI',
+    sub: 'Desktop & mobile ready',
     bg: 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]',
     dot: 'bg-[#10B981]',
     lineH: 'h-16 sm:h-20',
     motion: styles.hangTagRight,
   },
   {
-    label: 'Live Judge Scoring',
-    sub: 'Mobile & tablet ready',
+    label: 'Role-Based Access',
+    sub: 'Scoped portal security',
     bg: 'bg-[#F5F3FF] border-[#DDD6FE] text-[#5B21B6]',
     dot: 'bg-[#7C3AED]',
     lineH: 'h-9 sm:h-14',
     motion: styles.hangTagLeft,
   },
   {
-    label: 'Results & Posters Live',
-    sub: 'Auto-generated posters',
+    label: 'Custom Brand Themes',
+    sub: 'Visual site builder',
     bg: 'bg-[#FFFBEB] border-[#FDE68A] text-[#92400E]',
     dot: 'bg-[#F59E0B]',
     lineH: 'h-14 sm:h-20',
     motion: styles.hangTagRight,
   },
   {
-    label: 'Championship Synced',
-    sub: 'Real-time standings',
+    label: 'Multilingual Portals',
+    sub: 'EN, ML & AR public sites',
     bg: 'bg-[#FFF1F2] border-[#FECDD3] text-[#9F1239]',
     dot: 'bg-[#F43F5E]',
     lineH: 'h-10 sm:h-12',
@@ -85,15 +85,15 @@ export function HangingFestTagsSection() {
               <div className="lg:col-span-5">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E0E7FF] px-3 py-1 text-xs font-semibold text-[#3730A3]">
                   <Sparkles className="h-3.5 w-3.5 text-[#4F46E5]" aria-hidden="true" />
-                  Unified Fest Operations
+                  Unified Architecture
                 </span>
                 <h2 className="mt-4 text-3xl sm:text-4xl font-bold tracking-tight text-[#0F172A] leading-[1.13] text-balance">
-                  Every Moving Part Stays Perfectly in Sync.
+                  One Platform Where Every Portal Stays Aligned.
                 </h2>
                 <p className="mt-4 text-base leading-relaxed text-[#475569]">
-                  Replace scattered spreadsheets and manual handoffs with dedicated Fest Management
-                  Software. Registrations, stage readiness, judging, and public results stay
-                  connected in real time.
+                  Replace fragmented tools and manual coordination with cohesive Festival Management
+                  Software. Institution branding, event configurations, participant portals, and
+                  public showcases stay synchronized in a single cloud environment.
                 </p>
               </div>
 
@@ -153,12 +153,12 @@ export function BentoCapabilitiesSection() {
                 Platform Capabilities
               </span>
               <h2 className="mt-3 text-3xl sm:text-4xl font-bold tracking-tight text-[#0F172A] leading-[1.14] text-balance">
-                Event Competition Management Software Built for Clarity.
+                A Modern Festival Management Suite Built for Institutional Adaptability.
               </h2>
             </div>
             <p className="text-sm sm:text-base text-[#475569] max-w-sm">
-              Purpose-built portals for organizers, team coordinators, stage staff, judges, and
-              students.
+              Structured portals and customizable public experiences designed for educational and
+              cultural organizations.
             </p>
           </div>
         </RevealSection>
@@ -183,16 +183,17 @@ export function BentoCapabilitiesSection() {
                   <Sparkles className="h-5 w-5 text-white" aria-hidden="true" />
                 </span>
                 <h3 className="mt-6 text-2xl sm:text-3xl font-bold leading-tight">
-                  Your whole festival, unified in one workspace.
+                  One cohesive platform tailored to your institution.
                 </h3>
                 <p className="mt-3 text-sm sm:text-base leading-relaxed text-blue-50">
-                  Launch a custom-branded festival portal, coordinate multiple stages, and publish
-                  verified results quickly across schools, colleges, and cultural organizations.
+                  Deploy dedicated festival portals with institutional branding, flexible event
+                  configurations, and responsive public pages built for students, families, and
+                  organizers.
                 </p>
               </div>
 
               <div className="mt-8 flex flex-wrap gap-2">
-                {['Branded Theme Builder', 'English, Malayalam & Arabic', 'Multi-Stage Ready'].map((chip) => (
+                {['Visual Theme Builder', 'EN / ML / AR Public Sites', 'Responsive Design'].map((chip) => (
                   <span
                     key={chip}
                     className="rounded-full bg-white/20 backdrop-blur-sm px-3 py-1 text-xs font-semibold text-white"
@@ -210,14 +211,14 @@ export function BentoCapabilitiesSection() {
                 <div className="sm:col-span-6">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E0E7FF] px-3 py-1 text-xs font-semibold text-[#3730A3]">
                     <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
-                    Live Team Standings
+                    Public Standings
                   </span>
                   <h3 className="mt-4 text-xl sm:text-2xl font-bold text-[#0F172A]">
-                    Automated Points &amp; Championship Leaderboard
+                    Structured Championship &amp; Division Views
                   </h3>
                   <p className="mt-2.5 text-sm leading-relaxed text-[#475569]">
-                    As event results are published, team totals, category champions, and top
-                    performer standings update automatically on your public festival portal.
+                    Present published team standings, division summaries, and competition outcomes
+                    clearly on your public festival portal with real-time cloud updates.
                   </p>
                 </div>
 
@@ -254,12 +255,12 @@ export function BentoCapabilitiesSection() {
                   <div className="rounded-2xl border border-[#A7F3D0] bg-[#FFFFFF] p-4 shadow-sm -rotate-1 hover:rotate-0 transition-transform duration-300">
                     <div className="flex items-center justify-between">
                       <span className="rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[10px] font-bold text-[#B45309]">
-                        1st Prize · Winner Card
+                        Published Result Card
                       </span>
                       <Award className="h-4 w-4 text-[#F59E0B]" aria-hidden="true" />
                     </div>
                     <p className="mt-2 text-sm font-bold text-[#0F172A]">Classical Vocal (Senior)</p>
-                    <p className="text-xs text-[#475569] mt-0.5">Winner Poster Auto-Generated</p>
+                    <p className="text-xs text-[#475569] mt-0.5">Formatted from festival templates</p>
                   </div>
 
                   <div className="rounded-2xl border border-[#BAE6FD] bg-[#FFFFFF] p-3.5 shadow-sm translate-x-3 rotate-1 hover:rotate-0 transition-transform duration-300 flex items-center justify-between">
@@ -268,8 +269,8 @@ export function BentoCapabilitiesSection() {
                         <Sparkles className="h-4 w-4" aria-hidden="true" />
                       </span>
                       <div>
-                        <p className="text-xs font-bold text-[#0F172A]">Custom Result Posters</p>
-                        <p className="text-[11px] text-[#475569]">Branded Winner Cards &amp; Templates</p>
+                        <p className="text-xs font-bold text-[#0F172A]">Brand-Matched Posters</p>
+                        <p className="text-[11px] text-[#475569]">Customizable Result Templates</p>
                       </div>
                     </div>
                   </div>
@@ -278,14 +279,14 @@ export function BentoCapabilitiesSection() {
                 <div className="sm:col-span-6 order-1 sm:order-2">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-[#CCFBF1] px-3 py-1 text-xs font-semibold text-[#0F766E]">
                     <Award className="h-3.5 w-3.5" aria-hidden="true" />
-                    Instant Result Posters
+                    Result Presentation
                   </span>
                   <h3 className="mt-4 text-xl sm:text-2xl font-bold text-[#0F172A]">
-                    Share-Ready Winner Posters in One Click
+                    Consistent Winner Posters &amp; Public Directories
                   </h3>
                   <p className="mt-2.5 text-sm leading-relaxed text-[#475569]">
-                    Generate crisp, festival-branded winner posters automatically whenever official
-                    competition results go live.
+                    Maintain visual consistency across every published announcement using
+                    configurable poster templates, custom fonts, and searchable result directories.
                   </p>
                 </div>
               </div>
@@ -297,23 +298,23 @@ export function BentoCapabilitiesSection() {
               <div>
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFE4E6] px-3 py-1 text-xs font-semibold text-[#BE123C]">
                   <Mic2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  Participant &amp; Public Portal
+                  Responsive Experience
                 </span>
                 <h3 className="mt-4 text-xl sm:text-2xl font-bold text-[#0F172A]">
-                  A Live Festival Website Audience Loves
+                  Mobile-First Public &amp; Participant Access
                 </h3>
                 <p className="mt-2.5 text-sm leading-relaxed text-[#475569]">
-                  Students check stage timings, digital QR passes, and personal achievements, while
-                  families and guests follow live results and curated galleries on any device.
+                  Designed for phones, tablets, and desktops so participants can view personal
+                  profiles and event updates while audiences browse schedules and galleries smoothly.
                 </p>
               </div>
 
               <div className="mt-6 grid grid-cols-2 gap-2.5">
                 {[
-                  'Live Stage Schedule',
-                  'Digital QR ID Cards',
-                  'Result Search Finder',
-                  'Curated Photo Gallery',
+                  'Stage Schedules',
+                  'Participant Portal',
+                  'Results Directory',
+                  'Photo Gallery',
                 ].map((feature) => (
                   <div
                     key={feature}
@@ -338,43 +339,43 @@ export function BentoCapabilitiesSection() {
 
 const ARCHITECTURE_PILLARS = [
   {
-    title: 'Isolated Multi-Festival Architecture',
+    title: 'Isolated Festival Environments',
     description:
-      'Operate multiple festivals, annual editions, or campus chapters from one Festival Management Platform — each with dedicated public URLs, branding, and scoped workspaces.',
+      'Run multiple festivals or annual editions under one unified Festival Management Platform — each provisioned with its own slug route, branding configuration, and isolated workspace.',
     icon: Layers,
     cardBg: 'bg-[#F5F7FF] border-[#C7D2FE]',
     iconBg: 'bg-[#4F46E5] text-white',
-    tag: 'Multi-Edition Ready',
+    tag: 'Environment Isolation',
     tagClass: 'bg-[#E0E7FF] text-[#3730A3]',
   },
   {
-    title: 'Configurable Rules & Categories',
+    title: 'Configurable Structure & Rules',
     description:
-      'Adapt categories, solo and group competitions, team limits, and customizable scoring profiles to match school, college, or cultural committee regulations.',
+      'Adapt event categories, solo and group competitions, team structures, and festival settings to fit the specific guidelines of schools, colleges, and cultural committees.',
     icon: SlidersHorizontal,
     cardBg: 'bg-[#ECFDF8] border-[#A7F3D0]',
     iconBg: 'bg-[#0D9488] text-white',
-    tag: 'Flexible Engine',
+    tag: 'Institutional Fit',
     tagClass: 'bg-[#CCFBF1] text-[#0F766E]',
   },
   {
-    title: 'Role-Based Security & Portals',
+    title: 'Security-First Portal Separation',
     description:
-      'Separate authenticated portals for festival administrators, team coordinators, backstage staff, judges, and participants keep operational access cleanly scoped.',
+      'Protected authentication boundaries and role-based access control separate administrative operations from public festival pages, with private portals excluded from search indexing.',
     icon: ShieldCheck,
     cardBg: 'bg-[#FDF4FF] border-[#F5D0FE]',
     iconBg: 'bg-[#7C3AED] text-white',
-    tag: 'Scoped Access',
+    tag: 'Access Control',
     tagClass: 'bg-[#F3E8FF] text-[#6D28D9]',
   },
   {
-    title: 'Cloud-Native & Mobile-First Web Foundation',
+    title: 'Modern Full-Stack Web Foundation',
     description:
-      'Built on modern Next.js web architecture with real-time cloud synchronization, responsive mobile layouts, and multilingual support for English, Malayalam, and Arabic.',
+      'Engineered with Next.js App Router, React, TypeScript, and cloud-backed real-time synchronization for responsive performance across mobile, tablet, and desktop browsers.',
     icon: Zap,
     cardBg: 'bg-[#FFFBEB] border-[#FDE68A]',
     iconBg: 'bg-[#F59E0B] text-white',
-    tag: 'Modern Stack',
+    tag: 'Web Architecture',
     tagClass: 'bg-[#FEF3C7] text-[#B45309]',
   },
 ] as const;
@@ -391,15 +392,15 @@ export function PlatformArchitectureSection() {
             <div className="max-w-2xl">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E0E7FF] px-3 py-1 text-xs font-semibold text-[#3730A3]">
                 <Globe className="h-3.5 w-3.5" aria-hidden="true" />
-                Product Specifications &amp; Architecture
+                Platform Specifications &amp; Architecture
               </span>
               <h2 className="mt-3 text-3xl sm:text-4xl font-bold tracking-tight text-[#0F172A] leading-[1.14] text-balance">
-                Flexible Architecture Engineered for Every Festival Scale.
+                Modern Architecture Engineered for Institutional Reliability.
               </h2>
             </div>
             <p className="text-sm sm:text-base text-[#475569] max-w-md">
-              Designed as modular Festival Management Software that adapts to institutional rules,
-              custom branding, and multi-stage operations without custom code.
+              Built as configurable Festival Management Software that adapts to diverse
+              institutional structures, visual identities, and event schedules.
             </p>
           </div>
         </RevealSection>
@@ -446,40 +447,40 @@ export function PlatformArchitectureSection() {
 
 const FESTIVAL_FORMATS = [
   {
-    title: 'School Kalolsavam & Arts Fest',
-    desc: 'School Festival Management Software for stage and off-stage items, categories, and team standings.',
+    title: 'School Arts & Kalolsavam Fests',
+    desc: 'School Festival Management Software tailored for multi-category student arts and literary competitions.',
     icon: Sparkles,
     tilt: '-rotate-2',
     iconBg: 'from-[#4F46E5] to-[#2563EB]',
     cardBg: 'bg-[#F5F7FF] border-[#C7D2FE]',
   },
   {
-    title: 'College Youth Fests',
-    desc: 'College Fest Management Software for department competitions, multi-stage schedules, and live leaderboards.',
+    title: 'College Youth Festivals',
+    desc: 'College Fest Management Software supporting inter-department schedules, stage coordination, and live standings.',
     icon: GraduationCap,
     tilt: 'rotate-2',
     iconBg: 'from-[#0D9488] to-[#14B8A6]',
     cardBg: 'bg-[#ECFDF8] border-[#A7F3D0]',
   },
   {
-    title: 'Inter-School Competitions',
-    desc: 'Sub-junior to senior divisions with configurable eligibility rules and digital participant passes.',
+    title: 'Inter-Institutional Meets',
+    desc: 'Adaptable divisions and configurable event structures for multi-school and zonal competitions.',
     icon: Users,
     tilt: '-rotate-1',
     iconBg: 'from-[#F59E0B] to-[#EA580C]',
     cardBg: 'bg-[#FFFBEB] border-[#FDE68A]',
   },
   {
-    title: 'Cultural & Literary Meets',
-    desc: 'Music, dance, elocution, fine arts, and multilingual English, Malayalam, and Arabic public portals.',
+    title: 'Cultural & Literary Programs',
+    desc: 'Purpose-built public portals supporting English, Malayalam, and Arabic content across arts and literary events.',
     icon: Award,
     tilt: 'rotate-2',
     iconBg: 'from-[#7C3AED] to-[#EC4899]',
     cardBg: 'bg-[#FDF4FF] border-[#F5D0FE]',
   },
   {
-    title: 'Multi-Campus Editions',
-    desc: 'Dedicated fest portals, custom visual themes, and centralized governance on one platform.',
+    title: 'Multi-Edition Organizations',
+    desc: 'Manage multiple festival editions with distinct visual themes and scoped access on one platform.',
     icon: Layers,
     tilt: '-rotate-2',
     iconBg: 'from-[#2563EB] to-[#06B6D4]',
@@ -494,14 +495,14 @@ export function FestivalFormatsGrid() {
         <RevealSection>
           <div className="text-center max-w-2xl mx-auto">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E0E7FF] px-3.5 py-1 text-xs font-semibold text-[#3730A3]">
-              Built for Every Scale
+              Built for Institutions
             </span>
             <h2 className="mt-4 text-3xl sm:text-4xl font-bold tracking-tight text-[#0F172A] leading-[1.14] text-balance">
-              Made for Schools, Colleges &amp; Cultural Organizations.
+              Designed for Schools, Colleges &amp; Cultural Organizations.
             </h2>
             <p className="mt-3 text-base text-[#475569]">
-              From intimate campus competitions to large multi-stage arts festivals, FESTIO adapts
-              to your institution&apos;s rules, languages, and brand identity.
+              Whether organizing an annual school arts festival or a multi-stage college youth
+              fest, FESTIO adapts cleanly to your institutional structure and brand identity.
             </p>
           </div>
         </RevealSection>

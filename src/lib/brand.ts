@@ -47,10 +47,10 @@ export const FESTIO_CONTACT_CONFIG = {
   whatsappUrl: 'https://wa.me/message/SBP4LDCSYFJPA1',
   whatsappContactName: 'Salim Karakkad',
   whatsappLabel: 'WhatsApp Enquiry',
-  heading: 'Bring Calm & Color to Your Next Festival.',
+  heading: 'Bring Clarity & Structure to Your Next Festival.',
   description:
-    'Tell us about your upcoming arts, cultural, or campus festival — we will help you set up your dedicated fest portal in minutes.',
-  guidanceTitle: 'What to include for a quick setup',
+    'Tell us about your upcoming school, college, or cultural festival — we will help configure a dedicated FESTIO environment tailored to your institution.',
+  guidanceTitle: 'What to include in your enquiry',
   guidanceText:
-    'Share your institution or committee name, festival dates, approximate number of teams or participants, and whether you need stage check-in and judge scoring.',
+    'Share your institution or organization name, expected festival dates, approximate scale, and any custom branding or multilingual portal requirements.',
 } as const;
