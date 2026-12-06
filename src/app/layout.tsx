@@ -8,6 +8,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://www.festio.site'),
   title: FESTIO_BRAND.metaTitle,
   description: FESTIO_BRAND.metaDescription,
   icons: {
