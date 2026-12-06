@@ -16,6 +16,7 @@ import {
 } from '@/domain/judgeAuth';
 import { AuthService } from './authService';
 import { buildAdminJudgeScorecard } from '@/domain/judgeScorecard';
+import { isJudgeAssignmentActive, isJudgeAssignmentExpired } from '@/domain/judgeAssignmentStatus';
 import { isValidJudgeTotalMark } from '@/domain/judgeMarks';
 import { assignCompetitionPositions, calculateGrade, getChampionshipPoints } from '@/domain/scoring';
 import {
@@ -25,9 +26,46 @@ import {
 } from '@/domain/greenRoomRoster';
 
 export class JudgeService {
+  private static isMarkRecordSubmitted(markData?: FirebaseFirestore.DocumentData): boolean {
+    if (!markData) return false;
+    return String(markData.status || '').toUpperCase() === 'SUBMITTED' || markData.isFinal === true;
+  }
+
+  private static toAssignmentStatusShape(data: FirebaseFirestore.DocumentData) {
+    return {
+      status: typeof data.status === 'string' ? data.status : undefined,
+      expiresAt: typeof data.expiresAt === 'string' ? data.expiresAt : undefined,
+      revoked: data.revoked === true,
+    };
+  }
+
+  private static collectAssignedJudgeNames(
+    docs: FirebaseFirestore.QueryDocumentSnapshot[],
+    revokedIds: Set<string>,
+    extraNames: string[] = []
+  ): string[] {
+    const names = docs
+      .filter(doc => {
+        if (revokedIds.has(doc.id)) return false;
+        const data = doc.data();
+        const status = String(data.status || '').toUpperCase();
+        return data.revoked !== true && status !== 'REVOKED' && status !== 'EXPIRED';
+      })
+      .map(doc => String(doc.data().judgeName || '').trim())
+      .filter(Boolean);
+
+    for (const extraName of extraNames) {
+      const trimmed = extraName.trim();
+      if (trimmed) names.push(trimmed);
+    }
+
+    return Array.from(new Set(names));
+  }
+
   /**
    * Admin operation: Issues a new assignment for a judge.
    * Stores ONLY the salt and SHA-256 hash in Firestore. Never stores plaintext secret.
+   * By default, automatically revokes any expired unsubmitted assignments in the same competition.
    */
   static async issueAssignment(params: {
     judgeName: string;
@@ -40,9 +78,10 @@ export class JudgeService {
     stageName: string;
     durationHours?: number;
     baseUrl?: string;
+    autoRevokeExpired?: boolean;
     adminIdToken: string;
     scope?: FestivalScopeTarget;
-  }): Promise<GeneratedCredentials> {
+  }): Promise<GeneratedCredentials & { autoRevokedExpiredCount: number; autoRevokedExpiredIds: string[] }> {
     if (!params.adminIdToken || typeof params.adminIdToken !== 'string') {
       throw new Error('Unauthorized: Admin ID token is required to issue judge assignments.');
     }
@@ -53,6 +92,7 @@ export class JudgeService {
 
     const db = getAdminDb();
     const docId = `asgn-${randomUUID()}`;
+    const autoRevokeExpired = params.autoRevokeExpired !== false;
 
     const creds = await createJudgeAssignment({
       id: docId,
@@ -68,11 +108,83 @@ export class JudgeService {
       baseUrl: params.baseUrl
     });
 
+    const autoRevokedExpiredIds: string[] = [];
+
     if (db) {
-      await getAdminFestivalDoc(db, scope, 'judgeAssignments', docId).set(creds.assignment);
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const newAssignRef = getAdminFestivalDoc(db, scope, 'judgeAssignments', docId);
+      const competitionRef = getAdminFestivalDoc(db, scope, 'competitions', params.competitionId);
+      const resultRef = getAdminFestivalDoc(db, scope, 'results', `res-${params.competitionId}`);
+      const assignmentQuery = getAdminFestivalCollection(db, scope, 'judgeAssignments')
+        .where('competitionId', '==', params.competitionId);
+
+      await db.runTransaction(async (transaction) => {
+        const [competitionSnap, resultSnap, existingAssignments] = await Promise.all([
+          transaction.get(competitionRef),
+          transaction.get(resultRef),
+          transaction.get(assignmentQuery),
+        ]);
+
+        const resultStatus = String(resultSnap.data()?.resultStatus || '').toUpperCase();
+        const canRevokeExpired =
+          autoRevokeExpired &&
+          resultStatus !== 'PUBLISHED' &&
+          resultStatus !== 'READY_TO_PUBLISH';
+
+        const candidateDocs = canRevokeExpired
+          ? existingAssignments.docs.filter(doc =>
+              isJudgeAssignmentExpired(this.toAssignmentStatusShape(doc.data()), nowMs)
+            )
+          : [];
+
+        const markSnapshots = candidateDocs.length > 0
+          ? await Promise.all(
+              candidateDocs.map(doc =>
+                transaction.get(getAdminFestivalDoc(db, scope, 'markEntries', `me-${doc.id}`))
+              )
+            )
+          : [];
+
+        const revokedIds = new Set<string>();
+        candidateDocs.forEach((doc, idx) => {
+          const markSnap = markSnapshots[idx];
+          if (this.isMarkRecordSubmitted(markSnap?.exists ? markSnap.data() : undefined)) {
+            return;
+          }
+          revokedIds.add(doc.id);
+          autoRevokedExpiredIds.push(doc.id);
+          transaction.update(getAdminFestivalDoc(db, scope, 'judgeAssignments', doc.id), {
+            revoked: true,
+            status: 'REVOKED',
+            revokedAt: nowIso,
+            revokedBy: adminUser.uid,
+            revokedByRole: 'ADMIN',
+            revokeReason: 'AUTO_EXPIRED_ON_REASSIGN',
+          });
+        });
+
+        transaction.set(newAssignRef, creds.assignment);
+
+        if (competitionSnap.exists) {
+          const assignedJudges = this.collectAssignedJudgeNames(
+            existingAssignments.docs,
+            revokedIds,
+            [params.judgeName]
+          );
+          transaction.update(competitionRef, {
+            assignedJudges,
+            updatedAt: nowIso,
+          });
+        }
+      });
     }
 
-    return creds;
+    return {
+      ...creds,
+      autoRevokedExpiredCount: autoRevokedExpiredIds.length,
+      autoRevokedExpiredIds,
+    };
   }
 
   /**
@@ -1133,10 +1245,9 @@ export class JudgeService {
         throw new Error('Conflict Error: This judge has already submitted a final scorecard. Submitted marks are immutable and this assignment cannot be removed.');
       }
 
+      const nowMs = Date.now();
       const isActive = (data: FirebaseFirestore.DocumentData) =>
-        data.revoked !== true &&
-        String(data.status || '').toUpperCase() !== 'REVOKED' &&
-        String(data.status || '').toUpperCase() !== 'EXPIRED';
+        isJudgeAssignmentActive(this.toAssignmentStatusShape(data), nowMs);
 
       const remainingAssignments = competitionAssignments.docs.filter(doc =>
         doc.id !== assignmentId && isActive(doc.data())
@@ -1146,11 +1257,10 @@ export class JudgeService {
       }
 
       remainingActiveJudges = remainingAssignments.length;
-      const assignedJudgeNames = Array.from(new Set(
-        remainingAssignments
-          .map(doc => String(doc.data().judgeName || '').trim())
-          .filter(Boolean)
-      ));
+      const assignedJudgeNames = this.collectAssignedJudgeNames(
+        competitionAssignments.docs,
+        new Set([assignmentId])
+      );
 
       // Keep the assignment and any draft record for audit history. Revocation
       // disables its token and excludes it from future result-readiness checks.
@@ -1184,6 +1294,201 @@ export class JudgeService {
       competitionId,
       remainingActiveJudges,
       ...(resultRefreshWarning ? { resultRefreshWarning } : {})
+    };
+  }
+
+  /**
+   * Admin operation: Bulk-revokes expired unsubmitted judge assignments so remaining
+   * active/submitted judges can finalize competition results.
+   * Skips competitions where no active or submitted judge would remain, or where
+   * result publication has already started.
+   */
+  static async revokeAllExpiredAssignments(
+    adminIdToken: string,
+    scopeOverride?: FestivalScopeTarget,
+    options?: { competitionId?: string }
+  ): Promise<{
+    revokedCount: number;
+    revokedIds: string[];
+    affectedCompetitions: string[];
+    skippedCount: number;
+    skippedCompetitions: Array<{ competitionId: string; competitionName: string; reason: string; expiredCount: number }>;
+    resultRefreshWarnings: Array<{ competitionId: string; warning: string }>;
+  }> {
+    if (!adminIdToken || typeof adminIdToken !== 'string') {
+      throw new Error('Unauthorized: Admin ID token is required to revoke expired judge assignments.');
+    }
+
+    const admin = await AuthService.assertAdmin(adminIdToken);
+    const scope = scopeOverride ?? resolveFestivalScope(
+      admin.festivalId ? { id: admin.festivalId, slug: admin.festivalSlug, isLegacyRoot: false } : null
+    );
+    const db = getAdminDb();
+    if (!db) {
+      throw new Error('Database Unavailable: Cannot revoke expired judge assignments.');
+    }
+
+    const targetCompetitionId = options?.competitionId?.trim() || '';
+    const baseQuery = getAdminFestivalCollection(db, scope, 'judgeAssignments');
+    const assignmentsSnap = targetCompetitionId
+      ? await baseQuery.where('competitionId', '==', targetCompetitionId).get()
+      : await baseQuery.get();
+
+    const nowMs = Date.now();
+    const revokedAt = new Date(nowMs).toISOString();
+    const candidatesByCompetition = new Map<string, { competitionName: string; ids: string[] }>();
+
+    for (const doc of assignmentsSnap.docs) {
+      const data = doc.data();
+      if (!isJudgeAssignmentExpired(this.toAssignmentStatusShape(data), nowMs)) {
+        continue;
+      }
+      const compId = String(data.competitionId || '').trim();
+      if (!compId) continue;
+
+      const existing = candidatesByCompetition.get(compId) || {
+        competitionName: String(data.competitionName || compId),
+        ids: [],
+      };
+      existing.ids.push(doc.id);
+      candidatesByCompetition.set(compId, existing);
+    }
+
+    const revokedIds: string[] = [];
+    const affectedCompetitions: string[] = [];
+    const skippedCompetitions: Array<{ competitionId: string; competitionName: string; reason: string; expiredCount: number }> = [];
+    const resultRefreshWarnings: Array<{ competitionId: string; warning: string }> = [];
+
+    for (const [compId, group] of candidatesByCompetition.entries()) {
+      const txResult = await db.runTransaction(async (transaction): Promise<
+        | { status: 'revoked'; compRevokedIds: string[] }
+        | { status: 'skipped'; reason: string; expiredCount: number }
+        | { status: 'noop' }
+      > => {
+        const competitionRef = getAdminFestivalDoc(db, scope, 'competitions', compId);
+        const resultRef = getAdminFestivalDoc(db, scope, 'results', `res-${compId}`);
+        const compAssignQuery = getAdminFestivalCollection(db, scope, 'judgeAssignments')
+          .where('competitionId', '==', compId);
+
+        const [competitionSnap, resultSnap, compAssignmentsSnap] = await Promise.all([
+          transaction.get(competitionRef),
+          transaction.get(resultRef),
+          transaction.get(compAssignQuery),
+        ]);
+
+        const candidateDocs = compAssignmentsSnap.docs.filter(doc => {
+          const data = doc.data();
+          return (
+            String(data.status || '').toUpperCase() !== 'SUBMITTED' &&
+            isJudgeAssignmentExpired(this.toAssignmentStatusShape(data), nowMs)
+          );
+        });
+
+        if (candidateDocs.length === 0) {
+          return { status: 'noop' };
+        }
+
+        if (!competitionSnap.exists) {
+          return {
+            status: 'skipped',
+            reason: 'Competition no longer exists (use Inspect Orphan Records to clean up).',
+            expiredCount: candidateDocs.length,
+          };
+        }
+
+        const resultStatus = String(resultSnap.data()?.resultStatus || '').toUpperCase();
+        if (resultStatus === 'PUBLISHED' || resultStatus === 'READY_TO_PUBLISH') {
+          return {
+            status: 'skipped',
+            reason: 'Result publication has already started for this competition.',
+            expiredCount: candidateDocs.length,
+          };
+        }
+
+        const markSnaps = await Promise.all(
+          candidateDocs.map(doc =>
+            transaction.get(getAdminFestivalDoc(db, scope, 'markEntries', `me-${doc.id}`))
+          )
+        );
+
+        const revocableDocs = candidateDocs.filter((_doc, idx) => {
+          const markSnap = markSnaps[idx];
+          return !this.isMarkRecordSubmitted(markSnap?.exists ? markSnap.data() : undefined);
+        });
+
+        if (revocableDocs.length === 0) {
+          return { status: 'noop' };
+        }
+
+        const revocableIds = new Set(revocableDocs.map(doc => doc.id));
+        const remainingValid = compAssignmentsSnap.docs.filter(doc =>
+          !revocableIds.has(doc.id) && isJudgeAssignmentActive(this.toAssignmentStatusShape(doc.data()), nowMs)
+        );
+
+        if (remainingValid.length === 0) {
+          return {
+            status: 'skipped',
+            reason: 'No active or submitted judge would remain; assign a replacement judge first.',
+            expiredCount: revocableDocs.length,
+          };
+        }
+
+        for (const doc of revocableDocs) {
+          transaction.update(getAdminFestivalDoc(db, scope, 'judgeAssignments', doc.id), {
+            revoked: true,
+            status: 'REVOKED',
+            revokedAt,
+            revokedBy: admin.uid,
+            revokedByRole: 'ADMIN',
+            revokeReason: 'BULK_EXPIRED_CLEANUP',
+          });
+        }
+
+        const assignedJudgeNames = this.collectAssignedJudgeNames(
+          compAssignmentsSnap.docs,
+          revocableIds
+        );
+        transaction.update(competitionRef, {
+          assignedJudges: assignedJudgeNames,
+          updatedAt: revokedAt,
+        });
+
+        return { status: 'revoked', compRevokedIds: revocableDocs.map(doc => doc.id) };
+      });
+
+      if (txResult.status === 'skipped') {
+        skippedCompetitions.push({
+          competitionId: compId,
+          competitionName: group.competitionName,
+          reason: txResult.reason,
+          expiredCount: txResult.expiredCount,
+        });
+        continue;
+      }
+
+      if (txResult.status === 'revoked') {
+        revokedIds.push(...txResult.compRevokedIds);
+        affectedCompetitions.push(compId);
+        try {
+          await this.updateResultForCompetition(db, compId, scope);
+        } catch (error: unknown) {
+          resultRefreshWarnings.push({
+            competitionId: compId,
+            warning: error instanceof Error
+              ? error.message
+              : 'Expired links were revoked, but result readiness could not be refreshed.',
+          });
+        }
+      }
+    }
+
+    return {
+      revokedCount: revokedIds.length,
+      revokedIds,
+      affectedCompetitions,
+      skippedCount: skippedCompetitions.reduce((sum, item) => sum + item.expiredCount, 0),
+      skippedCompetitions,
+      resultRefreshWarnings,
     };
   }
 }

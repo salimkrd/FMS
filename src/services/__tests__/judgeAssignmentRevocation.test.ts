@@ -61,6 +61,7 @@ const harness = vi.hoisted(() => {
 
   const db = {
     collection,
+    doc: (path: string) => documentReference(path),
     runTransaction: async <T,>(callback: (transaction: {
       get: (target: { __path?: string; __queryPath?: string; get?: () => Promise<unknown> }) => Promise<unknown>;
       update: (reference: { __path: string }, value: Data) => void;
@@ -277,5 +278,142 @@ describe('Judge assignment revocation and result refresh', () => {
 
     expect(harness.documents.get('judgeAssignments/' + wrongAssignmentId)?.status).toBe('IN_PROGRESS');
     expect(harness.writes).toEqual([]);
+  });
+
+  it('does not treat an expired unsubmitted judge as an active remaining judge during single revocation', async () => {
+    harness.documents.set('judgeAssignments/' + validAssignmentId, {
+      id: validAssignmentId,
+      competitionId,
+      judgeName: 'Expired Judge',
+      judgePhone: '+91 90000 00002',
+      revoked: false,
+      status: 'ACTIVE',
+      expiresAt: new Date(Date.now() - 60_000).toISOString()
+    });
+    harness.documents.delete('markEntries/me-' + validAssignmentId);
+
+    await expect(JudgeService.revokeAssignment(wrongAssignmentId, 'admin-token'))
+      .rejects.toThrow(/At least one active judge must remain/);
+  });
+
+  it('auto-revokes expired unsubmitted links when issuing a replacement judge and preserves submitted ones', async () => {
+    const expiredId = 'asgn-expired-old';
+    const pastIso = new Date(Date.now() - 3600_000).toISOString();
+    harness.documents.set('judgeAssignments/' + wrongAssignmentId, {
+      id: wrongAssignmentId,
+      competitionId,
+      judgeName: 'Expired Unsubmitted Judge',
+      judgePhone: '+91 90000 00001',
+      revoked: false,
+      status: 'ACTIVE',
+      expiresAt: pastIso
+    });
+    harness.documents.set('judgeAssignments/' + validAssignmentId, {
+      id: validAssignmentId,
+      competitionId,
+      judgeName: 'Submitted Judge Past Window',
+      judgePhone: '+91 90000 00002',
+      revoked: false,
+      status: 'SUBMITTED',
+      expiresAt: pastIso
+    });
+    harness.documents.set('judgeAssignments/' + expiredId, {
+      id: expiredId,
+      competitionId: 'other-comp',
+      judgeName: 'Other Comp Expired',
+      judgePhone: '+91 90000 00003',
+      revoked: false,
+      status: 'ACTIVE',
+      expiresAt: pastIso
+    });
+
+    const issued = await JudgeService.issueAssignment({
+      judgeName: 'Replacement Judge',
+      judgePhone: '+91 90000 00009',
+      competitionId,
+      competitionCode: 'CMP-REV',
+      competitionName: 'English Speech',
+      stageName: 'Main Stage',
+      adminIdToken: 'admin-token'
+    });
+
+    expect(issued.autoRevokedExpiredCount).toBe(1);
+    expect(issued.autoRevokedExpiredIds).toEqual([wrongAssignmentId]);
+    expect(harness.documents.get('judgeAssignments/' + wrongAssignmentId)).toMatchObject({
+      revoked: true,
+      status: 'REVOKED',
+      revokeReason: 'AUTO_EXPIRED_ON_REASSIGN'
+    });
+    expect(harness.documents.get('judgeAssignments/' + validAssignmentId)?.status).toBe('SUBMITTED');
+    expect(harness.documents.get('judgeAssignments/' + expiredId)?.status).toBe('ACTIVE');
+    expect(harness.documents.get('competitions/' + competitionId)?.assignedJudges).toEqual([
+      'Submitted Judge Past Window',
+      'Replacement Judge'
+    ]);
+  });
+
+  it('bulk-revokes expired unsubmitted links when another active/submitted judge exists and refreshes results', async () => {
+    const pastIso = new Date(Date.now() - 3600_000).toISOString();
+    harness.documents.set('judgeAssignments/' + wrongAssignmentId, {
+      id: wrongAssignmentId,
+      competitionId,
+      competitionName: 'English Speech',
+      judgeName: 'Expired Judge',
+      judgePhone: '+91 90000 00001',
+      revoked: false,
+      status: 'ACTIVE',
+      expiresAt: pastIso
+    });
+    // Submitted judge whose 24h window also elapsed must NEVER be revoked
+    harness.documents.set('judgeAssignments/' + validAssignmentId, {
+      id: validAssignmentId,
+      competitionId,
+      competitionName: 'English Speech',
+      judgeName: 'Valid Judge',
+      judgePhone: '+91 90000 00002',
+      revoked: false,
+      status: 'SUBMITTED',
+      expiresAt: pastIso
+    });
+
+    // Competition with ONLY an expired judge and no replacement must be skipped safely
+    const soloExpiredCompId = 'cmp-solo-expired';
+    const soloExpiredAsgnId = 'asgn-solo-expired';
+    harness.documents.set('competitions/' + soloExpiredCompId, {
+      id: soloExpiredCompId,
+      code: 'CMP-SOLO',
+      name: 'Solo Expired Event',
+      assignedJudges: ['Solo Expired Judge']
+    });
+    harness.documents.set('judgeAssignments/' + soloExpiredAsgnId, {
+      id: soloExpiredAsgnId,
+      competitionId: soloExpiredCompId,
+      competitionName: 'Solo Expired Event',
+      judgeName: 'Solo Expired Judge',
+      judgePhone: '+91 90000 00005',
+      revoked: false,
+      status: 'ACTIVE',
+      expiresAt: pastIso
+    });
+
+    const summary = await JudgeService.revokeAllExpiredAssignments('admin-token');
+
+    expect(summary.revokedCount).toBe(1);
+    expect(summary.revokedIds).toEqual([wrongAssignmentId]);
+    expect(summary.affectedCompetitions).toEqual([competitionId]);
+    expect(summary.skippedCount).toBe(1);
+    expect(summary.skippedCompetitions[0]?.competitionId).toBe(soloExpiredCompId);
+
+    expect(harness.documents.get('judgeAssignments/' + wrongAssignmentId)).toMatchObject({
+      revoked: true,
+      status: 'REVOKED',
+      revokeReason: 'BULK_EXPIRED_CLEANUP'
+    });
+    expect(harness.documents.get('judgeAssignments/' + validAssignmentId)?.status).toBe('SUBMITTED');
+    expect(harness.documents.get('judgeAssignments/' + soloExpiredAsgnId)?.status).toBe('ACTIVE');
+
+    const result = harness.documents.get('results/res-' + competitionId) || {};
+    expect(result.resultStatus).toBe('READY_FOR_REVIEW');
+    expect(result.marksStatus).toBe('COMPLETE');
   });
 });
