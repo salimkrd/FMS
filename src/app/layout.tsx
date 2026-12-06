@@ -3,6 +3,7 @@ import { DM_Sans, Montserrat, Plus_Jakarta_Sans } from 'next/font/google';
 import Script from 'next/script';
 import './globals.css';
 import { RootFestShell } from '@/components/layout/RootFestShell';
+import { FestioPwaManager } from '@/components/pwa/FestioPwaManager';
 import { FESTIO_BRAND } from '@/lib/brand';
 import {
   CANONICAL_HOME_URL,
@@ -46,6 +47,11 @@ export const metadata: Metadata = {
   title: FESTIO_BRAND.metaTitle,
   description: FESTIO_BRAND.metaDescription,
   applicationName: FESTIO_BRAND.name,
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: FESTIO_BRAND.name,
+  },
   keywords: [...FESTIO_SEO_KEYWORDS],
   authors: [{ name: FESTIO_BRAND.name, url: CANONICAL_HOME_URL }],
   creator: FESTIO_BRAND.name,
@@ -91,6 +97,7 @@ export default function RootLayout({
         <RootFestShell>
           {children}
         </RootFestShell>
+        <FestioPwaManager />
         {gaMeasurementId ? (
           <>
             <Script
