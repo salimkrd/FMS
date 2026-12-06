@@ -9,6 +9,12 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.FestioLauncher">
         <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
+        <!-- Android Browser Helper calls PackageManager.setComponentEnabledSetting()
+             for this activity when the TWA launches. Without an explicit manifest
+             declaration the app crashes before opening FESTIO. -->
+        <activity
+            android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity"
+            android:exported="false" />
         <activity
             android:name=".FestioLauncherActivity"
             android:label="@string/app_name"
