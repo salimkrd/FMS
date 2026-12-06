@@ -93,8 +93,9 @@ export function ContactEnquiryForm() {
           throw new Error(`Enquiry endpoint returned ${response.status}`);
         }
 
-        setSubmittedData(result.normalized);
-        setValidatedSummary(summary);
+        // The API accepted the enquiry for email delivery; do not display a misleading draft preview.
+        setSubmittedData(null);
+        setValidatedSummary(null);
         setEndpointDelivered(true);
 
         if (!trackedLeadSummariesRef.current.has(summary)) {
@@ -105,7 +106,7 @@ export function ContactEnquiryForm() {
         setSubmittedData(result.normalized);
         setValidatedSummary(summary);
         setEndpointDelivered(false);
-        setSubmitError('Direct email delivery failed. You can still send via Gmail or WhatsApp below.');
+        setSubmitError('Your enquiry was not sent automatically. Please use Gmail or WhatsApp below, or try again.');
       } finally {
         setSubmitting(false);
       }
@@ -116,13 +117,7 @@ export function ContactEnquiryForm() {
     setValidatedSummary(summary);
     setEndpointDelivered(false);
 
-    if (FESTIO_CONTACT_CONFIG.enquiryEmail && typeof window !== 'undefined') {
-      const targetGmailUrl = buildGmailComposeUrl(
-        result.normalized,
-        FESTIO_CONTACT_CONFIG.enquiryEmail
-      );
-      window.open(targetGmailUrl, '_blank', 'noopener,noreferrer');
-    }
+    // A missing endpoint should not silently open a popup and imply a message was delivered.
   };
 
   const handleCopySummary = async () => {
@@ -164,6 +159,10 @@ export function ContactEnquiryForm() {
   return (
     <div className="rounded-3xl border border-[#C7D2FE] bg-gradient-to-br from-[#F8FAFF] to-[#EEF2FF] p-6 sm:p-8 shadow-[0_20px_50px_-24px_rgba(79,70,229,0.22)]">
       <form onSubmit={handleSubmit} noValidate className="space-y-5">
+        <div className="sr-only" aria-hidden="true">
+          <label htmlFor="enquiry-website">Website (leave blank)</label>
+          <input id="enquiry-website" name="website" type="text" tabIndex={-1} autoComplete="off" />
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
           <div>
             <label htmlFor="enquiry-name" className="block text-sm font-semibold text-[#0F172A] mb-1.5">
@@ -330,6 +329,13 @@ export function ContactEnquiryForm() {
           <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
           <span>{submitError}</span>
         </p>
+      ) : null}
+
+      {endpointDelivered ? (
+        <div role="status" aria-live="polite" className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-emerald-900">
+          <p className="flex items-center gap-2 text-sm font-bold"><Check className="h-4 w-4" aria-hidden="true" /> Enquiry submitted successfully</p>
+          <p className="mt-1 text-sm">Your enquiry has been accepted for email delivery. We will respond using the contact details you provided.</p>
+        </div>
       ) : null}
 
       {validatedSummary ? (
