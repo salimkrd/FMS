@@ -54,6 +54,7 @@ export const FESTIVAL_COLLECTION_NAMES = [
   'leaderboard',
   'scoringProfiles',
   'settings',
+  'privateSettings',
   'auditLogs',
   'systemCounters',
   'participantLoginAttempts',

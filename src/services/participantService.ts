@@ -6,6 +6,12 @@ import { resolveFestivalScope, type FestivalScopeTarget } from '@/lib/firebase/f
 import { FirestoreParticipant } from '@/types/firestore';
 import { Category, Competition, Participant } from '@/types/fest';
 import { isParticipantEligibleForCategory } from '@/domain/eligibility';
+import {
+  computeNextCategoryChestNumber,
+  formatChestNumber,
+  getParticipantChestCounterDocId,
+  type CategoryChestConfigLike,
+} from '@/domain/chestNumbering';
 import { sanitizeForFirestore } from '@/lib/firebase/sanitize';
 
 export type NewParticipant = Pick<
@@ -36,16 +42,24 @@ export class ParticipantService {
 
     const teamRef = getAdminFestivalDoc(db, scope, 'teams', teamId);
     const categoryRef = getAdminFestivalDoc(db, scope, 'categories', input.categoryId);
-    const counterRef = getAdminFestivalDoc(db, scope, 'systemCounters', 'participantBib');
+    const counterRef = getAdminFestivalDoc(
+      db,
+      scope,
+      'systemCounters',
+      getParticipantChestCounterDocId(input.categoryId)
+    );
     const participantId = `part-${randomUUID()}`;
     const participantRef = getAdminFestivalDoc(db, scope, 'participants', participantId);
 
     return db.runTransaction(async transaction => {
-      const [teamSnapshot, categorySnapshot, counterSnapshot] = await Promise.all([
-        transaction.get(teamRef),
-        transaction.get(categoryRef),
-        transaction.get(counterRef)
-      ]);
+      const [teamSnapshot, categorySnapshot, counterSnapshot, allCategoriesSnap, existingParticipantsSnap] =
+        await Promise.all([
+          transaction.get(teamRef),
+          transaction.get(categoryRef),
+          transaction.get(counterRef),
+          transaction.get(getAdminFestivalCollection(db, scope, 'categories')),
+          transaction.get(getAdminFestivalCollection(db, scope, 'participants')),
+        ]);
       if (!teamSnapshot.exists || teamSnapshot.data()?.status === 'DISABLED') {
         throw new Error('Validation Error: The assigned team is unavailable.');
       }
@@ -53,18 +67,23 @@ export class ParticipantService {
         throw new Error('Validation Error: Select an active participant category.');
       }
 
-      let lastBibNumber = Number(counterSnapshot.data()?.value);
-      if (!Number.isInteger(lastBibNumber) || lastBibNumber < 1000) {
-        const existingParticipants = await transaction.get(getAdminFestivalCollection(db, scope, 'participants'));
-        lastBibNumber = existingParticipants.docs.reduce((maximum, participant) => {
-          const match = /^#?(\d+)$/.exec(String(participant.data().bib || '').trim());
-          return match ? Math.max(maximum, Number(match[1])) : maximum;
-        }, 1000);
-      }
+      const allCategories = allCategoriesSnap.docs.map(
+        d => ({ id: d.id, ...(d.data() as Omit<CategoryChestConfigLike, 'id'>) })
+      );
+      const existingParticipants = existingParticipantsSnap.docs.map(d => ({
+        categoryId: String(d.data().categoryId || ''),
+        bib: String(d.data().bib || ''),
+      }));
+      const nextChestNum = computeNextCategoryChestNumber({
+        categoryId: categorySnapshot.id,
+        allCategories,
+        existingParticipants,
+        counterLastValue: Number(counterSnapshot.data()?.value),
+      });
 
       const team = teamSnapshot.data()!;
       const category = categorySnapshot.data()!;
-      const bib = `#${lastBibNumber + 1}`;
+      const bib = formatChestNumber(nextChestNum);
       const now = new Date().toISOString();
       const participant: FirestoreParticipant = {
         id: participantId,
@@ -87,7 +106,11 @@ export class ParticipantService {
         createdAt: now
       };
 
-      transaction.set(counterRef, { value: lastBibNumber + 1, updatedAt: now }, { merge: true });
+      transaction.set(
+        counterRef,
+        { value: nextChestNum, categoryId: categorySnapshot.id, updatedAt: now },
+        { merge: true }
+      );
       transaction.create(participantRef, { ...participant, remarks: input.remarks || '' });
       transaction.set(teamRef, {
         contestantsCount: Number(team.contestantsCount || 0) + 1,

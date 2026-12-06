@@ -6,6 +6,7 @@ import { useFest } from '@/context/FestContext';
 import { Category, CategoryParticipantEligibility } from '@/types/fest';
 import { resolveCategoryEligibilityPolicy } from '@/domain/eligibility';
 import { buildCategoryUsageCounts } from '@/domain/categoryUsageCounts';
+import { resolveCategoryChestStarts, suggestNextChestNumberStart } from '@/domain/chestNumbering';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
@@ -31,6 +32,11 @@ export default function CategoriesPage() {
     [categories, participants, competitions]
   );
 
+  const categoryChestStarts = useMemo(
+    () => resolveCategoryChestStarts(categories),
+    [categories]
+  );
+
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
@@ -43,6 +49,8 @@ export default function CategoriesPage() {
   const [ageRange, setAgeRange] = useState('');
   const [classRange, setClassRange] = useState('');
   const [eligibility, setEligibility] = useState('');
+  const [chestNumberStart, setChestNumberStart] = useState('');
+  const [chestNumberMode, setChestNumberMode] = useState<'AUTO' | 'MANUAL'>('AUTO');
   const [status, setStatus] = useState<'ACTIVE' | 'INACTIVE'>('ACTIVE');
   const [participantEligibility, setParticipantEligibility] = useState<CategoryParticipantEligibility>('CATEGORY_ONLY');
   const [error, setError] = useState('');
@@ -59,6 +67,8 @@ export default function CategoriesPage() {
     setAgeRange('');
     setClassRange('');
     setEligibility('');
+    setChestNumberStart(String(suggestNextChestNumberStart(categories)));
+    setChestNumberMode('AUTO');
     setStatus('ACTIVE');
     setParticipantEligibility('CATEGORY_ONLY');
     setError('');
@@ -72,8 +82,13 @@ export default function CategoriesPage() {
     setAgeRange(cat.ageRange);
     setClassRange(cat.classRange);
     setEligibility(cat.eligibility);
+    const policy = cat.participantEligibility || resolveCategoryEligibilityPolicy(cat);
+    setChestNumberStart(
+      policy === 'OPEN_TO_ALL' ? '' : String(cat.chestNumberStart || categoryChestStarts.get(cat.id) || '')
+    );
+    setChestNumberMode(cat.chestNumberMode === 'MANUAL' ? 'MANUAL' : 'AUTO');
     setStatus(cat.status);
-    setParticipantEligibility(cat.participantEligibility || resolveCategoryEligibilityPolicy(cat));
+    setParticipantEligibility(policy);
     setError('');
     setModalOpen(true);
   };
@@ -89,6 +104,13 @@ export default function CategoriesPage() {
       return;
     }
 
+    const isOpenToAll = participantEligibility === 'OPEN_TO_ALL';
+    const parsedChestStart = !isOpenToAll && chestNumberStart.trim() ? Number(chestNumberStart.trim()) : undefined;
+    if (parsedChestStart !== undefined && (!Number.isInteger(parsedChestStart) || parsedChestStart < 1)) {
+      setError('Chest number start must be a positive whole number (e.g. 1001, 2001).');
+      return;
+    }
+
     setSaving(true);
     try {
       if (editingCategory) {
@@ -98,6 +120,10 @@ export default function CategoriesPage() {
           ageRange,
           classRange,
           eligibility,
+          chestNumberMode: isOpenToAll ? 'AUTO' : chestNumberMode,
+          ...(chestNumberMode === 'MANUAL' && parsedChestStart !== undefined
+            ? { chestNumberStart: parsedChestStart }
+            : {}),
           status,
           participantEligibility
         });
@@ -108,6 +134,10 @@ export default function CategoriesPage() {
           ageRange,
           classRange,
           eligibility,
+          chestNumberMode: isOpenToAll ? 'AUTO' : chestNumberMode,
+          ...(chestNumberMode === 'MANUAL' && parsedChestStart !== undefined
+            ? { chestNumberStart: parsedChestStart }
+            : {}),
           status,
           participantEligibility
         });
@@ -200,6 +230,7 @@ export default function CategoriesPage() {
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                   <th className="px-5 py-4">Category Name &amp; Code</th>
                   <th className="px-5 py-4">Age / Class Eligibility</th>
+                  <th className="px-5 py-4 text-center">Chest No. Series</th>
                   <th className="px-5 py-4 text-center">Eligibility Policy</th>
                   <th className="px-5 py-4 text-center">Enrolled Participants</th>
                   <th className="px-5 py-4 text-center">Assigned Competitions</th>
@@ -210,7 +241,7 @@ export default function CategoriesPage() {
               <tbody className="divide-y divide-[#E1E7EF]">
                 {filteredCategories.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-6 py-16 text-center text-sm text-slate-500">
+                    <td colSpan={8} className="px-6 py-16 text-center text-sm text-slate-500">
                       <div className="flex flex-col items-center justify-center space-y-2">
                         <Layers className="w-8 h-8 text-[#94A3B8]" />
                         <p className="font-semibold text-sm text-[#111111]">
@@ -241,6 +272,23 @@ export default function CategoriesPage() {
                       <td className="px-5 py-5">
                         <span className="block font-medium text-slate-800">{cat.classRange || '—'}</span>
                         <span className="mt-1 block text-xs text-slate-500">{cat.ageRange || 'Age range not set'}</span>
+                      </td>
+                      <td className="px-5 py-5 text-center">
+                        {resolveCategoryEligibilityPolicy(cat) === 'OPEN_TO_ALL' ? (
+                          <div>
+                            <span className="text-xs font-semibold text-slate-400">—</span>
+                            <span className="block text-[10px] text-slate-400">Open tier</span>
+                          </div>
+                        ) : (
+                          <div>
+                            <span className="inline-flex rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 font-mono text-xs font-bold text-indigo-700">
+                              #{categoryChestStarts.get(cat.id) ?? 1001}+
+                            </span>
+                            <span className="block text-[10px] text-slate-400 mt-0.5">
+                              {cat.chestNumberMode === 'MANUAL' ? 'Manual' : 'Auto tier'}
+                            </span>
+                          </div>
+                        )}
                       </td>
                       <td className="px-5 py-5 text-center">
                         <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full border ${
@@ -353,13 +401,47 @@ export default function CategoriesPage() {
               required
             />
 
-            <Input
-              label="Category Code (Short ID)"
-              placeholder="e.g. CAT-SJ"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              required
-            />
+            <div className={`grid grid-cols-1 gap-4 ${participantEligibility === 'CATEGORY_ONLY' ? 'sm:grid-cols-2' : ''}`}>
+              <Input
+                label="Category Code (Short ID)"
+                placeholder="e.g. CAT-SJ"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                required
+              />
+              {participantEligibility === 'CATEGORY_ONLY' && (
+                <div>
+                  <Input
+                    label={`Chest Number Starts At (${chestNumberMode === 'AUTO' ? 'Auto' : 'Manual'})`}
+                    type="number"
+                    min={1}
+                    placeholder="e.g. 1001, 2001, 3001"
+                    value={chestNumberStart}
+                    onChange={(e) => {
+                      setChestNumberStart(e.target.value);
+                      setChestNumberMode(e.target.value.trim() ? 'MANUAL' : 'AUTO');
+                    }}
+                    helperText={
+                      chestNumberMode === 'AUTO'
+                        ? 'Auto-ordered from lowest class/age tier to highest while 0 participants exist'
+                        : 'Manual start number (click Auto below to re-order automatically)'
+                    }
+                  />
+                  {chestNumberMode === 'MANUAL' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setChestNumberMode('AUTO');
+                        setChestNumberStart(String(suggestNextChestNumberStart(categories)));
+                      }}
+                      className="mt-1 text-[11px] font-semibold text-blue-600 hover:underline cursor-pointer"
+                    >
+                      Switch back to Auto-Order
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Input

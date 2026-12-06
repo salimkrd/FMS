@@ -13,6 +13,9 @@ export interface Category {
   competitionsCount: number;
   status: 'ACTIVE' | 'INACTIVE';
   participantEligibility?: CategoryParticipantEligibility;
+  /** Starting chest number for participants in this category (e.g. 1001, 2001, 3001). */
+  chestNumberStart?: number;
+  chestNumberMode?: 'AUTO' | 'MANUAL';
 }
 
 export interface Team {
