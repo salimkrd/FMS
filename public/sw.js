@@ -1,6 +1,6 @@
 /* FESTIO PWA v1 Service Worker — static shell assets & branded offline fallback only. */
 
-const CACHE_VERSION = 'v1';
+const CACHE_VERSION = 'v2';
 const PRECACHE_NAME = `festio-precache-${CACHE_VERSION}`;
 const STATIC_CACHE_NAME = `festio-static-${CACHE_VERSION}`;
 const BRAND_CACHE_NAME = `festio-brand-${CACHE_VERSION}`;
