@@ -7,7 +7,7 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:theme="@style/Theme.FestioLauncher">
         <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
         <activity
             android:name="com.google.androidbrowserhelper.trusted.LauncherActivity"
