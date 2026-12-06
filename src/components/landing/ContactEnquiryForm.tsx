@@ -34,6 +34,7 @@ export function ContactEnquiryForm() {
   const [endpointDelivered, setEndpointDelivered] = useState(false);
   const [copied, setCopied] = useState(false);
   const trackedLeadSummariesRef = useRef<Set<string>>(new Set());
+  const honeypotRef = useRef<HTMLInputElement>(null);
 
   const handleFieldChange = (field: EnquiryField, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -86,6 +87,7 @@ export function ContactEnquiryForm() {
           body: JSON.stringify({
             ...result.normalized,
             subject: buildEnquirySubject(result.normalized),
+            website: honeypotRef.current?.value || '',
           }),
         });
 
@@ -161,7 +163,7 @@ export function ContactEnquiryForm() {
       <form onSubmit={handleSubmit} noValidate className="space-y-5">
         <div className="sr-only" aria-hidden="true">
           <label htmlFor="enquiry-website">Website (leave blank)</label>
-          <input id="enquiry-website" name="website" type="text" tabIndex={-1} autoComplete="off" />
+          <input ref={honeypotRef} id="enquiry-website" name="website" type="text" tabIndex={-1} autoComplete="off" />
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
           <div>
