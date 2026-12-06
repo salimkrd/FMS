@@ -90,6 +90,7 @@ describe('FESTIO PWA v1 Configuration & Safety', () => {
     expect(sw).toContain("pathname.startsWith('/_next/static/')");
     expect(sw).toContain("event.data.type === 'SKIP_WAITING'");
     expect(sw).toContain('caches.delete(key)');
+    expect(sw).toContain("key.startsWith('festio-')");
 
     const nextConfig = readProjectFile('next.config.ts');
     expect(nextConfig).toContain('source: "/sw.js"');
