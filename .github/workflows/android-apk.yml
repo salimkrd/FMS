@@ -5,6 +5,7 @@ on:
     branches:
       - feat/festio-android-apk
       - fix/android-launcher-crash
+      - fix/android-twa-quality-crash
       - main
     paths:
       - 'android/**'
