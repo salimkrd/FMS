@@ -17,6 +17,7 @@ import { FestivalLogo, FestivalStatusBadge } from '@/components/domain/FestivalB
 import { FestioPlatformBadge } from '@/components/brand/FestioLogo';
 import { buildThemeCssVariables, resolveEffectiveEnabledLocales } from '@/domain/publicI18n';
 import { collectThemeFontNames, festivalFontStylesheet } from '@/domain/festivalFonts';
+import { resolveActiveParticipantDestination } from '@/lib/activeSessionRedirect';
 import './participant-login.css';
 
 export default function ParticipantLoginPage() {
@@ -30,6 +31,18 @@ export default function ParticipantLoginPage() {
   const cssVars = useMemo(() => buildThemeCssVariables(theme), [theme]);
   const enabledLocales = useMemo(() => resolveEffectiveEnabledLocales(theme), [theme]);
   const themeFontsKey = useMemo(() => collectThemeFontNames(theme).join('|'), [theme]);
+
+  useEffect(() => {
+    let active = true;
+    resolveActiveParticipantDestination(scopedHeaders()).then((isAuthenticated) => {
+      if (active && isAuthenticated) {
+        router.replace(portalUrls.participantPortal);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [router, portalUrls.participantPortal, scopedHeaders]);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;

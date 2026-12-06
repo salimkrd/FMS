@@ -1,7 +1,7 @@
 'use client';
 
 import '@/app/public/public.css';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -26,6 +26,7 @@ import { FestivalLogo, FestivalStatusBadge } from '@/components/domain/FestivalB
 import { FestioPlatformBadge } from '@/components/brand/FestioLogo';
 import { formatPublicFestivalDates } from '@/components/layout/PublicIcon';
 import { auth } from '@/lib/firebase/client';
+import { resolveActiveStaffDestination } from '@/lib/activeSessionRedirect';
 
 export function FestivalThemedLoginPage() {
   const router = useRouter();
@@ -69,6 +70,21 @@ export function FestivalThemedLoginPage() {
   );
 
   const heroBgClass = festivalScope.isLegacyRoot ? 'hero-ruby-bg' : 'client-hero-bg';
+
+  useEffect(() => {
+    if (searchParams.get('error')) return;
+    let active = true;
+    resolveActiveStaffDestination({
+      expectedFestivalSlug: festivalScope.isLegacyRoot ? undefined : festivalScope.slug,
+    }).then((destination) => {
+      if (active && destination) {
+        router.replace(destination);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [router, searchParams, festivalScope.isLegacyRoot, festivalScope.slug]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -22,6 +22,7 @@ import { FestivalLogo, FestivalStatusBadge } from '@/components/domain/FestivalB
 import { FestioPlatformBadge } from '@/components/brand/FestioLogo';
 import { auth } from '@/lib/firebase/client';
 import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import { resolveActiveStaffDestination } from '@/lib/activeSessionRedirect';
 import './staff-login.css';
 
 function StaffLoginForm() {
@@ -35,6 +36,19 @@ function StaffLoginForm() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    if (searchParams.get('error')) return;
+    let active = true;
+    resolveActiveStaffDestination().then((destination) => {
+      if (active && destination) {
+        router.replace(destination);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [router, searchParams]);
 
   useEffect(() => {
     const emailParam = searchParams.get('email');

@@ -189,6 +189,7 @@ export async function POST(
       if (result.resultStatus !== 'READY_TO_PUBLISH') {
         return NextResponse.json({ error: 'Validation Error: Result is not ready for publication.' }, { status: 400 });
       }
+      const markAnnounced = body.markAnnounced === true;
       const resultRanks = Array.isArray(result.ranks) ? result.ranks : [];
       const outcome = await PointsLedgerService.publishResultPoints({
         resultId: id,
@@ -202,9 +203,48 @@ export async function POST(
         scoringProfileId: typeof result.scoringProfileId === 'string' ? result.scoringProfileId : undefined,
         scoringProfileVersion: typeof result.scoringProfileVersion === 'number' ? result.scoringProfileVersion : undefined,
         adminIdToken,
-        scope
+        scope,
+        markAnnounced
       });
       return NextResponse.json(outcome, { status: 200 });
+    }
+
+    if (body.action === 'ANNOUNCE') {
+      if (!['READY_TO_PUBLISH', 'PUBLISHED'].includes(result.resultStatus)) {
+        return NextResponse.json(
+          { error: 'Validation Error: Result must be confirmed before it can be marked as announced.' },
+          { status: 400 }
+        );
+      }
+      const announcedAt = new Date().toISOString();
+      await resultRef.update({
+        announced: true,
+        announcedAt,
+        announcedBy: adminUser.uid,
+        updatedAt: announcedAt
+      });
+      return NextResponse.json({
+        success: true,
+        announced: true,
+        announcedAt,
+        announcedBy: adminUser.uid
+      }, { status: 200 });
+    }
+
+    if (body.action === 'UNANNOUNCE') {
+      const updatedAt = new Date().toISOString();
+      await resultRef.update({
+        announced: false,
+        announcedAt: null,
+        announcedBy: null,
+        updatedAt
+      });
+      return NextResponse.json({
+        success: true,
+        announced: false,
+        announcedAt: null,
+        announcedBy: null
+      }, { status: 200 });
     }
 
     if (body.action === 'UNPUBLISH') {
@@ -230,7 +270,7 @@ export async function POST(
     }
 
     return NextResponse.json(
-      { error: 'Validation Error: action must be CONFIRM, PUBLISH, or UNPUBLISH.' },
+      { error: 'Validation Error: action must be CONFIRM, PUBLISH, UNPUBLISH, ANNOUNCE, or UNANNOUNCE.' },
       { status: 400 }
     );
   } catch (error) {

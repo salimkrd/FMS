@@ -31,6 +31,7 @@ function shouldNeverIntercept(request, url) {
     url.pathname.startsWith('/api/') ||
     url.pathname.startsWith('/_next/image') ||
     url.pathname.startsWith('/_next/webpack-hmr') ||
+    url.pathname.startsWith('/_next/turbopack-hmr') ||
     url.pathname === '/sw.js' ||
     url.pathname === '/manifest.webmanifest'
   ) {

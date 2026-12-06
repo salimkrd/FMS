@@ -36,6 +36,7 @@ export class PointsLedgerService {
     }>;
     adminIdToken: string;
     scope?: FestivalScopeTarget;
+    markAnnounced?: boolean;
   }): Promise<{ success: boolean; resultsPublished: number; entriesCommitted: number }> {
     if (!params.adminIdToken || typeof params.adminIdToken !== 'string') {
       throw new Error('Unauthorized: Admin ID token is required to commit points to the festival ledger.');
@@ -101,6 +102,11 @@ export class PointsLedgerService {
         publishedBy: adminUser.uid,
         scoringProfileId: stampedProfileId,
         scoringProfileVersion: stampedProfileVersion,
+        ...(params.markAnnounced === true ? {
+          announced: true,
+          announcedAt: publishedAt,
+          announcedBy: adminUser.uid,
+        } : {}),
       });
       await batch.commit();
       entriesCommitted += result.ranks.length;
@@ -132,6 +138,7 @@ export class PointsLedgerService {
     scoringProfileVersion?: number;
     adminIdToken: string;
     scope?: FestivalScopeTarget;
+    markAnnounced?: boolean;
   }): Promise<{ success: boolean; entriesCommitted: number }> {
     if (!params.adminIdToken || typeof params.adminIdToken !== 'string') {
       throw new Error('Unauthorized: Admin ID token is required to commit points to the festival ledger.');
@@ -205,6 +212,11 @@ export class PointsLedgerService {
       publishedBy: adminUser.uid,
       scoringProfileId: stampedProfileId,
       scoringProfileVersion: stampedProfileVersion,
+      ...(params.markAnnounced === true ? {
+        announced: true,
+        announcedAt: publishedAt,
+        announcedBy: adminUser.uid,
+      } : {}),
     });
 
     await batch.commit();
@@ -257,6 +269,9 @@ export class PointsLedgerService {
     batch.update(resultRef, {
       resultStatus: 'REVISION_REQUIRED',
       publishedDate: null,
+      announced: false,
+      announcedAt: null,
+      announcedBy: null,
       reversedAt,
       reversedBy: adminUser.uid
     });

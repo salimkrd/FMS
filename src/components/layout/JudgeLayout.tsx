@@ -6,6 +6,7 @@ import { ShieldCheck, LogOut, Lock } from 'lucide-react';
 import { useFest } from '@/context/FestContext';
 import { FestivalLogo, FestivalStatusBadge } from '@/components/domain/FestivalBrand';
 import { FestioPlatformBadge } from '@/components/brand/FestioLogo';
+import { clearJudgeSession } from '@/lib/activeSessionRedirect';
 
 interface JudgeLayoutProps {
   children: React.ReactNode;
@@ -61,6 +62,7 @@ export const JudgeLayout: React.FC<JudgeLayoutProps> = ({
 
             <Link
               href={portalUrls.judgeLogin}
+              onClick={() => clearJudgeSession()}
               aria-label="Exit Jury Session"
               className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[#475569] transition-colors hover:bg-[#EEF2FF] hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]"
               title="Exit Jury Session"

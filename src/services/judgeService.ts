@@ -795,6 +795,9 @@ export class JudgeService {
       stageName: competition.stageName || 'Main Stage',
       marksStatus: 'COMPLETE',
       resultStatus: 'READY_FOR_REVIEW',
+      announced: false,
+      announcedAt: null,
+      announcedBy: null,
       ranks,
       posterReleased: false,
       updatedAt: new Date().toISOString()

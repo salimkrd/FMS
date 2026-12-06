@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { useFest } from '@/context/FestContext';
 import { PublicFooter } from '@/components/layout/PublicFooter';
 import { PublicIcon, formatPublicFestivalDates } from '@/components/layout/PublicIcon';
+import { SmartParticipantLoginLink, SmartStaffLoginLink } from '@/components/auth/SmartLoginLink';
 import {
   PUBLIC_I18N,
   buildThemeCssVariables,
@@ -288,7 +289,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
                 </span>
               </div>
 
-              <Link
+              <SmartParticipantLoginLink
                 href={portalUrls.participantLogin}
                 aria-label={t.participantLogin}
                 title={t.participantLogin}
@@ -300,7 +301,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
                 }}
               >
                 <UserRound className="w-4 h-4 sm:w-5 sm:h-5" aria-hidden="true" />
-              </Link>
+              </SmartParticipantLoginLink>
             </div>
           </div>
         </div>
@@ -349,8 +350,9 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
                 Public schedules, live scoreboards, and results will appear here once published.
               </p>
               <div className="pt-2">
-                <Link
-                  href="/login"
+                <SmartStaffLoginLink
+                  href={portalUrls.login || '/login'}
+                  expectedFestivalSlug={festivalScope.isLegacyRoot ? undefined : festivalScope.slug}
                   className="inline-flex items-center justify-center rounded-xl px-5 py-2.5 text-xs font-bold uppercase tracking-wider transition-opacity hover:opacity-90"
                   style={{
                     backgroundColor: 'var(--fest-accent, #FDBF0F)',
@@ -358,7 +360,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
                   }}
                 >
                   Organizer &amp; Staff Login
-                </Link>
+                </SmartStaffLoginLink>
               </div>
             </div>
           </div>

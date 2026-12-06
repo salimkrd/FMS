@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
-import { getAdminDb } from './lib/firebase/admin';
 import { isLegacyRootFestivalEnabled } from './lib/firebase/festivalScope';
 import { CANONICAL_ORIGIN } from './lib/seo';
 
@@ -85,6 +84,7 @@ export async function proxy(request: NextRequest) {
   }
 
   try {
+    const { getAdminDb } = await import('./lib/firebase/admin');
     const db = getAdminDb();
     if (!db) {
       return NextResponse.json(

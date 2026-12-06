@@ -1,12 +1,13 @@
 'use client';
 
-import React, { useState, Suspense } from 'react';
+import React, { useEffect, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { ShieldCheck, Lock, Key, ArrowRight, AlertCircle, ArrowLeft } from 'lucide-react';
 import { useFest } from '@/context/FestContext';
 import { FestivalLogo, FestivalStatusBadge } from '@/components/domain/FestivalBrand';
 import { FestioLogo, FestioPlatformBadge } from '@/components/brand/FestioLogo';
+import { resolveActiveJudgeDestination } from '@/lib/activeSessionRedirect';
 import styles from '@/components/landing/landing.module.css';
 
 function JudgeLoginForm() {
@@ -23,6 +24,21 @@ function JudgeLoginForm() {
   const [sessionSecret, setSessionSecret] = useState(urlSecret);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (urlCode || urlSecret || urlCompId) return;
+    let active = true;
+    resolveActiveJudgeDestination(scopedHeaders()).then((session) => {
+      if (active && session) {
+        router.replace(
+          `${portalUrls.judgeMarking}?assignmentId=${encodeURIComponent(session.assignmentId)}&competitionId=${encodeURIComponent(session.competitionId)}`
+        );
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [urlCode, urlSecret, urlCompId, router, portalUrls.judgeMarking, scopedHeaders]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

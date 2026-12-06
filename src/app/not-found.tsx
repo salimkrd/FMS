@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { ArrowLeft, Compass } from 'lucide-react';
 import { FestioLogo } from '@/components/brand/FestioLogo';
+import { SmartStaffLoginLink } from '@/components/auth/SmartLoginLink';
 import { FESTIO_BRAND } from '@/lib/brand';
 import { NOINDEX_ROBOTS } from '@/lib/seo';
 import styles from '@/components/landing/landing.module.css';
@@ -24,12 +25,12 @@ export default function NotFound() {
           >
             <FestioLogo variant="horizontal" size="md" />
           </Link>
-          <Link
+          <SmartStaffLoginLink
             href="/login"
             className="inline-flex items-center justify-center h-10 px-4 rounded-xl border border-[#C7D2FE] bg-[#F8FAFF] text-sm font-semibold text-[#1E1B4B] hover:bg-[#E0E7FF] transition-colors whitespace-nowrap"
           >
             Portal Login
-          </Link>
+          </SmartStaffLoginLink>
         </div>
       </header>
 
@@ -55,12 +56,12 @@ export default function NotFound() {
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               Back to FESTIO Home
             </Link>
-            <Link
+            <SmartStaffLoginLink
               href="/login"
               className="inline-flex items-center justify-center h-11 px-5 rounded-xl border border-[#C7D2FE] bg-white text-sm font-semibold text-[#1E1B4B] hover:bg-[#EEF2FF] transition-colors"
             >
               Open Portal Login
-            </Link>
+            </SmartStaffLoginLink>
           </div>
         </div>
       </main>

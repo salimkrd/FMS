@@ -151,8 +151,9 @@ interface FestContextType {
   resultsSyncState: 'loading' | 'ready' | 'error' | 'idle';
   topScorersSyncState: 'loading' | 'ready' | 'error' | 'idle';
   pointsLedger: PointsLedgerEntry[];
-  publishResult: (resultId: string) => Promise<void>;
+  publishResult: (resultId: string, options?: { markAnnounced?: boolean }) => Promise<void>;
   unpublishResult: (resultId: string, reason?: string) => Promise<void>;
+  setResultAnnounced: (resultId: string, announced: boolean) => Promise<void>;
   updateResultStatus: (resultId: string, status: ResultStatus) => void;
   confirmResultPositionsAndGrades: (resultId: string, ranks: ResultRank[]) => Promise<void>;
   updatePosterConfig: (resultId: string, config: PosterConfig, release?: boolean) => Promise<void>;
@@ -709,6 +710,9 @@ function readStoredResult(id: string, data: DocumentData): CompetitionResult {
     marksStatus: data.marksStatus === 'PARTIAL' ? 'PARTIAL' : 'COMPLETE',
     resultStatus: data.resultStatus,
     publishedDate: data.publishedDate === null ? undefined : (data.publishedDate || data.publishedAt),
+    announced: data.announced === true,
+    announcedAt: typeof data.announcedAt === 'string' && data.announcedAt ? data.announcedAt : undefined,
+    announcedBy: typeof data.announcedBy === 'string' && data.announcedBy ? data.announcedBy : undefined,
     posterReleased: false,
     ranks: Array.isArray(data.ranks) ? data.ranks.map((rank: DocumentData) => ({
       rank: [1, 2, 3].includes(rank.rank) ? rank.rank : null,
@@ -3407,7 +3411,7 @@ export function FestProvider({
 
   const postAdminResultAction = async (
     resultId: string,
-    action: 'CONFIRM' | 'PUBLISH' | 'UNPUBLISH',
+    action: 'CONFIRM' | 'PUBLISH' | 'UNPUBLISH' | 'ANNOUNCE' | 'UNANNOUNCE',
     payload: Record<string, unknown> = {}
   ) => {
     const user = auth?.currentUser;
@@ -3453,9 +3457,13 @@ export function FestProvider({
   };
 
   // Official Result Publication: Commits points to Points Ledger and updates team championship points
-  const publishResult = async (resultId: string) => {
+  const publishResult = async (resultId: string, options?: { markAnnounced?: boolean }) => {
     if (!isIsolatedDemoOrTest && db) {
-      await postAdminResultAction(resultId, 'PUBLISH');
+      await postAdminResultAction(
+        resultId,
+        'PUBLISH',
+        options?.markAnnounced ? { markAnnounced: true } : {}
+      );
       return;
     }
 
@@ -3509,16 +3517,45 @@ export function FestProvider({
     }));
 
     // 3. Mark result as published
+    const announcedAt = options?.markAnnounced ? new Date().toISOString() : undefined;
     setResults(prev => prev.map(r => {
       if (r.id === resultId) {
         return {
           ...r,
           resultStatus: 'PUBLISHED',
-          publishedDate: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+          publishedDate: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+          ...(options?.markAnnounced ? { announced: true, announcedAt } : {})
         };
       }
       return r;
     }));
+  };
+
+  const setResultAnnounced = async (resultId: string, announced: boolean) => {
+    if (!isIsolatedDemoOrTest && db) {
+      const response = await postAdminResultAction(resultId, announced ? 'ANNOUNCE' : 'UNANNOUNCE');
+      setResults(prev => prev.map(r => r.id === resultId
+        ? {
+            ...r,
+            announced,
+            announcedAt: typeof response.announcedAt === 'string' ? response.announcedAt : undefined,
+            announcedBy: typeof response.announcedBy === 'string' ? response.announcedBy : undefined,
+          }
+        : r
+      ));
+      return;
+    }
+
+    const now = new Date().toISOString();
+    setResults(prev => prev.map(r => r.id === resultId
+      ? {
+          ...r,
+          announced,
+          announcedAt: announced ? now : undefined,
+          announcedBy: announced ? 'demo-admin' : undefined,
+        }
+      : r
+    ));
   };
 
   // Result Unpublishing / Revision Reversal
@@ -3554,7 +3591,10 @@ export function FestProvider({
         return {
           ...r,
           resultStatus: 'REVISION_REQUIRED',
-          publishedDate: undefined
+          publishedDate: undefined,
+          announced: false,
+          announcedAt: undefined,
+          announcedBy: undefined
         };
       }
       return r;
@@ -3688,6 +3728,7 @@ export function FestProvider({
         pointsLedger,
         publishResult,
         unpublishResult,
+        setResultAnnounced,
         updateResultStatus,
         confirmResultPositionsAndGrades,
         updatePosterConfig,

@@ -21,20 +21,39 @@ import {
   ShieldAlert,
   Trophy,
   FileCheck,
-  Send
+  Send,
+  Megaphone
 } from 'lucide-react';
 import Link from 'next/link';
 
+const canTrackAnnouncement = (status: ResultStatus) =>
+  status === 'READY_TO_PUBLISH' || status === 'PUBLISHED';
+
+const formatAnnouncementTime = (iso?: string) => {
+  if (!iso) return null;
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+};
+
 export default function ResultManagementPage() {
-  const { results, resultsSyncState, publishResult, unpublishResult, confirmResultPositionsAndGrades, festCol, portalUrls } = useFest();
+  const { results, resultsSyncState, publishResult, unpublishResult, setResultAnnounced, confirmResultPositionsAndGrades, festCol, portalUrls } = useFest();
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [announcementFilter, setAnnouncementFilter] = useState<'ALL' | 'NOT_ANNOUNCED' | 'ANNOUNCED'>('ALL');
   const [selectedResult, setSelectedResult] = useState<CompetitionResult | null>(null);
   const [publishConfirmResult, setPublishConfirmResult] = useState<CompetitionResult | null>(null);
+  const [markAnnouncedOnPublish, setMarkAnnouncedOnPublish] = useState(false);
   const [posterStudioResult, setPosterStudioResult] = useState<CompetitionResult | null>(null);
   const [actionError, setActionError] = useState('');
   const [savingResult, setSavingResult] = useState(false);
+  const [announcingResultId, setAnnouncingResultId] = useState<string | null>(null);
   const [codeLettersByRegistration, setCodeLettersByRegistration] = useState<Record<string, string>>({});
 
   const filteredResults = results.filter(r => {
@@ -42,12 +61,18 @@ export default function ResultManagementPage() {
     const matchesSearch = !term || r.competitionName.toLowerCase().includes(term) ||
                           r.competitionCode.toLowerCase().includes(term) || r.categoryName.toLowerCase().includes(term);
     const matchesStatus = statusFilter === 'ALL' || r.resultStatus === statusFilter;
-    return matchesSearch && matchesStatus;
+    const matchesAnnouncement =
+      announcementFilter === 'ALL' ||
+      (announcementFilter === 'ANNOUNCED' && r.announced === true) ||
+      (announcementFilter === 'NOT_ANNOUNCED' && canTrackAnnouncement(r.resultStatus) && !r.announced);
+    return matchesSearch && matchesStatus && matchesAnnouncement;
   });
 
   const reviewCount = results.filter(r => r.resultStatus === 'READY_FOR_REVIEW' || r.resultStatus === 'REVISION_REQUIRED').length;
   const readyToPublishCount = results.filter(r => r.resultStatus === 'READY_TO_PUBLISH').length;
   const publishedCount = results.filter(r => r.resultStatus === 'PUBLISHED').length;
+  const announcedCount = results.filter(r => r.announced === true).length;
+  const pendingAnnouncementCount = results.filter(r => canTrackAnnouncement(r.resultStatus) && !r.announced).length;
 
   // Keep open dialogs aligned with Firestore snapshots from other admin sessions.
   useEffect(() => {
@@ -88,19 +113,47 @@ export default function ResultManagementPage() {
     return () => unsubscribe();
   }, [selectedResult?.competitionId, festCol]);
 
+  const openPublishConfirm = (res: CompetitionResult) => {
+    setMarkAnnouncedOnPublish(Boolean(res.announced));
+    setPublishConfirmResult(res);
+  };
+
   const handleConfirmPublish = async () => {
     if (publishConfirmResult) {
       setSavingResult(true);
       setActionError('');
       try {
-        await publishResult(publishConfirmResult.id);
+        await publishResult(publishConfirmResult.id, { markAnnounced: markAnnouncedOnPublish });
         setPublishConfirmResult(null);
+        setMarkAnnouncedOnPublish(false);
       } catch (error) {
         setActionError(error instanceof Error ? error.message : 'Could not publish the result.');
       } finally {
         setSavingResult(false);
       }
     }
+  };
+
+  const handleToggleAnnounced = async (result: CompetitionResult) => {
+    setAnnouncingResultId(result.id);
+    setActionError('');
+    try {
+      await setResultAnnounced(result.id, !result.announced);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Could not update announcement status.');
+    } finally {
+      setAnnouncingResultId(null);
+    }
+  };
+
+  const getAnnouncementBadge = (res: CompetitionResult) => {
+    if (res.announced) {
+      return <Badge variant="purple" size="sm" dot>Announced</Badge>;
+    }
+    if (canTrackAnnouncement(res.resultStatus)) {
+      return <Badge variant="warning" size="sm">Not Announced</Badge>;
+    }
+    return <span className="text-[11px] text-[#64748B]">—</span>;
   };
 
   const getResultStatusBadge = (st: ResultStatus) => {
@@ -192,7 +245,7 @@ export default function ResultManagementPage() {
           <div className="flex min-w-0 items-start gap-2">
             <FileCheck className="w-4 h-4 text-[#2563EB] shrink-0" />
             <span>
-              <strong>Publication Lifecycle:</strong> 1. Judge submits marks → 2. Ready for Review → 3. Admin confirms ranks → 4. Admin publishes → 5. Team points update in ledger.
+              <strong>Publication Lifecycle:</strong> 1. Judge submits marks → 2. Ready for Review → 3. Admin confirms ranks → 4. Track stage announcement &amp; Publish → 5. Team points update in ledger.
             </span>
           </div>
           <span className="text-[11px] font-semibold text-[#2563EB]">Idempotent Points Ledger Protected</span>
@@ -226,11 +279,21 @@ export default function ResultManagementPage() {
               <option value="AWAITING_MARKS">Awaiting Marks</option>
               <option value="DRAFT">Drafts</option>
             </select>
+            <select
+              aria-label="Filter by Announcement Status"
+              value={announcementFilter}
+              onChange={(e) => setAnnouncementFilter(e.target.value as 'ALL' | 'NOT_ANNOUNCED' | 'ANNOUNCED')}
+              className="min-h-11 w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 text-sm font-semibold text-[#0F172A] outline-none transition focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100 sm:w-auto"
+            >
+              <option value="ALL">All Announcements</option>
+              <option value="NOT_ANNOUNCED">Not Announced ({pendingAnnouncementCount})</option>
+              <option value="ANNOUNCED">Announced ({announcedCount})</option>
+            </select>
           </div>
         </div>
 
         {/* Results overview */}
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
           <div className="flex min-w-0 items-center justify-between rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-sm sm:p-4">
             <div className="min-w-0"><span className="text-[10px] font-bold uppercase tracking-wider text-[#64748B] sm:text-xs">Total results</span><h3 className="mt-1 text-2xl font-bold tabular-nums text-[#0F172A]">{results.length}</h3></div>
             <div className="ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600 sm:h-10 sm:w-10"><Trophy className="h-5 w-5" /></div>
@@ -246,6 +309,14 @@ export default function ResultManagementPage() {
           <div className="flex min-w-0 items-center justify-between rounded-xl border border-emerald-200 bg-white p-3.5 shadow-sm sm:p-4">
             <div className="min-w-0"><span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 sm:text-xs">Published</span><h3 className="mt-1 text-2xl font-bold tabular-nums text-emerald-700">{publishedCount}</h3></div>
             <div className="ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 sm:h-10 sm:w-10"><CheckCircle2 className="h-5 w-5" /></div>
+          </div>
+          <div className="col-span-2 flex min-w-0 items-center justify-between rounded-xl border border-purple-200 bg-white p-3.5 shadow-sm sm:p-4 lg:col-span-1">
+            <div className="min-w-0">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700 sm:text-xs">Announced</span>
+              <h3 className="mt-1 text-2xl font-bold tabular-nums text-purple-700">{announcedCount}</h3>
+              <p className="mt-0.5 text-[11px] font-medium text-[#64748B]">{pendingAnnouncementCount} pending</p>
+            </div>
+            <div className="ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-purple-50 text-purple-600 sm:h-10 sm:w-10"><Megaphone className="h-5 w-5" /></div>
           </div>
         </div>
 
@@ -285,17 +356,39 @@ export default function ResultManagementPage() {
                 <div className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-3">
                   <div><span className="block text-[10px] font-semibold uppercase tracking-wide text-[#64748B]">Marks</span><Badge variant={res.marksStatus === 'COMPLETE' ? 'success' : 'warning'} size="sm">{res.marksStatus}</Badge></div>
                   <div><span className="block text-[10px] font-semibold uppercase tracking-wide text-[#64748B]">Published</span><span className="mt-1 block text-xs font-medium text-[#334155]">{res.publishedDate || 'Not yet published'}</span></div>
+                  <div className="col-span-2 flex items-center justify-between border-t border-slate-200 pt-2">
+                    <span className="text-[10px] font-semibold uppercase tracking-wide text-[#64748B]">Announcement</span>
+                    <div className="text-right">
+                      {getAnnouncementBadge(res)}
+                      {res.announced && formatAnnouncementTime(res.announcedAt) && (
+                        <span className="mt-0.5 block text-[10px] text-[#64748B]">{formatAnnouncementTime(res.announcedAt)}</span>
+                      )}
+                    </div>
+                  </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <Button variant="outline" size="sm" className="w-full" leftIcon={<Eye className="h-3.5 w-3.5" />} onClick={() => setSelectedResult(res)}>Review details</Button>
                   {res.resultStatus === 'PUBLISHED' ? (
                     <Button variant="outline" size="sm" className="w-full" leftIcon={<RotateCcw className="h-3.5 w-3.5 text-red-600" />} onClick={() => void handleUnpublish(res.id, 'Admin unpublish from Results card')} disabled={savingResult} isLoading={savingResult}>Unpublish</Button>
                   ) : res.resultStatus === 'READY_TO_PUBLISH' ? (
-                    <Button variant="primary" size="sm" className="w-full" leftIcon={<CheckCircle2 className="h-3.5 w-3.5" />} onClick={() => setPublishConfirmResult(res)} disabled={savingResult}>Publish</Button>
+                    <Button variant="primary" size="sm" className="w-full" leftIcon={<CheckCircle2 className="h-3.5 w-3.5" />} onClick={() => openPublishConfirm(res)} disabled={savingResult}>Publish</Button>
                   ) : res.resultStatus === 'READY_FOR_REVIEW' || res.resultStatus === 'REVISION_REQUIRED' ? (
                     <Button variant="secondary" size="sm" className="w-full" leftIcon={<FileCheck className="h-3.5 w-3.5" />} onClick={() => setSelectedResult(res)} disabled={savingResult}>Audit &amp; confirm</Button>
                   ) : (
                     <span className="flex items-center justify-center rounded-lg border border-dashed border-[#CBD5E1] px-2 text-center text-[11px] text-[#64748B]">Awaiting marks</span>
+                  )}
+                  {canTrackAnnouncement(res.resultStatus) && (
+                    <Button
+                      variant={res.announced ? 'outline' : 'secondary'}
+                      size="sm"
+                      className="col-span-2 w-full"
+                      leftIcon={<Megaphone className={`h-3.5 w-3.5 ${res.announced ? 'text-purple-600' : 'text-[#2563EB]'}`} />}
+                      onClick={() => void handleToggleAnnounced(res)}
+                      disabled={savingResult || announcingResultId === res.id}
+                      isLoading={announcingResultId === res.id}
+                    >
+                      {res.announced ? 'Unmark Announced' : 'Mark Announced'}
+                    </Button>
                   )}
                 </div>
               </article>
@@ -312,13 +405,14 @@ export default function ResultManagementPage() {
                   <th className="px-5 py-3 text-center">Type</th>
                   <th className="py-3 px-6 text-center">Marks Status</th>
                   <th className="py-3 px-6 text-center">Result Status</th>
+                  <th className="py-3 px-6 text-center">Announcement</th>
                   <th className="py-3 px-6">Published Date</th>
                   <th className="px-5 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E1E7EF]">
                 {filteredResults.length === 0 ? (
-                  <tr><td colSpan={7} className="px-6 py-14 text-center">
+                  <tr><td colSpan={8} className="px-6 py-14 text-center">
                     <Trophy className="mx-auto mb-2 h-8 w-8 text-slate-300" />
                     <p className="text-sm font-semibold text-[#0F172A]">{resultsSyncState === 'loading' ? 'Loading results…' : 'No results found'}</p>
                     <p className="mt-1 text-xs text-[#64748B]">{results.length === 0 ? 'Results will appear here after judge submissions are completed.' : 'No competitions match the current search or publication filter.'}</p>
@@ -352,6 +446,14 @@ export default function ResultManagementPage() {
                     <td className="py-4 px-6 text-center">
                       {getResultStatusBadge(res.resultStatus)}
                     </td>
+                    <td className="py-4 px-6 text-center">
+                      <div className="flex flex-col items-center gap-1">
+                        {getAnnouncementBadge(res)}
+                        {res.announced && formatAnnouncementTime(res.announcedAt) && (
+                          <span className="text-[10px] text-[#64748B]">{formatAnnouncementTime(res.announcedAt)}</span>
+                        )}
+                      </div>
+                    </td>
                     <td className="px-5 py-4 text-[#64748B]">
                       {res.publishedDate || 'Not yet published'}
                     </td>
@@ -366,6 +468,19 @@ export default function ResultManagementPage() {
                         >
                           Review &amp; Verify
                         </Button>
+
+                        {canTrackAnnouncement(res.resultStatus) && (
+                          <Button
+                            variant={res.announced ? 'outline' : 'secondary'}
+                            size="sm"
+                            leftIcon={<Megaphone className={`w-3.5 h-3.5 ${res.announced ? 'text-purple-600' : 'text-[#2563EB]'}`} />}
+                            onClick={() => void handleToggleAnnounced(res)}
+                            disabled={savingResult || announcingResultId === res.id}
+                            isLoading={announcingResultId === res.id}
+                          >
+                            {res.announced ? 'Unmark Announced' : 'Mark Announced'}
+                          </Button>
+                        )}
 
                         {/* Publish / Unpublish Button */}
                         {res.resultStatus === 'PUBLISHED' ? (
@@ -383,7 +498,7 @@ export default function ResultManagementPage() {
                             variant="primary"
                             size="sm"
                             leftIcon={<CheckCircle2 className="w-3.5 h-3.5" />}
-                            onClick={() => setPublishConfirmResult(res)}
+                            onClick={() => openPublishConfirm(res)}
                           >
                             Publish Result
                           </Button>
@@ -446,13 +561,26 @@ export default function ResultManagementPage() {
                     Confirm Positions &amp; Grades
                   </Button>
                 )}
+                {selectedResult && canTrackAnnouncement(selectedResult.resultStatus) && (
+                  <Button
+                    variant={selectedResult.announced ? 'outline' : 'secondary'}
+                    size="sm"
+                    leftIcon={<Megaphone className={`w-4 h-4 ${selectedResult.announced ? 'text-purple-600' : 'text-[#2563EB]'}`} />}
+                    onClick={() => void handleToggleAnnounced(selectedResult)}
+                    disabled={savingResult || announcingResultId === selectedResult.id}
+                    isLoading={announcingResultId === selectedResult.id}
+                    className="w-full sm:w-auto"
+                  >
+                    {selectedResult.announced ? 'Unmark Announced' : 'Mark Announced'}
+                  </Button>
+                )}
                 {selectedResult && selectedResult.resultStatus === 'READY_TO_PUBLISH' && (
                   <Button
                     variant="primary"
                     size="sm"
                     leftIcon={<CheckCircle2 className="w-4 h-4" />}
                     onClick={() => {
-                      setPublishConfirmResult(selectedResult);
+                      openPublishConfirm(selectedResult);
                       setSelectedResult(null);
                     }}
                     disabled={savingResult}
@@ -480,7 +608,7 @@ export default function ResultManagementPage() {
         >
           {selectedResult && (
             <div className="space-y-4">
-              <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#E2E8F0] bg-slate-50 p-3.5 text-xs sm:grid-cols-3 sm:p-4">
+              <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#E2E8F0] bg-slate-50 p-3.5 text-xs sm:grid-cols-4 sm:p-4">
                 <div>
                   <span className="text-[#526070] font-medium block">Adjudication Category:</span>
                   <span className="font-bold text-[#111111]">{selectedResult.categoryName} ({selectedResult.type === 'SOLO' ? 'Individual' : 'Group'})</span>
@@ -492,6 +620,15 @@ export default function ResultManagementPage() {
                 <div>
                   <span className="text-[#526070] font-medium block">Publication State:</span>
                   {getResultStatusBadge(selectedResult.resultStatus)}
+                </div>
+                <div>
+                  <span className="text-[#526070] font-medium block">Announcement:</span>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                    {getAnnouncementBadge(selectedResult)}
+                    {selectedResult.announced && formatAnnouncementTime(selectedResult.announcedAt) && (
+                      <span className="text-[11px] text-[#64748B]">{formatAnnouncementTime(selectedResult.announcedAt)}</span>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -587,13 +724,25 @@ export default function ResultManagementPage() {
         {/* Confirmation Modal for Publish Action */}
         <Modal
           isOpen={!!publishConfirmResult}
-          onClose={() => setPublishConfirmResult(null)}
+          onClose={() => {
+            setPublishConfirmResult(null);
+            setMarkAnnouncedOnPublish(false);
+          }}
           title="Confirm Official Result Publication"
           description="This action commits points to the official championship ledger and releases verified rankings to the public website."
           maxWidth="md"
           footer={
             <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:items-center sm:justify-end">
-              <Button variant="outline" size="sm" className="w-full sm:w-auto" onClick={() => setPublishConfirmResult(null)} disabled={savingResult}>
+              <Button
+                variant="outline"
+                size="sm"
+                className="w-full sm:w-auto"
+                onClick={() => {
+                  setPublishConfirmResult(null);
+                  setMarkAnnouncedOnPublish(false);
+                }}
+                disabled={savingResult}
+              >
                 Cancel
               </Button>
               <Button variant="primary" size="sm" className="w-full sm:w-auto" onClick={() => void handleConfirmPublish()} disabled={savingResult} isLoading={savingResult} leftIcon={<CheckCircle2 className="w-4 h-4" />}>
@@ -620,6 +769,16 @@ export default function ResultManagementPage() {
                 <div>Type: <strong className="text-[#111111]">{publishConfirmResult.type === 'SOLO' ? 'Individual' : 'Group'}</strong></div>
                 <div>Verified entries: <strong className="text-[#0F172A]">{publishConfirmResult.ranks.length}</strong></div>
               </div>
+
+              <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-purple-200 bg-purple-50/60 px-3 py-2.5 text-xs font-semibold text-purple-950">
+                <input
+                  type="checkbox"
+                  checked={markAnnouncedOnPublish}
+                  onChange={(e) => setMarkAnnouncedOnPublish(e.target.checked)}
+                  className="h-4 w-4 rounded border-purple-300 text-purple-600 focus:ring-purple-500"
+                />
+                <span>Also mark as Announced on stage</span>
+              </label>
             </div>
           )}
         </Modal>

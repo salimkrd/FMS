@@ -230,6 +230,9 @@ export interface CompetitionResult {
   marksStatus: 'COMPLETE' | 'PARTIAL';
   resultStatus: ResultStatus; // 'DRAFT' | 'AWAITING_MARKS' | 'READY_FOR_REVIEW' | 'READY_TO_PUBLISH' | 'PUBLISHED' | 'REVISION_REQUIRED'
   publishedDate?: string;
+  announced?: boolean;
+  announcedAt?: string;
+  announcedBy?: string;
   ranks: ResultRank[];
   posterReleased: boolean;
   posterConfig?: PosterConfig;

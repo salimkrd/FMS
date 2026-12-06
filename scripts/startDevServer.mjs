@@ -50,10 +50,12 @@ for (let i = 0; i < rawArgs.length; i += 1) {
   extraArgs.push(arg);
 }
 
+const hasBundlerFlag = extraArgs.includes('--webpack') || extraArgs.includes('--turbopack');
+
 const nextArgs = [
   nextBin,
   'dev',
-  '--webpack',
+  ...(hasBundlerFlag ? [] : ['--turbopack']),
   '--hostname',
   hostname,
   '--port',

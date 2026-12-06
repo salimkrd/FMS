@@ -160,6 +160,7 @@ export default function PlatformLandingPage() {
                   <TrackedLink
                     href="/login"
                     useNextLink
+                    redirectActiveSession
                     eventName="login_click"
                     location="hero"
                     className="inline-flex items-center justify-center gap-2 h-12 px-6 rounded-xl bg-gradient-to-r from-[#4F46E5] to-[#2563EB] text-sm font-semibold text-white hover:from-[#4338CA] hover:to-[#1D4ED8] transition-all shadow-[0_12px_28px_-10px_rgba(79,70,229,0.55)] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] focus-visible:ring-offset-2"
@@ -300,6 +301,7 @@ export default function PlatformLandingPage() {
                     <TrackedLink
                       href="/login"
                       useNextLink
+                      redirectActiveSession
                       eventName="login_click"
                       location="contact_section"
                       className="inline-flex items-center gap-2 text-sm font-bold text-[#4F46E5] hover:text-[#3730A3] transition-colors"
@@ -373,6 +375,7 @@ export default function PlatformLandingPage() {
               <TrackedLink
                 href="/login"
                 useNextLink
+                redirectActiveSession
                 eventName="login_click"
                 location="footer"
                 className="text-sm font-semibold text-[#334155] hover:text-[#4F46E5] transition-colors whitespace-nowrap"

@@ -260,6 +260,9 @@ export interface FirestoreResult {
   resultStatus: ResultStatus;
   publishedDate?: string;
   publishedBy?: string; // Admin UID
+  announced?: boolean;
+  announcedAt?: string | null;
+  announcedBy?: string | null;
   ranks: FirestoreResultRank[];
   posterReleased: boolean;
   posterConfig?: Record<string, unknown>;

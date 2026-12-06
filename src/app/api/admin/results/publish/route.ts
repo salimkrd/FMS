@@ -20,6 +20,8 @@ export async function POST(req: NextRequest) {
     const body: unknown = await req.json();
     const resultIds =
       body && typeof body === 'object' && 'resultIds' in body ? body.resultIds : undefined;
+    const markAnnounced =
+      Boolean(body && typeof body === 'object' && 'markAnnounced' in body && body.markAnnounced === true);
     if (
       !Array.isArray(resultIds) ||
       resultIds.length === 0 ||
@@ -62,7 +64,7 @@ export async function POST(req: NextRequest) {
       };
     });
 
-    const outcome = await PointsLedgerService.publishResultsPoints({ results, adminIdToken, scope });
+    const outcome = await PointsLedgerService.publishResultsPoints({ results, adminIdToken, scope, markAnnounced });
     return NextResponse.json(outcome, { status: 200 });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Internal Server Error';

@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useFest } from '@/context/FestContext';
 import { JudgeLayout } from '@/components/layout/JudgeLayout';
+import { clearJudgeSession } from '@/lib/activeSessionRedirect';
 import { calculateGrade } from '@/domain/scoring';
 import { isValidJudgeMarkText, isValidJudgeTotalMark } from '@/domain/judgeMarks';
 import { Button } from '@/components/ui/Button';
@@ -553,7 +554,7 @@ function JudgeMarkingContent() {
                 <p className="mt-1 text-xs leading-5">{sessionError}</p>
                 <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                   <Button size="sm" variant="outline" onClick={loadSession} isLoading={refreshing}>Retry sync</Button>
-                  <Link href={portalUrls.judgeLogin}><Button size="sm" variant="secondary">Return to Judge Login</Button></Link>
+                  <Link href={portalUrls.judgeLogin} onClick={() => clearJudgeSession()}><Button size="sm" variant="secondary">Return to Judge Login</Button></Link>
                 </div>
               </div>
             </div>

@@ -6,6 +6,7 @@ import { useFest } from '@/context/FestContext';
 import { formatPublicFestivalDates } from '@/components/layout/PublicIcon';
 import { SocialPlatformIcon, resolveActiveSocialLinks } from '@/components/layout/SocialMediaIcons';
 import { PUBLIC_I18N, isPublicSectionVisible } from '@/domain/publicI18n';
+import { SmartParticipantLoginLink, SmartStaffLoginLink } from '@/components/auth/SmartLoginLink';
 
 export const PublicFooter: React.FC = () => {
   const { theme, localizedTheme, activeLocale, portalUrls, festivalScope } = useFest();
@@ -110,12 +111,16 @@ export const PublicFooter: React.FC = () => {
               Portals &amp; Connect
             </p>
             <div className="flex flex-col gap-2 text-xs font-medium">
-              <Link href={portalUrls.participantLogin} className="opacity-80 hover:opacity-100 hover:text-[var(--fest-footer-accent,#FDBF0F)] transition-colors">
+              <SmartParticipantLoginLink href={portalUrls.participantLogin} className="opacity-80 hover:opacity-100 hover:text-[var(--fest-footer-accent,#FDBF0F)] transition-colors">
                 {t.participantLogin}
-              </Link>
-              <Link href={portalUrls.login} className="opacity-80 hover:opacity-100 hover:text-[var(--fest-footer-accent,#FDBF0F)] transition-colors">
+              </SmartParticipantLoginLink>
+              <SmartStaffLoginLink
+                href={portalUrls.login}
+                expectedFestivalSlug={festivalScope.isLegacyRoot ? undefined : festivalScope.slug}
+                className="opacity-80 hover:opacity-100 hover:text-[var(--fest-footer-accent,#FDBF0F)] transition-colors"
+              >
                 Staff &amp; Admin Portal
-              </Link>
+              </SmartStaffLoginLink>
             </div>
             {activeSocialLinks.length > 0 && (
               <nav aria-label="Social media links" className="flex flex-wrap items-center gap-2 pt-1 text-xs font-medium">

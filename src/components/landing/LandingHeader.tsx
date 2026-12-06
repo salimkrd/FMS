@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
 import { ArrowRight, Menu, X } from 'lucide-react';
 import { FestioLogo } from '@/components/brand/FestioLogo';
+import { SmartStaffLoginLink } from '@/components/auth/SmartLoginLink';
 import { trackContactClick, trackLoginClick } from '@/lib/analytics';
 
 const NAV_ITEMS = [
@@ -81,14 +81,14 @@ export function LandingHeader() {
           >
             Book Setup
           </a>
-          <Link
+          <SmartStaffLoginLink
             href="/login"
-            onClick={() => trackLoginClick('header')}
+            onBeforeNavigate={() => trackLoginClick('header')}
             className="inline-flex items-center justify-center gap-1.5 h-10 px-5 rounded-xl bg-gradient-to-r from-[#4F46E5] to-[#2563EB] text-sm font-semibold text-white hover:from-[#4338CA] hover:to-[#1D4ED8] transition-all shadow-[0_8px_20px_-8px_rgba(79,70,229,0.55)] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] focus-visible:ring-offset-2"
           >
             Login
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
+          </SmartStaffLoginLink>
           <button
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}

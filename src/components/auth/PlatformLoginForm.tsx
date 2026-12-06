@@ -20,6 +20,7 @@ import { FestioLogo } from '@/components/brand/FestioLogo';
 import { WhatsAppEnquiryButton } from '@/components/brand/WhatsAppEnquiryButton';
 import { auth } from '@/lib/firebase/client';
 import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import { resolveActiveStaffDestination } from '@/lib/activeSessionRedirect';
 import styles from '@/components/landing/landing.module.css';
 
 export function PlatformLoginForm() {
@@ -57,6 +58,19 @@ export function PlatformLoginForm() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (searchParams.get('error')) return;
+    let active = true;
+    resolveActiveStaffDestination().then((destination) => {
+      if (active && destination) {
+        router.replace(destination);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [router, searchParams]);
 
   useEffect(() => {
     const emailParam = searchParams.get('email');
