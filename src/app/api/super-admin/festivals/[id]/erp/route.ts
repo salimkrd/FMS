@@ -19,7 +19,8 @@ export async function GET(
     const { id } = await params;
     const { scope } = await requireSuperAdminFestivalContext(req, id);
     const config = await ErpIntegrationService.getConfig(scope);
-    return NextResponse.json({ config }, { status: 200 });
+    const encryptionConfigured = ErpIntegrationService.isEncryptionConfigured();
+    return NextResponse.json({ config, encryptionConfigured }, { status: 200 });
   } catch (err) {
     return mapSuperAdminRouteError(err, 'Failed to load ERP integration config.');
   }

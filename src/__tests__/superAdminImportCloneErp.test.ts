@@ -7,6 +7,7 @@ import {
   planBulkImport,
 } from '@/services/festivalBulkImportService';
 import {
+  ErpIntegrationService,
   decryptErpSecret,
   encryptErpSecret,
   extractRecordsArray,
@@ -404,5 +405,48 @@ describe('Super Admin Setup Export, Bulk Import & ERP Integration', () => {
       'CMP-06',
       'CMP-07',
     ]);
+  });
+
+  it('reports encryption configuration readiness accurately in production vs local env', () => {
+    const prevNodeEnv = process.env.NODE_ENV;
+    const prevEmu = process.env.FIRESTORE_EMULATOR_HOST;
+    const prevErp = process.env.ERP_ENCRYPTION_SECRET;
+    const prevQr = process.env.QR_SIGNING_SECRET;
+    const prevPart = process.env.PARTICIPANT_SESSION_SECRET;
+    const prevBoot = process.env.SUPER_ADMIN_BOOTSTRAP_SECRET;
+    const prevPriv = process.env.FIREBASE_ADMIN_PRIVATE_KEY;
+
+    try {
+      (process.env as Record<string, string | undefined>).NODE_ENV = 'production';
+      delete process.env.FIRESTORE_EMULATOR_HOST;
+      delete process.env.ERP_ENCRYPTION_SECRET;
+      delete process.env.QR_SIGNING_SECRET;
+      delete process.env.PARTICIPANT_SESSION_SECRET;
+      delete process.env.SUPER_ADMIN_BOOTSTRAP_SECRET;
+      delete process.env.FIREBASE_ADMIN_PRIVATE_KEY;
+
+      expect(ErpIntegrationService.isEncryptionConfigured()).toBe(false);
+
+      process.env.QR_SIGNING_SECRET = 'test-qr-secret-32-chars-minimum-ok';
+      expect(ErpIntegrationService.isEncryptionConfigured()).toBe(true);
+
+      delete process.env.QR_SIGNING_SECRET;
+      process.env.ERP_ENCRYPTION_SECRET = 'test-erp-secret-32-chars-minimum-ok';
+      expect(ErpIntegrationService.isEncryptionConfigured()).toBe(true);
+    } finally {
+      (process.env as Record<string, string | undefined>).NODE_ENV = prevNodeEnv;
+      if (prevEmu !== undefined) process.env.FIRESTORE_EMULATOR_HOST = prevEmu;
+      else delete process.env.FIRESTORE_EMULATOR_HOST;
+      if (prevErp !== undefined) process.env.ERP_ENCRYPTION_SECRET = prevErp;
+      else delete process.env.ERP_ENCRYPTION_SECRET;
+      if (prevQr !== undefined) process.env.QR_SIGNING_SECRET = prevQr;
+      else delete process.env.QR_SIGNING_SECRET;
+      if (prevPart !== undefined) process.env.PARTICIPANT_SESSION_SECRET = prevPart;
+      else delete process.env.PARTICIPANT_SESSION_SECRET;
+      if (prevBoot !== undefined) process.env.SUPER_ADMIN_BOOTSTRAP_SECRET = prevBoot;
+      else delete process.env.SUPER_ADMIN_BOOTSTRAP_SECRET;
+      if (prevPriv !== undefined) process.env.FIREBASE_ADMIN_PRIVATE_KEY = prevPriv;
+      else delete process.env.FIREBASE_ADMIN_PRIVATE_KEY;
+    }
   });
 });

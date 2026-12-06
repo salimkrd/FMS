@@ -339,6 +339,15 @@ export function mapErpRecordsToParticipantRows(
 }
 
 export class ErpIntegrationService {
+  static isEncryptionConfigured(): boolean {
+    try {
+      getEncryptionKey();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   private static getConfigDocRef(db: FirebaseFirestore.Firestore, scope: FestivalScopeTarget) {
     return getAdminFestivalDoc(db, scope, 'privateSettings', 'erpIntegration');
   }

@@ -68,6 +68,7 @@ export function FestErpConnectorPanel({
   const [teamAliasText, setTeamAliasText] = useState('');
   const [defaultTeamCode, setDefaultTeamCode] = useState('');
   const [defaultCategoryCode, setDefaultCategoryCode] = useState('');
+  const [encryptionConfigured, setEncryptionConfigured] = useState(true);
   const [lastSyncInfo, setLastSyncInfo] = useState<{
     at?: string;
     status?: string;
@@ -96,6 +97,7 @@ export function FestErpConnectorPanel({
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || 'Could not load ERP settings.');
         if (!mounted || !data.config) return;
+        setEncryptionConfigured(data.encryptionConfigured !== false);
         const cfg = data.config as ErpIntegrationPublicConfig;
         setEnabled(cfg.enabled);
         setProviderLabel(cfg.providerLabel || 'Institution ERP');
@@ -349,6 +351,16 @@ export function FestErpConnectorPanel({
             <span>Enabled</span>
           </label>
         </div>
+
+        {!encryptionConfigured && (
+          <div className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3.5 py-2.5 text-[11px] text-[#92400E] flex items-start gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-[#D97706]" />
+            <span>
+              <strong>Live Secret Missing:</strong> Configure <code>ERP_ENCRYPTION_SECRET</code> or{' '}
+              <code>QR_SIGNING_SECRET</code> in your server environment variables before saving ERP API tokens in production.
+            </span>
+          </div>
+        )}
 
         {lastSyncInfo.at && (
           <div className="rounded-xl border border-[#DCE4F7] bg-[#F8FAFF] px-3 py-2 text-[11px] text-[#475569]">
