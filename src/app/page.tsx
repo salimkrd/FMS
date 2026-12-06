@@ -26,13 +26,24 @@ import { FESTIO_BRAND, FESTIO_CONTACT_CONFIG } from '@/lib/brand';
 import styles from '@/components/landing/landing.module.css';
 
 export const metadata: Metadata = {
-  title: FESTIO_BRAND.metaTitle,
-  description: FESTIO_BRAND.metaDescription,
+  title: 'FESTIO | Festival Management Software for Schools & Colleges',
+  description:
+    'Discover FESTIO, a modern Festival Management Suite for schools, colleges, and cultural institutions. Explore its flexible digital festival platform.',
+  alternates: {
+    canonical: 'https://www.festio.site/',
+  },
   openGraph: {
-    title: FESTIO_BRAND.metaTitle,
-    description: FESTIO_BRAND.metaDescription,
+    title: 'FESTIO | Festival Management Software for Schools & Colleges',
+    description:
+      'Discover FESTIO, a modern Festival Management Suite for schools, colleges, and cultural institutions.',
+    url: 'https://www.festio.site/',
     siteName: FESTIO_BRAND.name,
     type: 'website',
+  },
+  twitter: {
+    card: 'summary',
+    title: 'FESTIO | Festival Management Suite',
+    description: 'A modern digital platform for festival management.',
   },
 };
 
