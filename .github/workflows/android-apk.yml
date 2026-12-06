@@ -1,0 +1,58 @@
+name: FESTIO Android test APK
+
+on:
+  push:
+    branches:
+      - feat/festio-android-apk
+      - main
+    paths:
+      - 'android/**'
+      - 'public/icons/icon-512x512.png'
+      - '.github/workflows/android-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configure Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Configure Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Copy official FESTIO PWA icon
+        run: |
+          mkdir -p app/src/main/res/mipmap-nodpi
+          cp ../public/icons/icon-512x512.png app/src/main/res/mipmap-nodpi/ic_launcher.png
+
+      - name: Build debug-signed test APK
+        run: gradle :app:assembleDebug --no-daemon
+
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: FESTIO-Android-test-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
