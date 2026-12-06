@@ -44,7 +44,7 @@ export function ContactEnquiryForm() {
         return next;
       });
     }
-    if (validatedSummary || submitError) {
+    if (validatedSummary || submitError || endpointDelivered) {
       setSubmittedData(null);
       setValidatedSummary(null);
       setSubmitError(null);
