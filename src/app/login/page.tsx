@@ -5,6 +5,7 @@ import { FESTIO_BRAND } from '@/lib/brand';
 import styles from '@/components/landing/landing.module.css';
 
 export const metadata: Metadata = {
+  robots: { index: false, follow: false },
   title: `Sign In | ${FESTIO_BRAND.name} — ${FESTIO_BRAND.productName}`,
   description: `Sign in to your ${FESTIO_BRAND.name} portal.`,
 };
