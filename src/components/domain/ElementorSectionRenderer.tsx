@@ -86,6 +86,12 @@ const SECTION_PAD_CLASS: Record<NonNullable<ThemeBuilderSection['padding']>, str
   lg: 'p-7 sm:p-10',
 };
 
+const SECTION_PAD_CLASS_MOBILE: Record<NonNullable<ThemeBuilderSection['padding']>, string> = {
+  sm: 'p-3',
+  md: 'p-5',
+  lg: 'p-7',
+};
+
 const SECTION_RADIUS_CLASS: Record<NonNullable<ThemeBuilderSection['borderRadius']>, string> = {
   none: 'rounded-none',
   md: 'rounded-lg',
@@ -313,7 +319,9 @@ export function ElementorSectionRenderer({
             className={`relative group ${
               isHeroSlot
                 ? 'w-full'
-                : `${SECTION_MAX_WIDTH_CLASS[section.maxWidth || 'wide']} mx-auto px-4 sm:px-6 lg:px-8`
+                : `${SECTION_MAX_WIDTH_CLASS[section.maxWidth || 'wide']} mx-auto ${
+                    previewDevice === 'mobile' ? 'px-4' : 'px-4 sm:px-6 lg:px-8'
+                  }`
             } ${section.visible === false && isEditMode ? 'opacity-45' : ''}`}
             onClick={(e) => {
               if (!isEditMode) return;
@@ -481,7 +489,9 @@ export function ElementorSectionRenderer({
               className={`relative grid ${colClass} ${
                 isHeroSlot && allFreeWidgets && !hasAnyCustomPad
                   ? 'p-0'
-                  : SECTION_PAD_CLASS[section.padding || 'md']
+                  : previewDevice === 'mobile'
+                    ? SECTION_PAD_CLASS_MOBILE[section.padding || 'md']
+                    : SECTION_PAD_CLASS[section.padding || 'md']
               } ${SECTION_RADIUS_CLASS[section.borderRadius || 'xl']} ${
                 SECTION_GAP_CLASS[section.gap || 'md']
               } ${section.borderColor ? 'border' : ''} ${
@@ -930,7 +940,7 @@ export function ElementorSectionRenderer({
                         })()}
 
                         {widget.type === 'feature-card' && (() => {
-                          const isHorizontal = widget.cardLayout === 'horizontal';
+                          const isHorizontal = widget.cardLayout === 'horizontal' && previewDevice !== 'mobile';
                           const cardFont = widget.fontFamily ? resolveGoogleFontFamily(widget.fontFamily, '') : '';
                           const titleColor = widget.textColor || section.textColor || 'var(--fest-card-text, #FFF8EE)';
                           return (

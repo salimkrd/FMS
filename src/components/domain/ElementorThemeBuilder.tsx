@@ -15,7 +15,7 @@ import {
 } from '@/domain/festivalFonts';
 import { ElementorSectionRenderer } from '@/components/domain/ElementorSectionRenderer';
 import { DynamicHeroRibbon } from '@/components/domain/DynamicHeroRibbon';
-import { formatPublicFestivalDates } from '@/components/layout/PublicIcon';
+import { PublicIcon, formatPublicFestivalDates } from '@/components/layout/PublicIcon';
 import {
   SOCIAL_PLATFORM_META,
   SocialPlatformIcon,
@@ -7354,7 +7354,7 @@ export function ElementorThemeBuilder({
               '--fest-body-font': resolveGoogleFontFamily(themeState.bodyFont || themeState.fontFamily, '"Sora", sans-serif'),
               fontFamily: resolveGoogleFontFamily(themeState.bodyFont || themeState.fontFamily, '"Sora", sans-serif'),
             } as React.CSSProperties}
-            className="public-experience mx-auto rounded-2xl border border-slate-700/80 shadow-2xl overflow-x-clip text-white"
+            className={`public-experience public-bg--${themeState.backgroundStyle || 'clean-white'} public-card--${themeState.cardStyle || 'elevated'} mx-auto rounded-2xl border border-slate-700/80 shadow-2xl overflow-x-clip text-white`}
           >
             {/* Header Bar Preview */}
             <div
@@ -7751,7 +7751,7 @@ export function ElementorThemeBuilder({
                     )}
                     {localized.tagline && !activeResp?.hideHeroTagline && (
                       <p
-                        className="text-sm sm:text-base font-bold max-w-full break-words [overflow-wrap:anywhere]"
+                        className={`${isMobilePreview ? 'text-base' : 'text-xl'} font-bold max-w-full break-words [overflow-wrap:anywhere]`}
                         style={{ color: 'var(--fest-hero-tagline-color, var(--fest-accent, #FDBF0F))' }}
                       >
                         {localized.tagline}
@@ -7766,64 +7766,88 @@ export function ElementorThemeBuilder({
                       </p>
                     )}
 
-                    {/* Dates & Location Preview Badges matching /public */}
+                    {/* Dates & Location Badges matching /public */}
                     {!activeResp?.hideHeroChips && (
-                    <div className={`grid gap-2.5 pt-1 w-full ${isMobilePreview ? 'grid-cols-1' : 'grid-cols-2'}`}>
+                    <div className={`grid gap-2.5 pt-1 w-full max-w-lg ${isMobilePreview ? 'grid-cols-1' : 'grid-cols-2'}`}>
                       <div
-                        className="flex items-center gap-2.5 rounded-xl border px-3 py-2 text-[11px] font-bold min-w-0"
+                        className="flex items-center gap-2.5 rounded-xl border px-3.5 py-2 text-xs font-bold min-w-0 w-full"
                         style={{
                           backgroundColor: 'var(--fest-hero-chip-bg, rgba(var(--fest-surface-rgb, 26, 8, 11), 0.75))',
                           borderColor: 'var(--fest-hero-chip-border, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35))',
                           color: 'var(--fest-hero-body-color, #FFF8EE)',
                         }}
                       >
-                        <span className="shrink-0">📅</span>
+                        <PublicIcon name="calendar_month" className="text-[var(--fest-accent,#FDBF0F)] text-[18px] shrink-0" />
                         <span className="truncate">{previewDates}</span>
                       </div>
                       <div
-                        className="flex items-center gap-2.5 rounded-xl border px-3 py-2 text-[11px] font-bold min-w-0"
+                        className="flex items-center gap-2.5 rounded-xl border px-3.5 py-2 text-xs font-bold min-w-0 w-full"
                         style={{
                           backgroundColor: 'var(--fest-hero-chip-bg, rgba(var(--fest-surface-rgb, 26, 8, 11), 0.75))',
                           borderColor: 'var(--fest-hero-chip-border, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35))',
                           color: 'var(--fest-hero-body-color, #FFF8EE)',
                         }}
                       >
-                        <span className="shrink-0">📍</span>
+                        <PublicIcon name="location_on" className="text-[var(--fest-accent,#FDBF0F)] text-[18px] shrink-0" />
                         <span className="truncate">{localized.location || localized.institutionName || t.venuePending}</span>
                       </div>
                     </div>
                     )}
 
-                    {!activeResp?.hideHeroCtas && (
-                    <div className={`flex flex-wrap gap-2.5 pt-1 ${heroAlign === 'center' ? 'justify-center' : ''}`}>
+                    {!activeResp?.hideHeroCtas && (() => {
+                      const showPrimaryHeroCta =
+                        publicSections.results !== false ||
+                        Boolean(
+                          themeState.heroPrimaryCtaLabel?.trim() ||
+                            themeState.heroPrimaryCtaHref?.trim() ||
+                            themeState.heroPrimaryCtaBgColor?.trim()
+                        );
+                      const showSecondaryHeroCta =
+                        publicSections.championship !== false ||
+                        Boolean(
+                          themeState.heroSecondaryCtaLabel?.trim() ||
+                            themeState.heroSecondaryCtaHref?.trim() ||
+                            themeState.heroSecondaryCtaBorderColor?.trim()
+                        );
+                      if (!showPrimaryHeroCta && !showSecondaryHeroCta) return null;
+                      return (
+                    <div className={`flex flex-wrap items-center gap-2.5 pt-1 ${heroAlign === 'center' ? 'justify-center' : ''}`}>
+                      {showPrimaryHeroCta && (
                       <span
-                        className="rounded px-4 py-2 text-xs font-extrabold uppercase tracking-wider"
+                        className="inline-flex items-center justify-center gap-2 rounded border-2 px-5 py-2.5 text-xs font-extrabold uppercase tracking-wider shadow-lg leading-none whitespace-nowrap"
                         style={{
                           backgroundColor: 'var(--fest-hero-cta-bg, var(--fest-accent, #FDBF0F))',
+                          borderColor: 'var(--fest-hero-cta-bg, var(--fest-accent, #FDBF0F))',
                           color: 'var(--fest-hero-cta-text, var(--fest-on-accent, #1A080B))',
                         }}
                       >
-                        {themeState.heroPrimaryCtaLabel?.trim() || t.exploreResults}
+                        <PublicIcon name="verified" className="text-[18px]" />
+                        <span>{themeState.heroPrimaryCtaLabel?.trim() || t.exploreResults}</span>
                       </span>
+                      )}
+                      {showSecondaryHeroCta && (
                       <span
-                        className={`px-4 py-2 text-xs font-extrabold uppercase tracking-wider border-2 bg-black/30 ${
+                        className={`inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-extrabold uppercase tracking-wider border-2 bg-black/30 shadow-lg leading-none whitespace-nowrap ${
                           themeState.heroSecondaryCtaVariant === 'hand-drawn'
-                            ? 'rounded-tl-xl rounded-br-xl border-dashed'
+                            ? 'rounded-tl-2xl rounded-br-2xl rounded-tr-sm rounded-bl-sm border-dashed'
                             : 'rounded'
                         }`}
                         style={{
-                          borderColor: 'var(--fest-hero-secondary-cta-border, var(--fest-accent, #FDBF0F))',
+                          borderColor: 'var(--fest-hero-secondary-cta-border, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.7))',
                           color: 'var(--fest-hero-secondary-cta-color, #FFF8EE)',
                         }}
                       >
-                        {themeState.heroSecondaryCtaLabel?.trim() || t.teamChampionship}
+                        <PublicIcon name="leaderboard" className="text-[18px] text-[var(--fest-accent,#FDBF0F)]" />
+                        <span>{themeState.heroSecondaryCtaLabel?.trim() || t.teamChampionship}</span>
                       </span>
+                      )}
                     </div>
-                    )}
+                      );
+                    })()}
 
                     {themeState.heroAccentLine?.trim() && (
                       <p
-                        className="pt-1 text-base sm:text-lg font-extrabold bg-clip-text text-transparent"
+                        className={`pt-1 ${isMobilePreview ? 'text-lg' : 'text-2xl'} font-extrabold bg-clip-text text-transparent`}
                         style={{
                           backgroundImage: `linear-gradient(90deg, ${themeState.heroAccentGradientFrom || '#6EC27C'}, ${themeState.heroAccentGradientTo || themeState.accentColor || '#FDBC5C'})`,
                         }}
@@ -8144,12 +8168,12 @@ export function ElementorThemeBuilder({
                           }}
                         >
                           {blk.heading && (
-                            <h3 className="font-cinematic-editorial text-sm sm:text-base font-extrabold uppercase tracking-wide mb-1.5 break-words [overflow-wrap:anywhere]">
+                            <h3 className={`font-cinematic-editorial ${isMobilePreview ? 'text-sm' : 'text-base'} font-extrabold uppercase tracking-wide mb-1.5 break-words [overflow-wrap:anywhere]`}>
                               {blk.heading}
                             </h3>
                           )}
                           {blk.body && (
-                            <p className="font-editorial text-xs sm:text-sm leading-relaxed opacity-90 whitespace-pre-line break-words [overflow-wrap:anywhere]">
+                            <p className={`font-editorial ${isMobilePreview ? 'text-xs' : 'text-sm'} leading-relaxed opacity-90 whitespace-pre-line break-words [overflow-wrap:anywhere]`}>
                               {blk.body}
                             </p>
                           )}
