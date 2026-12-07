@@ -573,7 +573,7 @@ export default function FestivalPublicHomePage() {
                       data-desk-hide={resp?.desktop?.hideHeroBadge ? 'true' : undefined}
                       data-tab-hide={resp?.tablet?.hideHeroBadge ? 'true' : undefined}
                       data-mob-hide={resp?.mobile?.hideHeroBadge ? 'true' : undefined}
-                      className="inline-flex items-center gap-2 max-w-full px-3.5 py-1.5 rounded border shadow-sm mb-7"
+                      className="inline-flex items-center gap-2 max-w-full px-3 py-1 rounded border shadow-sm mb-4 sm:mb-6"
                       style={{
                         backgroundColor: 'var(--fest-hero-badge-bg, rgba(var(--fest-primary-rgb, 74, 10, 28), 0.92))',
                         borderColor: 'var(--fest-hero-badge-border, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.55))',
@@ -584,7 +584,7 @@ export default function FestivalPublicHomePage() {
                         style={{ backgroundColor: 'var(--fest-accent, #FDBF0F)' }}
                       />
                       <span
-                        className="font-body text-sm sm:text-base font-semibold tracking-[0.04em] leading-snug break-words [overflow-wrap:anywhere]"
+                        className="font-body text-xs sm:text-sm font-semibold tracking-[0.04em] leading-snug break-words [overflow-wrap:anywhere]"
                         style={{ color: 'var(--fest-hero-badge-color, #FFF8EE)' }}
                       >
                         {institutionTitle}
@@ -592,7 +592,7 @@ export default function FestivalPublicHomePage() {
                     </div>}
 
                     {theme.heroTitleImageUrl ? (
-                      <div className="w-full max-w-3xl mb-8 space-y-3 min-w-0">
+                      <div className="w-full max-w-3xl mb-5 sm:mb-7 space-y-3 min-w-0">
                         <img
                           src={theme.heroTitleImageUrl}
                           alt={festivalTitle}
@@ -616,12 +616,12 @@ export default function FestivalPublicHomePage() {
                         )}
                       </div>
                     ) : isThemeLoading ? (
-                      <div className="w-full max-w-2xl mb-8 space-y-4">
+                      <div className="w-full max-w-2xl mb-5 sm:mb-7 space-y-4">
                         <div className="h-12 sm:h-16 w-3/4 rounded-xl bg-white/10 animate-pulse" />
                         <div className="h-5 w-1/2 rounded-lg bg-white/10 animate-pulse" />
                       </div>
                     ) : isLegacy && !theme.updatedAt ? (
-                      <div className="w-full max-w-3xl mb-10">
+                      <div className="w-full max-w-3xl mb-6 sm:mb-8">
                         <Image
                           src="/images/theme.png"
                           alt="Proactive Paradigms"
@@ -632,7 +632,7 @@ export default function FestivalPublicHomePage() {
                         />
                       </div>
                     ) : (
-                      <div className="w-full max-w-3xl mb-8 space-y-3 min-w-0">
+                      <div className="w-full max-w-3xl mb-5 sm:mb-7 space-y-3 min-w-0">
                         <h1
                           className="font-brand festival-name fest-hero-title font-extrabold tracking-tight uppercase leading-tight break-words [overflow-wrap:anywhere]"
                           style={{ color: 'var(--fest-hero-title-color, #FFFFFF)' }}
@@ -664,88 +664,81 @@ export default function FestivalPublicHomePage() {
                       </div>
                     )}
 
-                    {/* Dates & Location Badges */}
+                    {/* Dates & Location Badges matching Theme Builder */}
                     <div
                       data-desk-hide={resp?.desktop?.hideHeroChips ? 'true' : undefined}
                       data-tab-hide={resp?.tablet?.hideHeroChips ? 'true' : undefined}
                       data-mob-hide={resp?.mobile?.hideHeroChips ? 'true' : undefined}
-                      className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 max-w-lg w-full mb-9"
+                      className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-lg w-full mb-5 sm:mb-7"
                     >
                       <div
-                        className="flex items-center gap-3.5 py-3 px-4 rounded-xl border backdrop-blur-md shadow-md min-w-0 w-full"
+                        className="flex items-center gap-2.5 py-2 px-3.5 rounded-xl border min-w-0 w-full"
                         style={{
                           backgroundColor: 'var(--fest-hero-chip-bg, rgba(var(--fest-surface-rgb, 26, 8, 11), 0.75))',
                           borderColor: 'var(--fest-hero-chip-border, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35))',
                         }}
                       >
-                        <div
-                          className="w-10 h-10 rounded-lg border flex items-center justify-center shrink-0"
-                          style={{
-                            backgroundColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.14)',
-                            borderColor: 'var(--fest-hero-chip-border, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.4))',
-                          }}
+                        <PublicIcon name="calendar_month" className="text-[var(--fest-accent,#FDBF0F)] text-[18px] shrink-0" />
+                        <span
+                          className="text-xs sm:text-[13px] font-bold tracking-tight leading-snug truncate"
+                          style={{ color: 'var(--fest-hero-body-color, #FFF8EE)' }}
                         >
-                          <PublicIcon name="calendar_month" className="text-[var(--fest-accent,#FDBF0F)] text-[22px]" />
-                        </div>
-                        <div className="flex flex-col min-w-0 justify-center">
-                          <span
-                            className="text-xs sm:text-[13px] font-bold tracking-tight leading-snug whitespace-nowrap"
-                            style={{ color: 'var(--fest-hero-body-color, #FFF8EE)' }}
-                          >
-                            {formattedDates}
-                          </span>
-                        </div>
+                          {formattedDates}
+                        </span>
                       </div>
 
                       <div
-                        className="flex items-center gap-3.5 py-3 px-4 rounded-xl border backdrop-blur-md shadow-md min-w-0 w-full"
+                        className="flex items-center gap-2.5 py-2 px-3.5 rounded-xl border min-w-0 w-full"
                         style={{
                           backgroundColor: 'var(--fest-hero-chip-bg, rgba(var(--fest-surface-rgb, 26, 8, 11), 0.75))',
                           borderColor: 'var(--fest-hero-chip-border, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35))',
                         }}
                       >
-                        <div
-                          className="w-10 h-10 rounded-lg border flex items-center justify-center shrink-0"
-                          style={{
-                            backgroundColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.14)',
-                            borderColor: 'var(--fest-hero-chip-border, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.4))',
-                          }}
+                        <PublicIcon name="location_on" className="text-[var(--fest-accent,#FDBF0F)] text-[18px] shrink-0" />
+                        <span
+                          className="text-xs sm:text-[13px] font-bold tracking-tight leading-snug truncate"
+                          style={{ color: 'var(--fest-hero-body-color, #FFF8EE)' }}
                         >
-                          <PublicIcon name="location_on" className="text-[var(--fest-accent,#FDBF0F)] text-[22px]" />
-                        </div>
-                        <div className="flex flex-col min-w-0 justify-center">
-                          <span
-                            className="text-xs sm:text-[13px] font-bold tracking-tight leading-snug whitespace-normal break-words"
-                            style={{ color: 'var(--fest-hero-body-color, #FFF8EE)' }}
-                          >
-                            {localizedTheme.location?.trim() ? (
-                              locationTitle
-                            ) : isThemeLoading ? (
-                              <span className="opacity-70">{t.venuePending}</span>
-                            ) : isLegacy ? (
-                              <>
-                                Madin Suffa Campus
-                                <br />
-                                Vavoor Edavannapara
-                              </>
-                            ) : (
-                              locationTitle
-                            )}
-                          </span>
-                        </div>
+                          {localizedTheme.location?.trim() ? (
+                            locationTitle
+                          ) : isThemeLoading ? (
+                            <span className="opacity-70">{t.venuePending}</span>
+                          ) : isLegacy ? (
+                            'Madin Suffa Campus · Vavoor'
+                          ) : (
+                            locationTitle
+                          )}
+                        </span>
                       </div>
                     </div>
 
-                    {/* Primary CTAs */}
+                    {/* Primary CTAs matching Theme Builder */}
+                    {(() => {
+                      const showPrimaryHeroCta =
+                        showResults ||
+                        Boolean(
+                          theme.heroPrimaryCtaLabel?.trim() ||
+                            theme.heroPrimaryCtaHref?.trim() ||
+                            theme.heroPrimaryCtaBgColor?.trim()
+                        );
+                      const showSecondaryHeroCta =
+                        showChampionship ||
+                        Boolean(
+                          theme.heroSecondaryCtaLabel?.trim() ||
+                            theme.heroSecondaryCtaHref?.trim() ||
+                            theme.heroSecondaryCtaBorderColor?.trim()
+                        );
+                      if (!showPrimaryHeroCta && !showSecondaryHeroCta) return null;
+                      return (
                     <div
                       data-desk-hide={resp?.desktop?.hideHeroCtas ? 'true' : undefined}
                       data-tab-hide={resp?.tablet?.hideHeroCtas ? 'true' : undefined}
                       data-mob-hide={resp?.mobile?.hideHeroCtas ? 'true' : undefined}
-                      className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 w-full sm:w-auto"
+                      className="flex flex-wrap items-center gap-2.5 sm:gap-3 pt-1"
                     >
-                      {showResults && (
+                      {showPrimaryHeroCta && (
                         <Link
-                          className="px-7 py-3.5 rounded font-body text-sm sm:text-base uppercase tracking-wider font-bold shadow-lg border-2 inline-flex items-center justify-center gap-2.5 group cursor-pointer leading-none whitespace-nowrap w-full sm:w-auto transition-transform hover:scale-[1.01]"
+                          className="px-5 py-2.5 rounded font-body text-xs sm:text-sm uppercase tracking-wider font-extrabold shadow-lg border-2 inline-flex items-center justify-center gap-2 group cursor-pointer leading-none whitespace-nowrap transition-transform hover:scale-[1.01]"
                           style={{
                             backgroundColor: 'var(--fest-hero-cta-bg, var(--fest-accent, #FDBF0F))',
                             borderColor: 'var(--fest-hero-cta-bg, var(--fest-accent, #FDBF0F))',
@@ -754,14 +747,14 @@ export default function FestivalPublicHomePage() {
                           data-path="results-directory"
                           href={theme.heroPrimaryCtaHref?.trim() || '#results-directory'}
                         >
-                          <PublicIcon name="verified" className="text-[20px]" />
+                          <PublicIcon name="verified" className="text-[18px]" />
                           <span className="tracking-wide">{theme.heroPrimaryCtaLabel?.trim() || t.exploreResults}</span>
                         </Link>
                       )}
 
-                      {showChampionship && (
+                      {showSecondaryHeroCta && (
                         <Link
-                          className={`px-7 py-3.5 font-body text-sm sm:text-base uppercase tracking-wider font-bold border-2 backdrop-blur-md inline-flex items-center justify-center gap-2.5 group shadow-lg cursor-pointer leading-none whitespace-nowrap w-full sm:w-auto bg-black/30 hover:bg-black/45 transition-colors ${
+                          className={`px-5 py-2.5 font-body text-xs sm:text-sm uppercase tracking-wider font-extrabold border-2 inline-flex items-center justify-center gap-2 group shadow-lg cursor-pointer leading-none whitespace-nowrap bg-black/30 hover:bg-black/45 transition-colors ${
                             theme.heroSecondaryCtaVariant === 'hand-drawn'
                               ? 'rounded-tl-2xl rounded-br-2xl rounded-tr-sm rounded-bl-sm border-dashed'
                               : 'rounded'
@@ -773,11 +766,13 @@ export default function FestivalPublicHomePage() {
                           data-path="team-championship"
                           href={theme.heroSecondaryCtaHref?.trim() || '#team-championship'}
                         >
-                          <PublicIcon name="leaderboard" className="text-[20px] text-[var(--fest-accent,#FDBF0F)]" />
+                          <PublicIcon name="leaderboard" className="text-[18px] text-[var(--fest-accent,#FDBF0F)]" />
                           <span className="tracking-wide">{theme.heroSecondaryCtaLabel?.trim() || t.teamChampionship}</span>
                         </Link>
                       )}
                     </div>
+                      );
+                    })()}
 
                     {theme.heroAccentLine?.trim() && (
                       <p
