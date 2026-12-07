@@ -35,17 +35,25 @@ import {
   PUBLIC_SECTION_LABELS,
   buildThemeCssVariables,
   buildWidgetAnimationStyle,
+  clearItemDeviceOverride,
   deriveSurfaceFromPrimary,
   getLocaleDirection,
+  isHiddenOnDevice,
   normalizePublicSections,
+  patchItemForDevice,
+  resolveHeroThemeForDevice,
   resolveLocalizedTheme,
+  resolveResponsivePosition,
 } from '@/domain/publicI18n';
 import type {
+  BuilderDeviceMode,
   DeviceResponsiveConfig,
   FestivalLocale,
   FestivalRecord,
+  HeroArtworkItem,
   HeroRibbonTrackSetting,
   PublicThemeSettings,
+  ResponsiveVisibilityFlags,
   SocialMediaLinkSetting,
   SocialPlatformKey,
   ThemeBuilderSection,
@@ -86,6 +94,7 @@ import {
   Type,
   Undo2,
   Upload,
+  UserRound,
   Video,
 } from 'lucide-react';
 
@@ -103,6 +112,61 @@ const PLACEMENT_LABELS: Record<ThemeBuilderSectionPlacement, string> = {
 
 function makeId(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function DeviceVisibilityControl({
+  value,
+  activeDevice,
+  onChange,
+  label = 'Visible on Devices',
+}: {
+  value?: ResponsiveVisibilityFlags;
+  activeDevice: BuilderDeviceMode;
+  onChange: (patch: Partial<ResponsiveVisibilityFlags>) => void;
+  label?: string;
+}) {
+  const items: ReadonlyArray<{
+    dev: BuilderDeviceMode;
+    text: string;
+    hidden: boolean;
+    key: keyof ResponsiveVisibilityFlags;
+    Icon: typeof Monitor;
+  }> = [
+    { dev: 'desktop', text: 'Desktop', hidden: Boolean(value?.hideOnDesktop), key: 'hideOnDesktop', Icon: Monitor },
+    { dev: 'tablet', text: 'Tablet', hidden: Boolean(value?.hideOnTablet), key: 'hideOnTablet', Icon: Tablet },
+    { dev: 'mobile', text: 'Mobile', hidden: Boolean(value?.hideOnMobile), key: 'hideOnMobile', Icon: Smartphone },
+  ];
+
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between text-[10px]">
+        <span className="font-semibold text-slate-300">{label}</span>
+        <span className="text-[9px] text-slate-400">Click to Hide / Show</span>
+      </div>
+      <div className="grid grid-cols-3 gap-1">
+        {items.map(({ dev, text, hidden, key, Icon }) => {
+          const isCurrent = activeDevice === dev;
+          return (
+            <button
+              key={dev}
+              type="button"
+              onClick={() => onChange({ [key]: !hidden })}
+              className={`inline-flex items-center justify-center gap-1 rounded border px-1.5 py-1 text-[9px] font-bold cursor-pointer transition ${
+                hidden
+                  ? 'border-rose-500/50 bg-rose-950/50 text-rose-300 line-through'
+                  : 'border-emerald-500/50 bg-emerald-950/35 text-emerald-200'
+              } ${isCurrent ? 'ring-1 ring-amber-400' : ''}`}
+              title={hidden ? `Show on ${text}` : `Hide on ${text}`}
+            >
+              <Icon className="h-3 w-3 shrink-0" />
+              <span>{text}</span>
+              <span className="text-[8px] opacity-80">{hidden ? 'OFF' : 'ON'}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 function createDefaultTheme(festival: FestivalRecord | null): PublicThemeSettings {
@@ -632,6 +696,60 @@ export function ElementorThemeBuilder({
     }));
   };
 
+  const activeHeroLayout = resolveHeroThemeForDevice(themeState, device);
+
+  const updateHeroDeviceLayout = (
+    patch: Partial<
+      Pick<
+        DeviceResponsiveConfig,
+        | 'heroArtworkLayer'
+        | 'heroArtworkPosX'
+        | 'heroArtworkPosY'
+        | 'heroArtworkScalePercent'
+        | 'heroArtworkOffsetX'
+        | 'heroArtworkOffsetY'
+        | 'heroArtworkOpacity'
+        | 'heroArtworkZIndex'
+        | 'heroTextOffsetX'
+        | 'heroTextOffsetY'
+        | 'heroTextZIndex'
+      >
+    >
+  ) => {
+    commitChange(prev => {
+      if (device === 'desktop') {
+        const nextDesk = prev.responsive?.desktop ? { ...prev.responsive.desktop } : undefined;
+        if (nextDesk) {
+          for (const k of Object.keys(patch) as Array<keyof typeof patch>) {
+            delete nextDesk[k];
+          }
+        }
+        return {
+          ...prev,
+          ...patch,
+          ...(prev.responsive
+            ? {
+                responsive: {
+                  ...prev.responsive,
+                  desktop: nextDesk && Object.keys(nextDesk).length > 0 ? nextDesk : undefined,
+                },
+              }
+            : {}),
+        };
+      }
+      return {
+        ...prev,
+        responsive: {
+          ...(prev.responsive || {}),
+          [device]: {
+            ...(prev.responsive?.[device] || {}),
+            ...patch,
+          },
+        },
+      };
+    });
+  };
+
   const addSection2TextContainer = () => {
     const newBlock: ThemeExpositionBlock = {
       id: makeId('exp'),
@@ -769,6 +887,24 @@ export function ElementorThemeBuilder({
           ? {
               ...s,
               widgets: s.widgets.map(w => (w.id === selectedWidget.id ? { ...w, ...patch } : w)),
+            }
+          : s
+      )
+    );
+  };
+
+  const selectedWidgetResolved = selectedWidget ? resolveResponsivePosition(selectedWidget, device) : undefined;
+
+  const updateSelectedWidgetLayout = (patch: Parameters<typeof patchItemForDevice>[2]) => {
+    if (!selectedSection || !selectedWidget) return;
+    updateSections(prev =>
+      prev.map(s =>
+        s.id === selectedSection.id
+          ? {
+              ...s,
+              widgets: s.widgets.map(w =>
+                w.id === selectedWidget.id ? patchItemForDevice(w, device, patch) : w
+              ),
             }
           : s
       )
@@ -1162,6 +1298,18 @@ export function ElementorThemeBuilder({
         onDuplicateSection={handleDuplicateSection}
         onDeleteSection={handleDeleteSection}
         onQuickAddWidget={(sId, wType) => handleAddWidget(wType, sId)}
+        onUpdateWidgetPosition={(sId, wId, patch) => {
+          updateSections(prev =>
+            prev.map(sec =>
+              sec.id === sId
+                ? {
+                    ...sec,
+                    widgets: sec.widgets.map(w => (w.id === wId ? patchItemForDevice(w, device, patch) : w)),
+                  }
+                : sec
+            )
+          );
+        }}
       />
     );
   };
@@ -1984,10 +2132,14 @@ export function ElementorThemeBuilder({
                           ['heroTaglineColor', 'Tagline Color', themeState.accentColor || '#FDBF0F'],
                           ['heroBodyColor', 'Description / Chip Text', '#FFF8EE'],
                           ['heroBadgeTextColor', 'Host Badge Text', '#FFF8EE'],
+                          ['heroBadgeBgColor', 'Host Badge Fill', themeState.primaryColor || '#4A0A1C'],
+                          ['heroBadgeBorderColor', 'Host Badge Border', themeState.accentColor || '#FDBF0F'],
+                          ['heroChipBgColor', 'Date / Venue Chip Fill', themeState.surfaceColor || '#1A080B'],
+                          ['heroChipBorderColor', 'Date / Venue Chip Border', themeState.accentColor || '#FDBF0F'],
                           ['heroPrimaryCtaBgColor', 'Primary Button Fill', themeState.accentColor || '#FDBF0F'],
                           ['heroPrimaryCtaTextColor', 'Primary Button Text', '#1A080B'],
                           ['heroSecondaryCtaTextColor', 'Secondary Button Text', '#FFF8EE'],
-                          ['heroBadgeBgColor', 'Host Badge Fill', themeState.primaryColor || '#4A0A1C'],
+                          ['heroSecondaryCtaBorderColor', 'Secondary Button Border', themeState.accentColor || '#FDBF0F'],
                         ] as const
                       ).map(([field, label, fallbackHex]) => {
                         const val = themeState[field];
@@ -2016,6 +2168,170 @@ export function ElementorThemeBuilder({
                       })}
                     </div>
                   </div>
+
+                  {/* Hero Text Block Visibility, Position & Layering per Device */}
+                  <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5 space-y-2">
+                    <div className="flex items-center justify-between text-[10px]">
+                      <span className="font-bold text-slate-200">
+                        Hero Text Position &amp; Visibility ({device.toUpperCase()})
+                      </span>
+                      {(activeHeroLayout.textOffsetX !== 0 ||
+                        activeHeroLayout.textOffsetY !== 0 ||
+                        activeHeroLayout.textZIndex !== 10) && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateHeroDeviceLayout({
+                              heroTextOffsetX: device === 'desktop' ? 0 : undefined,
+                              heroTextOffsetY: device === 'desktop' ? 0 : undefined,
+                              heroTextZIndex: device === 'desktop' ? 10 : undefined,
+                            })
+                          }
+                          className="text-[10px] text-rose-400 hover:underline cursor-pointer"
+                        >
+                          {device === 'desktop' ? 'Reset' : 'Reset to Desktop'}
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="space-y-1 rounded border border-slate-800 bg-slate-950/70 p-1.5">
+                      <span className="text-[9px] font-semibold text-slate-400 block">
+                        Show Hero Text Elements on {device.toUpperCase()}:
+                      </span>
+                      <div className="flex flex-wrap gap-1">
+                        {(
+                          [
+                            ['hideHeroText', 'All Text'],
+                            ['hideHeroBadge', 'Badge'],
+                            ['hideHeroTagline', 'Tagline'],
+                            ['hideHeroBannerText', 'Paragraph'],
+                            ['hideHeroChips', 'Date/Loc'],
+                            ['hideHeroCtas', 'Buttons'],
+                          ] as const
+                        ).map(([flag, lbl]) => {
+                          const isHidden = Boolean(themeState.responsive?.[device]?.[flag]);
+                          return (
+                            <button
+                              key={flag}
+                              type="button"
+                              onClick={() => updateDeviceResponsive({ [flag]: !isHidden })}
+                              className={`rounded border px-1.5 py-0.5 text-[9px] font-bold cursor-pointer ${
+                                isHidden
+                                  ? 'border-rose-500/50 bg-rose-950/50 text-rose-300 line-through'
+                                  : 'border-emerald-500/40 bg-emerald-950/35 text-emerald-200'
+                              }`}
+                            >
+                              {lbl} {isHidden ? 'OFF' : 'ON'}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="block space-y-0.5">
+                        <div className="flex items-center justify-between text-[10px] text-slate-400">
+                          <span>Move X (px)</span>
+                          <span className="font-mono text-sky-300">{activeHeroLayout.textOffsetX}</span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="range"
+                            min={-1200}
+                            max={1200}
+                            step={5}
+                            value={activeHeroLayout.textOffsetX}
+                            onChange={e =>
+                              updateHeroDeviceLayout({
+                                heroTextOffsetX: Number(e.target.value) || 0,
+                              })
+                            }
+                            className="w-full accent-sky-400 cursor-pointer"
+                          />
+                          <input
+                            type="number"
+                            min={-1200}
+                            max={1200}
+                            value={activeHeroLayout.textOffsetX}
+                            onChange={e =>
+                              updateHeroDeviceLayout({
+                                heroTextOffsetX: Number(e.target.value) || 0,
+                              })
+                            }
+                            className="w-14 rounded border border-slate-700 bg-slate-950 px-1 py-0.5 text-[10px] font-mono text-white"
+                          />
+                        </div>
+                      </label>
+                      <label className="block space-y-0.5">
+                        <div className="flex items-center justify-between text-[10px] text-slate-400">
+                          <span>Move Y (px)</span>
+                          <span className="font-mono text-sky-300">{activeHeroLayout.textOffsetY}</span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="range"
+                            min={-1200}
+                            max={1200}
+                            step={5}
+                            value={activeHeroLayout.textOffsetY}
+                            onChange={e =>
+                              updateHeroDeviceLayout({
+                                heroTextOffsetY: Number(e.target.value) || 0,
+                              })
+                            }
+                            className="w-full accent-sky-400 cursor-pointer"
+                          />
+                          <input
+                            type="number"
+                            min={-1200}
+                            max={1200}
+                            value={activeHeroLayout.textOffsetY}
+                            onChange={e =>
+                              updateHeroDeviceLayout({
+                                heroTextOffsetY: Number(e.target.value) || 0,
+                              })
+                            }
+                            className="w-14 rounded border border-slate-700 bg-slate-950 px-1 py-0.5 text-[10px] font-mono text-white"
+                          />
+                        </div>
+                      </label>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <span className="text-[10px] text-slate-400">Text Layer Order (Z)</span>
+                      <div className="flex items-center gap-1">
+                        {[
+                          { label: 'Behind', z: 2 },
+                          { label: 'Normal', z: 10 },
+                          { label: 'Front', z: 30 },
+                        ].map(opt => (
+                          <button
+                            key={opt.label}
+                            type="button"
+                            onClick={() => updateHeroDeviceLayout({ heroTextZIndex: opt.z })}
+                            className={`rounded px-1.5 py-0.5 text-[9px] font-bold border cursor-pointer ${
+                              activeHeroLayout.textZIndex === opt.z
+                                ? 'border-amber-400 bg-amber-400/20 text-amber-200'
+                                : 'border-slate-700 bg-slate-950 text-slate-300'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                        <input
+                          type="number"
+                          min={-20}
+                          max={100}
+                          value={activeHeroLayout.textZIndex}
+                          onChange={e =>
+                            updateHeroDeviceLayout({
+                              heroTextZIndex: Number(e.target.value) || 10,
+                            })
+                          }
+                          className="w-11 rounded border border-slate-700 bg-slate-950 px-1 py-0.5 text-[10px] font-mono text-white"
+                        />
+                      </div>
+                    </div>
+                  </div>
                 </div>
 
                 {/* 1C. Hero Featured Image (Right Column) & Animation */}
@@ -2025,26 +2341,51 @@ export function ElementorThemeBuilder({
                       Hero Image &amp; Animation (Right)
                     </p>
                     <div className="flex items-center gap-2">
-                      {!themeState.heroArtworkUrl && (
+                      {!themeState.heroArtworkUrl && (festival?.isLegacyRoot || themeState.hideHeroPrimaryArtwork) && (
                         <button
                           type="button"
-                          onClick={() => commitChange(prev => ({ ...prev, heroArtworkUrl: '/images/lamp.png' }))}
+                          onClick={() =>
+                            commitChange(prev => ({
+                              ...prev,
+                              heroArtworkUrl: '/images/lamp.png',
+                              hideHeroPrimaryArtwork: false,
+                            }))
+                          }
                           className="text-[10px] text-amber-300 hover:underline cursor-pointer"
                         >
                           Use lamp.png
                         </button>
                       )}
-                      {themeState.heroArtworkUrl && (
+                      {themeState.hideHeroPrimaryArtwork ? (
                         <button
                           type="button"
-                          onClick={() => commitChange(prev => ({ ...prev, heroArtworkUrl: '' }))}
-                          className="text-[10px] text-rose-400 hover:underline cursor-pointer"
+                          onClick={() => commitChange(prev => ({ ...prev, hideHeroPrimaryArtwork: false }))}
+                          className="rounded border border-emerald-400/50 bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300 hover:bg-emerald-500/25 cursor-pointer"
                         >
-                          Reset
+                          Restore Default
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            commitChange(prev => ({
+                              ...prev,
+                              heroArtworkUrl: '',
+                              hideHeroPrimaryArtwork: true,
+                            }))
+                          }
+                          className="inline-flex items-center gap-1 rounded border border-rose-500/50 bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold text-rose-300 hover:bg-rose-500/25 cursor-pointer"
+                        >
+                          <Trash2 className="h-3 w-3" /> Remove Image
                         </button>
                       )}
                     </div>
                   </div>
+                  {themeState.hideHeroPrimaryArtwork && (
+                    <p className="rounded border border-slate-700 bg-slate-900/80 px-2 py-1 text-[10px] text-slate-300">
+                      Primary Hero image is removed/hidden. Upload an image below or click Restore Default to show it again.
+                    </p>
+                  )}
                   <input
                     type="file"
                     accept="image/png,image/jpeg,image/webp,image/svg+xml"
@@ -2053,14 +2394,20 @@ export function ElementorThemeBuilder({
                       const file = e.target.files?.[0];
                       if (!file) return;
                       const url = await uploadBrandingAsset(file, 'hero-art');
-                      if (url) commitChange(prev => ({ ...prev, heroArtworkUrl: url }));
+                      if (url) commitChange(prev => ({ ...prev, heroArtworkUrl: url, hideHeroPrimaryArtwork: false }));
                     }}
                     className="block w-full text-[11px] text-slate-300 file:mr-2 file:rounded file:border-0 file:bg-pink-600 file:px-2.5 file:py-1 file:text-[11px] file:font-semibold file:text-white cursor-pointer"
                   />
                   <input
                     type="text"
                     value={themeState.heroArtworkUrl || ''}
-                    onChange={e => commitChange(prev => ({ ...prev, heroArtworkUrl: e.target.value }))}
+                    onChange={e =>
+                      commitChange(prev => ({
+                        ...prev,
+                        heroArtworkUrl: e.target.value,
+                        ...(e.target.value.trim() ? { hideHeroPrimaryArtwork: false } : {}),
+                      }))
+                    }
                     placeholder="Or image URL (e.g. /images/lamp.png)"
                     className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-white"
                   />
@@ -2155,6 +2502,939 @@ export function ElementorThemeBuilder({
                       className="h-4 w-4 accent-amber-400"
                     />
                   </label>
+
+                  {/* Primary Hero Image Size, Layering & Position Adjustment (Per-Device Aware) */}
+                  <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5 space-y-2">
+                    <div className="flex items-center justify-between text-[10px]">
+                      <span className="font-bold text-slate-200">
+                        Primary Image ({device.toUpperCase()})
+                      </span>
+                      {(activeHeroLayout.artworkScalePercent !== 100 ||
+                        activeHeroLayout.artworkOffsetX !== 0 ||
+                        activeHeroLayout.artworkOffsetY !== 0 ||
+                        activeHeroLayout.artworkLayer !== 'stage' ||
+                        activeHeroLayout.artworkOpacity !== 100 ||
+                        activeHeroLayout.artworkZIndex !== undefined) && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateHeroDeviceLayout({
+                              heroArtworkLayer: device === 'desktop' ? 'stage' : undefined,
+                              heroArtworkPosX: device === 'desktop' ? 50 : undefined,
+                              heroArtworkPosY: device === 'desktop' ? 50 : undefined,
+                              heroArtworkScalePercent: device === 'desktop' ? 100 : undefined,
+                              heroArtworkOffsetX: device === 'desktop' ? 0 : undefined,
+                              heroArtworkOffsetY: device === 'desktop' ? 0 : undefined,
+                              heroArtworkOpacity: device === 'desktop' ? 100 : undefined,
+                              heroArtworkZIndex: undefined,
+                            })
+                          }
+                          className="text-[10px] text-rose-400 hover:underline cursor-pointer"
+                        >
+                          {device === 'desktop' ? 'Reset All' : 'Reset to Desktop'}
+                        </button>
+                      )}
+                    </div>
+
+                    <DeviceVisibilityControl
+                      label="Show Primary Image on Devices"
+                      activeDevice={device}
+                      value={{
+                        hideOnDesktop: Boolean(themeState.responsive?.desktop?.hideHeroArtwork),
+                        hideOnTablet: Boolean(themeState.responsive?.tablet?.hideHeroArtwork),
+                        hideOnMobile: Boolean(themeState.responsive?.mobile?.hideHeroArtwork),
+                      }}
+                      onChange={visPatch =>
+                        commitChange(prev => ({
+                          ...prev,
+                          responsive: {
+                            ...(prev.responsive || {}),
+                            ...(visPatch.hideOnDesktop !== undefined
+                              ? {
+                                  desktop: {
+                                    ...(prev.responsive?.desktop || {}),
+                                    hideHeroArtwork: visPatch.hideOnDesktop,
+                                  },
+                                }
+                              : {}),
+                            ...(visPatch.hideOnTablet !== undefined
+                              ? {
+                                  tablet: {
+                                    ...(prev.responsive?.tablet || {}),
+                                    hideHeroArtwork: visPatch.hideOnTablet,
+                                  },
+                                }
+                              : {}),
+                            ...(visPatch.hideOnMobile !== undefined
+                              ? {
+                                  mobile: {
+                                    ...(prev.responsive?.mobile || {}),
+                                    hideHeroArtwork: visPatch.hideOnMobile,
+                                  },
+                                }
+                              : {}),
+                          },
+                        }))
+                      }
+                    />
+
+                    {device !== 'desktop' && (
+                      <p className="rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[9px] text-amber-200">
+                        Editing {device.toUpperCase()} position/size only — Desktop stays unchanged.
+                      </p>
+                    )}
+
+                    <div className="space-y-1">
+                      <span className="text-[10px] text-slate-400 block">Placement &amp; Depth Layer</span>
+                      <div className="grid grid-cols-3 gap-1">
+                        {(
+                          [
+                            ['behind-text', 'Behind Text'],
+                            ['stage', 'Right Stage'],
+                            ['in-front', 'In Front'],
+                          ] as const
+                        ).map(([layerVal, layerLabel]) => {
+                          const activeLayer = activeHeroLayout.artworkLayer || 'stage';
+                          return (
+                            <button
+                              key={layerVal}
+                              type="button"
+                              onClick={() =>
+                                updateHeroDeviceLayout({
+                                  heroArtworkLayer: layerVal,
+                                  heroArtworkPosX: activeHeroLayout.artworkPosX ?? 50,
+                                  heroArtworkPosY: activeHeroLayout.artworkPosY ?? 50,
+                                  heroArtworkZIndex:
+                                    layerVal === 'behind-text' ? 4 : layerVal === 'in-front' ? 25 : 10,
+                                })
+                              }
+                              className={`rounded border px-1.5 py-1 text-[10px] font-bold cursor-pointer ${
+                                activeLayer === layerVal
+                                  ? 'border-sky-400 bg-sky-500/20 text-sky-200'
+                                  : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-500'
+                              }`}
+                            >
+                              {layerLabel}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {(activeHeroLayout.artworkLayer === 'stage' || !activeHeroLayout.artworkLayer) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateHeroDeviceLayout({
+                            heroArtworkLayer: 'in-front',
+                            heroArtworkPosX: 78,
+                            heroArtworkPosY: 75,
+                            heroArtworkOffsetX: 0,
+                            heroArtworkOffsetY: 0,
+                          })
+                        }
+                        className="w-full rounded border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 px-2 py-1 text-[9px] font-bold text-emerald-200 cursor-pointer"
+                      >
+                        Float Without Extra Space ({device.toUpperCase()})
+                      </button>
+                    )}
+
+                    {(activeHeroLayout.artworkLayer === 'behind-text' ||
+                      activeHeroLayout.artworkLayer === 'in-front') && (
+                      <div className="grid grid-cols-2 gap-1.5 rounded border border-sky-500/30 bg-sky-950/20 p-1.5">
+                        <label className="block space-y-0.5">
+                          <div className="flex items-center justify-between text-[9px] text-slate-300">
+                            <span>Canvas X (%)</span>
+                            <span className="font-mono text-sky-300">{activeHeroLayout.artworkPosX}%</span>
+                          </div>
+                          <input
+                            type="range"
+                            min={-20}
+                            max={120}
+                            step={1}
+                            value={activeHeroLayout.artworkPosX}
+                            onChange={e =>
+                              updateHeroDeviceLayout({
+                                heroArtworkPosX: Number(e.target.value),
+                              })
+                            }
+                            className="w-full accent-sky-400 cursor-pointer"
+                          />
+                        </label>
+                        <label className="block space-y-0.5">
+                          <div className="flex items-center justify-between text-[9px] text-slate-300">
+                            <span>Canvas Y (%)</span>
+                            <span className="font-mono text-sky-300">{activeHeroLayout.artworkPosY}%</span>
+                          </div>
+                          <input
+                            type="range"
+                            min={-20}
+                            max={120}
+                            step={1}
+                            value={activeHeroLayout.artworkPosY}
+                            onChange={e =>
+                              updateHeroDeviceLayout({
+                                heroArtworkPosY: Number(e.target.value),
+                              })
+                            }
+                            className="w-full accent-sky-400 cursor-pointer"
+                          />
+                        </label>
+                        <p className="col-span-2 text-[9px] text-sky-300/90">
+                          Tip: Drag image directly on Hero {device} canvas to place anywhere.
+                        </p>
+                      </div>
+                    )}
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[10px] text-slate-400">
+                        <span>Size / Scale</span>
+                        <span className="font-mono text-amber-300">{activeHeroLayout.artworkScalePercent}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={30}
+                        max={160}
+                        step={5}
+                        value={activeHeroLayout.artworkScalePercent}
+                        onChange={e =>
+                          updateHeroDeviceLayout({
+                            heroArtworkScalePercent: Number(e.target.value) || 100,
+                          })
+                        }
+                        className="w-full accent-amber-400 cursor-pointer"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[10px] text-slate-400">
+                        <span>Move Left / Right (X)</span>
+                        <span className="font-mono text-sky-300">{activeHeroLayout.artworkOffsetX}px</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateHeroDeviceLayout({
+                              heroArtworkOffsetX: Math.max(-1200, activeHeroLayout.artworkOffsetX - 10),
+                            })
+                          }
+                          aria-label="Move hero image left"
+                          className="h-5 w-5 rounded border border-slate-700 bg-slate-950 text-[11px] font-bold text-slate-200 hover:border-sky-400 cursor-pointer"
+                        >
+                          −
+                        </button>
+                        <input
+                          type="range"
+                          min={-1200}
+                          max={1200}
+                          step={5}
+                          value={activeHeroLayout.artworkOffsetX}
+                          onChange={e =>
+                            updateHeroDeviceLayout({
+                              heroArtworkOffsetX: Number(e.target.value) || 0,
+                            })
+                          }
+                          className="flex-1 accent-sky-400 cursor-pointer"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateHeroDeviceLayout({
+                              heroArtworkOffsetX: Math.min(1200, activeHeroLayout.artworkOffsetX + 10),
+                            })
+                          }
+                          aria-label="Move hero image right"
+                          className="h-5 w-5 rounded border border-slate-700 bg-slate-950 text-[11px] font-bold text-slate-200 hover:border-sky-400 cursor-pointer"
+                        >
+                          +
+                        </button>
+                        <input
+                          type="number"
+                          min={-1200}
+                          max={1200}
+                          value={activeHeroLayout.artworkOffsetX}
+                          onChange={e =>
+                            updateHeroDeviceLayout({
+                              heroArtworkOffsetX: Number(e.target.value) || 0,
+                            })
+                          }
+                          className="w-14 rounded border border-slate-700 bg-slate-950 px-1 py-0.5 text-[10px] font-mono text-white"
+                        />
+                      </div>
+                    </div>
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[10px] text-slate-400">
+                        <span>Move Up / Down (Y)</span>
+                        <span className="font-mono text-sky-300">{activeHeroLayout.artworkOffsetY}px</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateHeroDeviceLayout({
+                              heroArtworkOffsetY: Math.max(-1200, activeHeroLayout.artworkOffsetY - 10),
+                            })
+                          }
+                          aria-label="Move hero image up"
+                          className="h-5 w-5 rounded border border-slate-700 bg-slate-950 text-[11px] font-bold text-slate-200 hover:border-sky-400 cursor-pointer"
+                        >
+                          −
+                        </button>
+                        <input
+                          type="range"
+                          min={-1200}
+                          max={1200}
+                          step={5}
+                          value={activeHeroLayout.artworkOffsetY}
+                          onChange={e =>
+                            updateHeroDeviceLayout({
+                              heroArtworkOffsetY: Number(e.target.value) || 0,
+                            })
+                          }
+                          className="flex-1 accent-sky-400 cursor-pointer"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateHeroDeviceLayout({
+                              heroArtworkOffsetY: Math.min(1200, activeHeroLayout.artworkOffsetY + 10),
+                            })
+                          }
+                          aria-label="Move hero image down"
+                          className="h-5 w-5 rounded border border-slate-700 bg-slate-950 text-[11px] font-bold text-slate-200 hover:border-sky-400 cursor-pointer"
+                        >
+                          +
+                        </button>
+                        <input
+                          type="number"
+                          min={-1200}
+                          max={1200}
+                          value={activeHeroLayout.artworkOffsetY}
+                          onChange={e =>
+                            updateHeroDeviceLayout({
+                              heroArtworkOffsetY: Number(e.target.value) || 0,
+                            })
+                          }
+                          className="w-14 rounded border border-slate-700 bg-slate-950 px-1 py-0.5 text-[10px] font-mono text-white"
+                        />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5 pt-1">
+                      <label className="block space-y-0.5">
+                        <span className="text-[9px] text-slate-400">
+                          Opacity ({activeHeroLayout.artworkOpacity}%)
+                        </span>
+                        <input
+                          type="range"
+                          min={10}
+                          max={100}
+                          step={5}
+                          value={activeHeroLayout.artworkOpacity}
+                          onChange={e =>
+                            updateHeroDeviceLayout({
+                              heroArtworkOpacity: Number(e.target.value) || 100,
+                            })
+                          }
+                          className="w-full accent-amber-400 cursor-pointer"
+                        />
+                      </label>
+                      <label className="block space-y-0.5">
+                        <span className="text-[9px] text-slate-400">Z-Index (-20..100)</span>
+                        <input
+                          type="number"
+                          min={-20}
+                          max={100}
+                          value={
+                            activeHeroLayout.artworkZIndex ??
+                            (activeHeroLayout.artworkLayer === 'behind-text'
+                              ? 4
+                              : activeHeroLayout.artworkLayer === 'in-front'
+                                ? 25
+                                : 10)
+                          }
+                          onChange={e =>
+                            updateHeroDeviceLayout({
+                              heroArtworkZIndex: Number(e.target.value) || 0,
+                            })
+                          }
+                          className="w-full rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[10px] font-mono text-white"
+                        />
+                      </label>
+                    </div>
+                    <div className="grid grid-cols-4 gap-1 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const others = [
+                            ...(themeState.heroArtworks || []).map(it => it.zIndex ?? 10),
+                            ...sections
+                              .filter(s => s.placement === 'hero-right')
+                              .flatMap(s => s.widgets.map(w => w.zIndex ?? 10)),
+                          ];
+                          const minZ = others.length ? Math.min(...others) : 0;
+                          updateHeroDeviceLayout({ heroArtworkZIndex: Math.max(-20, Math.min(0, minZ - 1)) });
+                        }}
+                        className="rounded border border-slate-700 bg-slate-950 px-1 py-0.5 text-[9px] font-bold text-slate-300 hover:border-sky-400 cursor-pointer"
+                      >
+                        To Back
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const cur =
+                            activeHeroLayout.artworkZIndex ??
+                            (activeHeroLayout.artworkLayer === 'behind-text'
+                              ? 4
+                              : activeHeroLayout.artworkLayer === 'in-front'
+                                ? 25
+                                : 10);
+                          updateHeroDeviceLayout({ heroArtworkZIndex: Math.max(-20, cur - 1) });
+                        }}
+                        className="rounded border border-slate-700 bg-slate-950 px-1 py-0.5 text-[9px] font-bold text-slate-300 hover:border-sky-400 cursor-pointer"
+                      >
+                        Back -1
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const cur =
+                            activeHeroLayout.artworkZIndex ??
+                            (activeHeroLayout.artworkLayer === 'behind-text'
+                              ? 4
+                              : activeHeroLayout.artworkLayer === 'in-front'
+                                ? 25
+                                : 10);
+                          updateHeroDeviceLayout({ heroArtworkZIndex: Math.min(100, cur + 1) });
+                        }}
+                        className="rounded border border-slate-700 bg-slate-950 px-1 py-0.5 text-[9px] font-bold text-slate-300 hover:border-amber-400 cursor-pointer"
+                      >
+                        Fwd +1
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const others = [
+                            ...(themeState.heroArtworks || []).map(it => it.zIndex ?? 10),
+                            ...sections
+                              .filter(s => s.placement === 'hero-right')
+                              .flatMap(s => s.widgets.map(w => w.zIndex ?? 10)),
+                          ];
+                          const maxZ = others.length ? Math.max(...others) : 25;
+                          updateHeroDeviceLayout({ heroArtworkZIndex: Math.min(100, Math.max(25, maxZ + 1)) });
+                        }}
+                        className="rounded border border-slate-700 bg-slate-950 px-1 py-0.5 text-[9px] font-bold text-slate-300 hover:border-amber-400 cursor-pointer"
+                      >
+                        To Front
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Multi-Image Layers inside Hero Section */}
+                  <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-pink-300">
+                          Hero Multi-Image Layers ({(themeState.heroArtworks || []).length})
+                        </p>
+                        <p className="text-[9px] text-slate-400">
+                          Add multiple animated images anywhere (behind or above text)
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextItem: HeroArtworkItem = {
+                            id: makeId('hart'),
+                            url: '/images/lamp.png',
+                            alt: `${localized.festivalName || 'Festival'} Art`,
+                            layer: 'stage',
+                            posX: 50,
+                            posY: 50,
+                            widthPct: 60,
+                            maxHeightPx: 240,
+                            offsetX: 0,
+                            offsetY: 0,
+                            zIndex: 10,
+                            opacity: 100,
+                            dropShadow: true,
+                            animation: {
+                              preset: 'float-slow',
+                              durationMs: 3600,
+                              delayMs: 0,
+                              iteration: 'infinite',
+                            },
+                          };
+                          commitChange(prev => ({
+                            ...prev,
+                            heroArtworks: [...(prev.heroArtworks || []), nextItem],
+                          }));
+                        }}
+                        className="inline-flex items-center gap-1 rounded bg-pink-600 hover:bg-pink-500 px-2 py-1 text-[10px] font-bold text-white cursor-pointer"
+                      >
+                        <Plus className="h-3 w-3" /> Add Image
+                      </button>
+                    </div>
+
+                    <label className="block">
+                      <span className="text-[10px] text-slate-400 block mb-1">
+                        Or Upload Multiple Images at Once
+                      </span>
+                      <input
+                        type="file"
+                        multiple
+                        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                        disabled={uploadingImage}
+                        onChange={async e => {
+                          const files = Array.from(e.target.files || []);
+                          if (files.length === 0) return;
+                          const uploaded: HeroArtworkItem[] = [];
+                          for (const file of files.slice(0, 6)) {
+                            const url = await uploadBrandingAsset(file, 'hero-multi');
+                            if (url) {
+                              uploaded.push({
+                                id: makeId('hart'),
+                                url,
+                                alt: file.name.replace(/\.[^.]+$/, ''),
+                                layer: 'stage',
+                                posX: 50,
+                                posY: 50,
+                                widthPct: 60,
+                                maxHeightPx: 240,
+                                offsetX: 0,
+                                offsetY: 0,
+                                zIndex: 10,
+                                opacity: 100,
+                                dropShadow: true,
+                                animation: {
+                                  preset: 'float-slow',
+                                  durationMs: 3600,
+                                  delayMs: 0,
+                                  iteration: 'infinite',
+                                },
+                              });
+                            }
+                          }
+                          if (uploaded.length > 0) {
+                            commitChange(prev => ({
+                              ...prev,
+                              heroArtworks: [...(prev.heroArtworks || []), ...uploaded],
+                            }));
+                            setAnimationEpoch(n => n + 1);
+                          }
+                          e.target.value = '';
+                        }}
+                        className="block w-full text-[10px] text-slate-300 file:mr-2 file:rounded file:border-0 file:bg-sky-500 file:px-2 file:py-0.5 file:text-[10px] file:font-bold file:text-slate-950 cursor-pointer"
+                      />
+                    </label>
+
+                    {(themeState.heroArtworks || []).map((art, artIdx) => {
+                      const updateHeroArt = (patch: Partial<HeroArtworkItem>) => {
+                        commitChange(prev => ({
+                          ...prev,
+                          heroArtworks: (prev.heroArtworks || []).map(item =>
+                            item.id === art.id ? { ...item, ...patch } : item
+                          ),
+                        }));
+                      };
+                      const removeHeroArt = () => {
+                        commitChange(prev => ({
+                          ...prev,
+                          heroArtworks: (prev.heroArtworks || []).filter(item => item.id !== art.id),
+                        }));
+                      };
+                      const moveHeroArt = (dir: -1 | 1) => {
+                        commitChange(prev => {
+                          const list = [...(prev.heroArtworks || [])];
+                          const nextIdx = artIdx + dir;
+                          if (nextIdx < 0 || nextIdx >= list.length) return prev;
+                          [list[artIdx], list[nextIdx]] = [list[nextIdx], list[artIdx]];
+                          return { ...prev, heroArtworks: list };
+                        });
+                      };
+                      const artVisPatch = (vis: Partial<ResponsiveVisibilityFlags>) => updateHeroArt(vis);
+                      const artResolved = resolveResponsivePosition(art, device);
+                      const artLayer = artResolved.layer || 'stage';
+                      const artWidthPct = artResolved.widthPct ?? art.widthPct ?? 85;
+                      const artMaxH = artResolved.maxHeightPx ?? art.maxHeightPx ?? 320;
+                      const artPosX = artResolved.posX ?? 50;
+                      const artPosY = artResolved.posY ?? 50;
+                      const artOffX = artResolved.offsetX ?? 0;
+                      const artOffY = artResolved.offsetY ?? 0;
+                      const artOp = artResolved.opacity ?? 100;
+                      const artZ = artResolved.zIndex ?? (artLayer === 'behind-text' ? 4 : artLayer === 'in-front' ? 25 : 10);
+                      const updateHeroArtLayout = (layoutPatch: Partial<HeroArtworkItem>) => {
+                        commitChange(prev => ({
+                          ...prev,
+                          heroArtworks: (prev.heroArtworks || []).map(item =>
+                            item.id === art.id ? patchItemForDevice(item, device, layoutPatch) : item
+                          ),
+                        }));
+                      };
+                      const hasArtDevOverride = device !== 'desktop' && Boolean(art.responsiveOverrides?.[device]);
+
+                      return (
+                        <div key={art.id} className="rounded-lg border border-slate-700 bg-slate-950/80 p-2 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-bold text-amber-300">
+                              Hero Image #{artIdx + 1} · {device.toUpperCase()}
+                            </span>
+                            <div className="flex items-center gap-1">
+                              {hasArtDevOverride && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    commitChange(prev => ({
+                                      ...prev,
+                                      heroArtworks: (prev.heroArtworks || []).map(it =>
+                                        it.id === art.id ? clearItemDeviceOverride(it, device as 'tablet' | 'mobile') : it
+                                      ),
+                                    }))
+                                  }
+                                  className="text-[9px] text-rose-400 hover:underline mr-1 cursor-pointer"
+                                >
+                                  Reset {device}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => moveHeroArt(-1)}
+                                disabled={artIdx === 0}
+                                className="rounded p-0.5 text-slate-300 hover:bg-slate-800 disabled:opacity-30 cursor-pointer"
+                                title="Move Up"
+                              >
+                                <ArrowUp className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => moveHeroArt(1)}
+                                disabled={artIdx === (themeState.heroArtworks || []).length - 1}
+                                className="rounded p-0.5 text-slate-300 hover:bg-slate-800 disabled:opacity-30 cursor-pointer"
+                                title="Move Down"
+                              >
+                                <ArrowDown className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={removeHeroArt}
+                                className="rounded p-0.5 text-rose-400 hover:bg-slate-800 cursor-pointer"
+                                title="Remove Image"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </div>
+
+                          <DeviceVisibilityControl
+                            value={art}
+                            activeDevice={device}
+                            onChange={artVisPatch}
+                          />
+
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                            disabled={uploadingImage}
+                            onChange={async e => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              const url = await uploadBrandingAsset(file, `hero-art-${artIdx + 1}`);
+                              if (url) updateHeroArt({ url });
+                            }}
+                            className="block w-full text-[10px] text-slate-300 file:mr-2 file:rounded file:border-0 file:bg-pink-600 file:px-2 file:py-0.5 file:text-[10px] file:font-semibold file:text-white cursor-pointer"
+                          />
+                          <input
+                            type="text"
+                            value={art.url || ''}
+                            onChange={e => updateHeroArt({ url: e.target.value })}
+                            placeholder="Image URL..."
+                            className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[10px] text-white"
+                          />
+
+                          {/* Layer Selection */}
+                          <div className="grid grid-cols-3 gap-1">
+                            {(
+                              [
+                                ['behind-text', 'Behind Text'],
+                                ['stage', 'Right Stage'],
+                                ['in-front', 'In Front'],
+                              ] as const
+                            ).map(([lv, lbl]) => (
+                              <button
+                                key={lv}
+                                type="button"
+                                onClick={() =>
+                                  updateHeroArtLayout({
+                                    layer: lv,
+                                    posX: artPosX,
+                                    posY: artPosY,
+                                    zIndex: lv === 'behind-text' ? 4 : lv === 'in-front' ? 25 : 10,
+                                  })
+                                }
+                                className={`rounded border px-1 py-0.5 text-[9px] font-bold cursor-pointer ${
+                                  artLayer === lv
+                                    ? 'border-pink-400 bg-pink-500/20 text-pink-200'
+                                    : 'border-slate-700 bg-slate-900 text-slate-300'
+                                }`}
+                              >
+                                {lbl}
+                              </button>
+                            ))}
+                          </div>
+
+                          {artLayer === 'stage' && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateHeroArtLayout({
+                                  layer: 'in-front',
+                                  posX: 78,
+                                  posY: 75,
+                                  offsetX: 0,
+                                  offsetY: 0,
+                                  zIndex: 25,
+                                })
+                              }
+                              className="w-full rounded border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 px-2 py-1 text-[9px] font-bold text-emerald-200 cursor-pointer"
+                            >
+                              Float Without Extra Space ({device.toUpperCase()})
+                            </button>
+                          )}
+
+                          {(artLayer === 'behind-text' || artLayer === 'in-front') && (
+                            <div className="grid grid-cols-2 gap-1.5 rounded border border-pink-500/30 bg-pink-950/20 p-1.5">
+                              <label className="block space-y-0.5">
+                                <span className="text-[9px] text-slate-300">Canvas X ({artPosX}%)</span>
+                                <input
+                                  type="range"
+                                  min={-20}
+                                  max={120}
+                                  step={1}
+                                  value={artPosX}
+                                  onChange={e => updateHeroArtLayout({ posX: Number(e.target.value) })}
+                                  className="w-full accent-pink-400 cursor-pointer"
+                                />
+                              </label>
+                              <label className="block space-y-0.5">
+                                <span className="text-[9px] text-slate-300">Canvas Y ({artPosY}%)</span>
+                                <input
+                                  type="range"
+                                  min={-20}
+                                  max={120}
+                                  step={1}
+                                  value={artPosY}
+                                  onChange={e => updateHeroArtLayout({ posY: Number(e.target.value) })}
+                                  className="w-full accent-pink-400 cursor-pointer"
+                                />
+                              </label>
+                            </div>
+                          )}
+
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <label className="block space-y-0.5">
+                              <span className="text-[9px] text-slate-400">Width ({artWidthPct}%)</span>
+                              <input
+                                type="range"
+                                min={10}
+                                max={140}
+                                step={5}
+                                value={artWidthPct}
+                                onChange={e => updateHeroArtLayout({ widthPct: Number(e.target.value) || 85 })}
+                                className="w-full accent-pink-500 cursor-pointer"
+                              />
+                            </label>
+                            <label className="block space-y-0.5">
+                              <span className="text-[9px] text-slate-400">Max H ({artMaxH}px)</span>
+                              <input
+                                type="range"
+                                min={40}
+                                max={900}
+                                step={10}
+                                value={artMaxH}
+                                onChange={e => updateHeroArtLayout({ maxHeightPx: Number(e.target.value) || 320 })}
+                                className="w-full accent-pink-500 cursor-pointer"
+                              />
+                            </label>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <div className="space-y-0.5">
+                              <div className="flex items-center justify-between text-[9px] text-slate-400">
+                                <span>Offset X</span>
+                                <span className="font-mono text-sky-300">{artOffX}px</span>
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <input
+                                  type="range"
+                                  min={-1200}
+                                  max={1200}
+                                  step={5}
+                                  value={artOffX}
+                                  onChange={e => updateHeroArtLayout({ offsetX: Number(e.target.value) || 0 })}
+                                  className="w-full accent-sky-400 cursor-pointer"
+                                />
+                                <input
+                                  type="number"
+                                  min={-1200}
+                                  max={1200}
+                                  value={artOffX}
+                                  onChange={e => updateHeroArtLayout({ offsetX: Number(e.target.value) || 0 })}
+                                  className="w-12 rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-[9px] font-mono text-white"
+                                />
+                              </div>
+                            </div>
+                            <div className="space-y-0.5">
+                              <div className="flex items-center justify-between text-[9px] text-slate-400">
+                                <span>Offset Y</span>
+                                <span className="font-mono text-sky-300">{artOffY}px</span>
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <input
+                                  type="range"
+                                  min={-1200}
+                                  max={1200}
+                                  step={5}
+                                  value={artOffY}
+                                  onChange={e => updateHeroArtLayout({ offsetY: Number(e.target.value) || 0 })}
+                                  className="w-full accent-sky-400 cursor-pointer"
+                                />
+                                <input
+                                  type="number"
+                                  min={-1200}
+                                  max={1200}
+                                  value={artOffY}
+                                  onChange={e => updateHeroArtLayout({ offsetY: Number(e.target.value) || 0 })}
+                                  className="w-12 rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-[9px] font-mono text-white"
+                                />
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <label className="block space-y-0.5">
+                              <span className="text-[9px] text-slate-400">Opacity ({artOp}%)</span>
+                              <input
+                                type="range"
+                                min={10}
+                                max={100}
+                                step={5}
+                                value={artOp}
+                                onChange={e => updateHeroArtLayout({ opacity: Number(e.target.value) || 100 })}
+                                className="w-full accent-amber-400 cursor-pointer"
+                              />
+                            </label>
+                            <label className="block space-y-0.5">
+                              <span className="text-[9px] text-slate-400">Z-Index (-20..100)</span>
+                              <input
+                                type="number"
+                                min={-20}
+                                max={100}
+                                value={artZ}
+                                onChange={e => updateHeroArtLayout({ zIndex: Number(e.target.value) || 0 })}
+                                className="w-full rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[9px] font-mono text-white"
+                              />
+                            </label>
+                          </div>
+
+                          <div className="grid grid-cols-4 gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const otherZs = [
+                                  activeHeroLayout.artworkZIndex ?? 10,
+                                  ...(themeState.heroArtworks || [])
+                                    .filter(it => it.id !== art.id)
+                                    .map(it => resolveResponsivePosition(it, device).zIndex ?? 10),
+                                ];
+                                const minZ = otherZs.length ? Math.min(...otherZs) : 0;
+                                updateHeroArtLayout({ zIndex: Math.max(-20, Math.min(0, minZ - 1)) });
+                              }}
+                              className="rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-[9px] font-bold text-slate-300 hover:border-sky-400 cursor-pointer"
+                            >
+                              To Back
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => updateHeroArtLayout({ zIndex: Math.max(-20, artZ - 1) })}
+                              className="rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-[9px] font-bold text-slate-300 hover:border-sky-400 cursor-pointer"
+                            >
+                              Back -1
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => updateHeroArtLayout({ zIndex: Math.min(100, artZ + 1) })}
+                              className="rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-[9px] font-bold text-slate-300 hover:border-pink-400 cursor-pointer"
+                            >
+                              Fwd +1
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const otherZs = [
+                                  activeHeroLayout.artworkZIndex ?? 10,
+                                  ...(themeState.heroArtworks || [])
+                                    .filter(it => it.id !== art.id)
+                                    .map(it => resolveResponsivePosition(it, device).zIndex ?? 10),
+                                ];
+                                const maxZ = otherZs.length ? Math.max(...otherZs) : 25;
+                                updateHeroArtLayout({ zIndex: Math.min(100, Math.max(25, maxZ + 1)) });
+                              }}
+                              className="rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-[9px] font-bold text-slate-300 hover:border-pink-400 cursor-pointer"
+                            >
+                              To Front
+                            </button>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <label className="block space-y-0.5">
+                              <span className="text-[9px] text-slate-400">Animation</span>
+                              <select
+                                value={art.animation?.preset || 'float-slow'}
+                                onChange={e => {
+                                  const preset = e.target.value as WidgetAnimationPreset;
+                                  const opt = ANIMATION_PRESET_OPTIONS.find(o => o.id === preset);
+                                  updateHeroArt({
+                                    animation: {
+                                      preset,
+                                      durationMs: art.animation?.durationMs || 3600,
+                                      delayMs: art.animation?.delayMs || 0,
+                                      iteration: opt?.defaultIteration || 'infinite',
+                                    },
+                                  });
+                                  setAnimationEpoch(n => n + 1);
+                                }}
+                                className="w-full rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-[10px] text-white"
+                              >
+                                {ANIMATION_PRESET_OPTIONS.map(opt => (
+                                  <option key={opt.id} value={opt.id}>{opt.label}</option>
+                                ))}
+                              </select>
+                            </label>
+                            <label className="block space-y-0.5">
+                              <span className="text-[9px] text-slate-400">Duration (ms)</span>
+                              <input
+                                type="number"
+                                min={200}
+                                max={8000}
+                                step={200}
+                                value={art.animation?.durationMs || 3600}
+                                onChange={e =>
+                                  updateHeroArt({
+                                    animation: {
+                                      preset: art.animation?.preset || 'float-slow',
+                                      durationMs: Number(e.target.value) || 3600,
+                                      delayMs: art.animation?.delayMs || 0,
+                                      iteration: art.animation?.iteration || 'infinite',
+                                    },
+                                  })
+                                }
+                                className="w-full rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-[10px] text-white"
+                              />
+                            </label>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 {/* 1D. Scroll Ribbon */}
@@ -2241,6 +3521,119 @@ export function ElementorThemeBuilder({
                           >
                             +
                           </button>
+                        </div>
+                      </div>
+
+                      <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2 space-y-2">
+                        <div className="flex items-center justify-between text-[10px]">
+                          <span className="font-bold text-slate-200">Overall Ribbon Position (X / Y)</span>
+                          {((themeState.heroRibbonOffsetX ?? 0) !== 0 || (themeState.heroRibbonOffsetY ?? 0) !== 0) && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                commitChange(prev => ({ ...prev, heroRibbonOffsetX: 0, heroRibbonOffsetY: 0 }))
+                              }
+                              className="text-[10px] text-slate-400 hover:underline cursor-pointer"
+                            >
+                              Reset
+                            </button>
+                          )}
+                        </div>
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[10px] text-slate-400">
+                            <span>Horizontal (Left / Right)</span>
+                            <span className="font-mono text-sky-300">{themeState.heroRibbonOffsetX ?? 0}px</span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                commitChange(prev => ({
+                                  ...prev,
+                                  heroRibbonOffsetX: Math.max(-200, (prev.heroRibbonOffsetX ?? 0) - 10),
+                                }))
+                              }
+                              aria-label="Move ribbons left"
+                              className="h-5 w-5 rounded border border-slate-700 bg-slate-950 text-[11px] font-bold text-slate-200 hover:border-sky-400 cursor-pointer"
+                            >
+                              −
+                            </button>
+                            <input
+                              type="range"
+                              min={-200}
+                              max={200}
+                              step={5}
+                              value={themeState.heroRibbonOffsetX ?? 0}
+                              onChange={e =>
+                                commitChange(prev => ({
+                                  ...prev,
+                                  heroRibbonOffsetX: Number(e.target.value) || 0,
+                                }))
+                              }
+                              className="flex-1 accent-sky-400 cursor-pointer"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                commitChange(prev => ({
+                                  ...prev,
+                                  heroRibbonOffsetX: Math.min(200, (prev.heroRibbonOffsetX ?? 0) + 10),
+                                }))
+                              }
+                              aria-label="Move ribbons right"
+                              className="h-5 w-5 rounded border border-slate-700 bg-slate-950 text-[11px] font-bold text-slate-200 hover:border-sky-400 cursor-pointer"
+                            >
+                              +
+                            </button>
+                          </div>
+                        </div>
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[10px] text-slate-400">
+                            <span>Vertical (Up / Down)</span>
+                            <span className="font-mono text-sky-300">{themeState.heroRibbonOffsetY ?? 0}px</span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                commitChange(prev => ({
+                                  ...prev,
+                                  heroRibbonOffsetY: Math.max(-200, (prev.heroRibbonOffsetY ?? 0) - 10),
+                                }))
+                              }
+                              aria-label="Move ribbons up"
+                              className="h-5 w-5 rounded border border-slate-700 bg-slate-950 text-[11px] font-bold text-slate-200 hover:border-sky-400 cursor-pointer"
+                            >
+                              −
+                            </button>
+                            <input
+                              type="range"
+                              min={-200}
+                              max={200}
+                              step={5}
+                              value={themeState.heroRibbonOffsetY ?? 0}
+                              onChange={e =>
+                                commitChange(prev => ({
+                                  ...prev,
+                                  heroRibbonOffsetY: Number(e.target.value) || 0,
+                                }))
+                              }
+                              className="flex-1 accent-sky-400 cursor-pointer"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                commitChange(prev => ({
+                                  ...prev,
+                                  heroRibbonOffsetY: Math.min(200, (prev.heroRibbonOffsetY ?? 0) + 10),
+                                }))
+                              }
+                              aria-label="Move ribbons down"
+                              className="h-5 w-5 rounded border border-slate-700 bg-slate-950 text-[11px] font-bold text-slate-200 hover:border-sky-400 cursor-pointer"
+                            >
+                              +
+                            </button>
+                          </div>
                         </div>
                       </div>
 
@@ -2498,6 +3891,108 @@ export function ElementorThemeBuilder({
                                 </div>
                               );
                             })()}
+
+                            {/* Per-Ribbon Horizontal & Vertical Position */}
+                            <div className="rounded border border-slate-800 bg-slate-950/70 px-2 py-1.5 space-y-1.5">
+                              <div className="flex items-center justify-between text-[10px]">
+                                <span className="text-slate-300">Strip Position (Left/Right &amp; Up/Down)</span>
+                                {((track.offsetX ?? 0) !== 0 || (track.offsetY ?? 0) !== 0) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => updateRibbonTrack(strip.idx, { offsetX: 0, offsetY: 0 })}
+                                    className="text-[10px] text-slate-400 hover:underline cursor-pointer"
+                                  >
+                                    Reset
+                                  </button>
+                                )}
+                              </div>
+                              <div className="space-y-1">
+                                <div className="flex items-center justify-between text-[9px] text-slate-400">
+                                  <span>Sideways (X)</span>
+                                  <span className="font-mono text-sky-300">{track.offsetX ?? 0}px</span>
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateRibbonTrack(strip.idx, {
+                                        offsetX: Math.max(-200, (track.offsetX ?? 0) - 10),
+                                      })
+                                    }
+                                    aria-label={`Move ${strip.title} left`}
+                                    className="h-5 w-5 rounded border border-slate-700 bg-slate-900 text-[11px] font-bold text-slate-200 hover:border-sky-400 cursor-pointer"
+                                  >
+                                    −
+                                  </button>
+                                  <input
+                                    type="range"
+                                    min={-200}
+                                    max={200}
+                                    step={5}
+                                    value={track.offsetX ?? 0}
+                                    onChange={e =>
+                                      updateRibbonTrack(strip.idx, { offsetX: Number(e.target.value) || 0 })
+                                    }
+                                    className="flex-1 accent-sky-400 cursor-pointer"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateRibbonTrack(strip.idx, {
+                                        offsetX: Math.min(200, (track.offsetX ?? 0) + 10),
+                                      })
+                                    }
+                                    aria-label={`Move ${strip.title} right`}
+                                    className="h-5 w-5 rounded border border-slate-700 bg-slate-900 text-[11px] font-bold text-slate-200 hover:border-sky-400 cursor-pointer"
+                                  >
+                                    +
+                                  </button>
+                                </div>
+                              </div>
+                              <div className="space-y-1">
+                                <div className="flex items-center justify-between text-[9px] text-slate-400">
+                                  <span>Up / Down (Y)</span>
+                                  <span className="font-mono text-sky-300">{track.offsetY ?? 0}px</span>
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateRibbonTrack(strip.idx, {
+                                        offsetY: Math.max(-200, (track.offsetY ?? 0) - 10),
+                                      })
+                                    }
+                                    aria-label={`Move ${strip.title} up`}
+                                    className="h-5 w-5 rounded border border-slate-700 bg-slate-900 text-[11px] font-bold text-slate-200 hover:border-sky-400 cursor-pointer"
+                                  >
+                                    −
+                                  </button>
+                                  <input
+                                    type="range"
+                                    min={-200}
+                                    max={200}
+                                    step={5}
+                                    value={track.offsetY ?? 0}
+                                    onChange={e =>
+                                      updateRibbonTrack(strip.idx, { offsetY: Number(e.target.value) || 0 })
+                                    }
+                                    className="flex-1 accent-sky-400 cursor-pointer"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateRibbonTrack(strip.idx, {
+                                        offsetY: Math.min(200, (track.offsetY ?? 0) + 10),
+                                      })
+                                    }
+                                    aria-label={`Move ${strip.title} down`}
+                                    className="h-5 w-5 rounded border border-slate-700 bg-slate-900 text-[11px] font-bold text-slate-200 hover:border-sky-400 cursor-pointer"
+                                  >
+                                    +
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
                               </>
                             )}
                           </div>
@@ -2620,6 +4115,64 @@ export function ElementorThemeBuilder({
                         <option value="spacious">Spacious</option>
                       </select>
                     </label>
+                  </div>
+
+                  {/* Per-Side Hero Padding (Top / Bottom / Left / Right in px) for Current Device */}
+                  <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2 space-y-1.5">
+                    <div className="flex items-center justify-between text-[10px]">
+                      <span className="font-bold text-slate-200">
+                        Custom Padding by Side · {device.toUpperCase()} (px)
+                      </span>
+                      {(themeState.responsive?.[device]?.heroPadTopPx !== undefined ||
+                        themeState.responsive?.[device]?.heroPadBottomPx !== undefined ||
+                        themeState.responsive?.[device]?.heroPadLeftPx !== undefined ||
+                        themeState.responsive?.[device]?.heroPadRightPx !== undefined) && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateDeviceResponsive({
+                              heroPadTopPx: undefined,
+                              heroPadBottomPx: undefined,
+                              heroPadLeftPx: undefined,
+                              heroPadRightPx: undefined,
+                            })
+                          }
+                          className="text-[9px] text-rose-400 hover:underline cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {(
+                        [
+                          ['heroPadTopPx', 'Top'],
+                          ['heroPadBottomPx', 'Bottom'],
+                          ['heroPadLeftPx', 'Left'],
+                          ['heroPadRightPx', 'Right'],
+                        ] as const
+                      ).map(([field, label]) => (
+                        <label key={field} className="block space-y-0.5">
+                          <span className="text-[9px] text-slate-400 block text-center">{label}</span>
+                          <input
+                            type="number"
+                            min={-240}
+                            max={240}
+                            placeholder="Auto"
+                            value={themeState.responsive?.[device]?.[field] ?? ''}
+                            onChange={e =>
+                              updateDeviceResponsive({
+                                [field]: e.target.value === '' ? undefined : Number(e.target.value),
+                              })
+                            }
+                            className="w-full rounded border border-slate-700 bg-slate-950 px-1 py-0.5 text-[10px] font-mono text-white text-center"
+                          />
+                        </label>
+                      ))}
+                    </div>
+                    <p className="text-[9px] text-slate-400">
+                      0+ adds padding · Negative (-1 to -240) reduces extra space.
+                    </p>
                   </div>
 
                   <div className="flex flex-col gap-1.5 pt-1">
@@ -2984,16 +4537,54 @@ export function ElementorThemeBuilder({
                     </p>
                   ) : (
                     <div className="space-y-2.5">
-                      {(themeState.themeExposition?.blocks || []).map((blk, idx) => (
+                      {(themeState.themeExposition?.blocks || []).map((blk, idx) => {
+                        const blkResolved = resolveResponsivePosition(blk, device);
+                        const blkAlign = blkResolved.align || blk.align || 'center';
+                        const blkOffX = blkResolved.offsetX ?? 0;
+                        const blkOffY = blkResolved.offsetY ?? 0;
+                        const blkZ = blkResolved.zIndex ?? 10;
+                        const updateBlkLayout = (patch: Parameters<typeof patchItemForDevice>[2]) =>
+                          commitChange(prev => ({
+                            ...prev,
+                            themeExposition: {
+                              ...(prev.themeExposition || {}),
+                              blocks: (prev.themeExposition?.blocks || []).map(b =>
+                                b.id === blk.id ? patchItemForDevice(b, device, patch) : b
+                              ),
+                            },
+                          }));
+
+                        return (
                         <div
                           key={blk.id}
                           className="space-y-2 rounded-lg border border-slate-700 bg-slate-900/80 p-2.5"
                         >
                           <div className="flex items-center justify-between">
                             <span className="text-[10px] font-bold text-slate-200">
-                              Text Container #{idx + 1}
+                              Text Container #{idx + 1} · {device.toUpperCase()}
                             </span>
                             <div className="flex items-center gap-1">
+                              {device !== 'desktop' && blk.responsiveOverrides?.[device] && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    commitChange(prev => ({
+                                      ...prev,
+                                      themeExposition: {
+                                        ...(prev.themeExposition || {}),
+                                        blocks: (prev.themeExposition?.blocks || []).map(b =>
+                                          b.id === blk.id
+                                            ? clearItemDeviceOverride(b, device as 'tablet' | 'mobile')
+                                            : b
+                                        ),
+                                      },
+                                    }))
+                                  }
+                                  className="text-[9px] text-rose-400 hover:underline mr-1 cursor-pointer"
+                                >
+                                  Reset {device}
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => moveSection2Block(blk.id, 'up')}
@@ -3020,6 +4611,11 @@ export function ElementorThemeBuilder({
                               </button>
                             </div>
                           </div>
+                          <DeviceVisibilityControl
+                            value={blk}
+                            activeDevice={device}
+                            onChange={visPatch => updateSection2Block(blk.id, visPatch)}
+                          />
                           <input
                             type="text"
                             maxLength={140}
@@ -3038,9 +4634,9 @@ export function ElementorThemeBuilder({
                           />
                           <div className="grid grid-cols-3 gap-1.5">
                             <select
-                              value={blk.align || 'center'}
+                              value={blkAlign}
                               onChange={e =>
-                                updateSection2Block(blk.id, {
+                                updateBlkLayout({
                                   align: e.target.value as 'left' | 'center' | 'right',
                                 })
                               }
@@ -3069,8 +4665,44 @@ export function ElementorThemeBuilder({
                               />
                             </label>
                           </div>
+                          <div className="grid grid-cols-3 gap-1.5">
+                            <label className="block space-y-0.5">
+                              <span className="text-[9px] text-slate-400">Move X (px)</span>
+                              <input
+                                type="number"
+                                min={-1200}
+                                max={1200}
+                                value={blkOffX}
+                                onChange={e => updateBlkLayout({ offsetX: Number(e.target.value) || 0 })}
+                                className="w-full rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[10px] font-mono text-white"
+                              />
+                            </label>
+                            <label className="block space-y-0.5">
+                              <span className="text-[9px] text-slate-400">Move Y (px)</span>
+                              <input
+                                type="number"
+                                min={-1200}
+                                max={1200}
+                                value={blkOffY}
+                                onChange={e => updateBlkLayout({ offsetY: Number(e.target.value) || 0 })}
+                                className="w-full rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[10px] font-mono text-white"
+                              />
+                            </label>
+                            <label className="block space-y-0.5">
+                              <span className="text-[9px] text-slate-400">Layer (Z)</span>
+                              <input
+                                type="number"
+                                min={-20}
+                                max={100}
+                                value={blkZ}
+                                onChange={e => updateBlkLayout({ zIndex: Number(e.target.value) || 0 })}
+                                className="w-full rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[10px] font-mono text-white"
+                              />
+                            </label>
+                          </div>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -3835,32 +5467,42 @@ export function ElementorThemeBuilder({
                         <div className="grid grid-cols-2 gap-2">
                           <label className="block space-y-1">
                             <span className="text-[11px] text-slate-400">
-                              Width ({selectedWidget.imageWidthPct ?? 100}%)
+                              Width · {device.toUpperCase()} ({selectedWidgetResolved?.widthPct ?? selectedWidget.imageWidthPct ?? 100}%)
                             </span>
                             <input
                               type="range"
-                              min={20}
+                              min={15}
                               max={100}
-                              value={selectedWidget.imageWidthPct ?? 100}
-                              onChange={e =>
-                                updateSelectedWidget({ imageWidthPct: Number(e.target.value) })
-                              }
+                              value={selectedWidgetResolved?.widthPct ?? selectedWidget.imageWidthPct ?? 100}
+                              onChange={e => {
+                                const val = Number(e.target.value);
+                                if (device === 'desktop') {
+                                  updateSelectedWidget({ imageWidthPct: val });
+                                } else {
+                                  updateSelectedWidgetLayout({ widthPct: val });
+                                }
+                              }}
                               className="w-full accent-pink-500"
                             />
                           </label>
                           <label className="block space-y-1">
                             <span className="text-[11px] text-slate-400">
-                              Max Height ({selectedWidget.imageMaxHeightPx ?? 360}px)
+                              Max H · {device.toUpperCase()} ({selectedWidgetResolved?.maxHeightPx ?? selectedWidget.imageMaxHeightPx ?? 360}px)
                             </span>
                             <input
                               type="range"
-                              min={80}
+                              min={40}
                               max={720}
                               step={10}
-                              value={selectedWidget.imageMaxHeightPx ?? 360}
-                              onChange={e =>
-                                updateSelectedWidget({ imageMaxHeightPx: Number(e.target.value) })
-                              }
+                              value={selectedWidgetResolved?.maxHeightPx ?? selectedWidget.imageMaxHeightPx ?? 360}
+                              onChange={e => {
+                                const val = Number(e.target.value);
+                                if (device === 'desktop') {
+                                  updateSelectedWidget({ imageMaxHeightPx: val });
+                                } else {
+                                  updateSelectedWidgetLayout({ maxHeightPx: val });
+                                }
+                              }}
                               className="w-full accent-pink-500"
                             />
                           </label>
@@ -3926,6 +5568,357 @@ export function ElementorThemeBuilder({
                         />
                       </label>
                     )}
+
+                    {/* Universal Position, Free Placement, Device Visibility & Depth Layer (Z) for ALL Widgets */}
+                    {(() => {
+                      const wMode = selectedWidgetResolved?.positionMode ?? selectedWidget.positionMode ?? 'flow';
+                      const wPosX = selectedWidgetResolved?.posX ?? 50;
+                      const wPosY = selectedWidgetResolved?.posY ?? 50;
+                      const wOffX = selectedWidgetResolved?.offsetX ?? 0;
+                      const wOffY = selectedWidgetResolved?.offsetY ?? 0;
+                      const wZ = selectedWidgetResolved?.zIndex ?? 10;
+                      const wOp = selectedWidgetResolved?.opacity ?? 100;
+                      const hasDevOvr = device !== 'desktop' && Boolean(selectedWidget.responsiveOverrides?.[device]);
+                      return (
+                    <div className="rounded-xl border border-slate-700 bg-slate-950/80 p-3 space-y-2.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="font-bold text-sky-300">
+                          Position, Visibility &amp; Layer ({device.toUpperCase()})
+                        </span>
+                        {(hasDevOvr ||
+                          (device === 'desktop' &&
+                            ((selectedWidget.positionMode && selectedWidget.positionMode !== 'flow') ||
+                              (selectedWidget.offsetX ?? 0) !== 0 ||
+                              (selectedWidget.offsetY ?? 0) !== 0 ||
+                              selectedWidget.zIndex !== undefined ||
+                              (selectedWidget.opacity ?? 100) !== 100))) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (device === 'desktop') {
+                                updateSelectedWidget({
+                                  positionMode: 'flow',
+                                  posX: 50,
+                                  posY: 50,
+                                  offsetX: 0,
+                                  offsetY: 0,
+                                  zIndex: undefined,
+                                  opacity: 100,
+                                });
+                              } else {
+                                updateSections(prev =>
+                                  prev.map(s =>
+                                    s.id === selectedSection?.id
+                                      ? {
+                                          ...s,
+                                          widgets: s.widgets.map(w =>
+                                            w.id === selectedWidget.id
+                                              ? clearItemDeviceOverride(w, device as 'tablet' | 'mobile')
+                                              : w
+                                          ),
+                                        }
+                                      : s
+                                  )
+                                );
+                              }
+                            }}
+                            className="text-[10px] text-rose-400 hover:underline cursor-pointer"
+                          >
+                            {device === 'desktop' ? 'Reset' : `Reset ${device}`}
+                          </button>
+                        )}
+                      </div>
+
+                      <DeviceVisibilityControl
+                        label="Show Element on Devices"
+                        value={selectedWidget}
+                        activeDevice={device}
+                        onChange={visPatch => updateSelectedWidget(visPatch)}
+                      />
+
+                      {device !== 'desktop' && (
+                        <p className="rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[9px] text-amber-200">
+                          Editing {device.toUpperCase()} layout only — Desktop/Laptop stays untouched.
+                        </p>
+                      )}
+
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => updateSelectedWidgetLayout({ positionMode: 'flow' })}
+                          className={`rounded-lg border px-2 py-1 text-[10px] font-bold cursor-pointer ${
+                            wMode === 'flow'
+                              ? 'border-sky-400 bg-sky-500/20 text-sky-200'
+                              : 'border-slate-700 bg-slate-900 text-slate-300'
+                          }`}
+                        >
+                          Grid Flow
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateSelectedWidgetLayout({
+                              positionMode: 'free',
+                              posX: wPosX,
+                              posY: wPosY,
+                            })
+                          }
+                          className={`rounded-lg border px-2 py-1 text-[10px] font-bold cursor-pointer ${
+                            wMode === 'free'
+                              ? 'border-pink-400 bg-pink-500/20 text-pink-200'
+                              : 'border-slate-700 bg-slate-900 text-slate-300'
+                          }`}
+                        >
+                          Free Anywhere (%)
+                        </button>
+                      </div>
+
+                      {wMode === 'free' && (
+                        <div className="rounded-lg border border-pink-500/30 bg-pink-950/20 p-2 space-y-1.5">
+                          <div className="grid grid-cols-2 gap-2">
+                            <label className="block space-y-0.5">
+                              <span className="text-[10px] text-slate-300">
+                                Canvas X ({wPosX}%)
+                              </span>
+                              <input
+                                type="range"
+                                min={-20}
+                                max={120}
+                                step={1}
+                                value={wPosX}
+                                onChange={e => updateSelectedWidgetLayout({ posX: Number(e.target.value) })}
+                                className="w-full accent-pink-400 cursor-pointer"
+                              />
+                            </label>
+                            <label className="block space-y-0.5">
+                              <span className="text-[10px] text-slate-300">
+                                Canvas Y ({wPosY}%)
+                              </span>
+                              <input
+                                type="range"
+                                min={-20}
+                                max={120}
+                                step={1}
+                                value={wPosY}
+                                onChange={e => updateSelectedWidgetLayout({ posY: Number(e.target.value) })}
+                                className="w-full accent-pink-400 cursor-pointer"
+                              />
+                            </label>
+                          </div>
+                          <p className="text-[9px] text-pink-200/80">
+                            Drag this item directly inside the {device} preview to move it anywhere!
+                          </p>
+                        </div>
+                      )}
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="text-[10px] text-slate-400">Depth vs Text (Z)</span>
+                          <div className="flex items-center gap-1">
+                            {[
+                              { label: 'Behind Text', z: 0 },
+                              { label: 'Normal', z: 10 },
+                              { label: 'In Front', z: 25 },
+                            ].map(preset => (
+                              <button
+                                key={preset.label}
+                                type="button"
+                                onClick={() => updateSelectedWidgetLayout({ zIndex: preset.z })}
+                                className={`rounded border px-1.5 py-0.5 text-[9px] font-bold cursor-pointer ${
+                                  wZ === preset.z
+                                    ? 'border-amber-400 bg-amber-400/20 text-amber-200'
+                                    : 'border-slate-700 bg-slate-900 text-slate-300'
+                                }`}
+                              >
+                                {preset.label}
+                              </button>
+                            ))}
+                            <input
+                              type="number"
+                              min={-20}
+                              max={100}
+                              value={wZ}
+                              onChange={e => updateSelectedWidgetLayout({ zIndex: Number(e.target.value) || 0 })}
+                              className="w-11 rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-[10px] font-mono text-white"
+                            />
+                          </div>
+                        </div>
+                        <div className="space-y-1">
+                          <span className="text-[9px] text-slate-400 block">
+                            Order vs Other Images &amp; Elements (Which Image On Top)
+                          </span>
+                          <div className="grid grid-cols-4 gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const allSiblingZs = sections
+                                  .flatMap(sec => sec.widgets)
+                                  .filter(w => w.id !== selectedWidget.id)
+                                  .map(w => resolveResponsivePosition(w, device).zIndex ?? 10);
+                                const minZ = allSiblingZs.length ? Math.min(...allSiblingZs) : 0;
+                                updateSelectedWidgetLayout({ zIndex: Math.max(-20, Math.min(-1, minZ - 1)) });
+                              }}
+                              className="rounded border border-slate-700 bg-slate-900 px-1 py-1 text-[9px] font-bold text-slate-200 hover:border-sky-400 cursor-pointer"
+                            >
+                              To Back
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateSelectedWidgetLayout({
+                                  zIndex: Math.max(-20, wZ - 1),
+                                })
+                              }
+                              className="rounded border border-slate-700 bg-slate-900 px-1 py-1 text-[9px] font-bold text-slate-200 hover:border-sky-400 cursor-pointer"
+                            >
+                              Back -1
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateSelectedWidgetLayout({
+                                  zIndex: Math.min(100, wZ + 1),
+                                })
+                              }
+                              className="rounded border border-slate-700 bg-slate-900 px-1 py-1 text-[9px] font-bold text-slate-200 hover:border-pink-400 cursor-pointer"
+                            >
+                              Fwd +1
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const allSiblingZs = sections
+                                  .flatMap(sec => sec.widgets)
+                                  .filter(w => w.id !== selectedWidget.id)
+                                  .map(w => resolveResponsivePosition(w, device).zIndex ?? 10);
+                                const maxZ = allSiblingZs.length ? Math.max(...allSiblingZs) : 25;
+                                updateSelectedWidgetLayout({ zIndex: Math.min(100, Math.max(25, maxZ + 1)) });
+                              }}
+                              className="rounded border border-slate-700 bg-slate-900 px-1 py-1 text-[9px] font-bold text-slate-200 hover:border-pink-400 cursor-pointer"
+                            >
+                              To Front
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="space-y-0.5">
+                        <div className="flex items-center justify-between text-[10px] text-slate-400">
+                          <span>Opacity</span>
+                          <span className="font-mono text-amber-300">{wOp}%</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={10}
+                          max={100}
+                          step={5}
+                          value={wOp}
+                          onChange={e => updateSelectedWidgetLayout({ opacity: Number(e.target.value) || 100 })}
+                          className="w-full accent-amber-400 cursor-pointer"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[10px] text-slate-400">
+                          <span>Move Left / Right (X)</span>
+                          <span className="font-mono text-sky-300">{wOffX}px</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateSelectedWidgetLayout({
+                                offsetX: Math.max(-1200, wOffX - 10),
+                              })
+                            }
+                            aria-label="Move widget left"
+                            className="h-5 w-5 rounded border border-slate-700 bg-slate-900 text-[11px] font-bold text-slate-200 hover:border-sky-400 cursor-pointer"
+                          >
+                            −
+                          </button>
+                          <input
+                            type="range"
+                            min={-1200}
+                            max={1200}
+                            step={5}
+                            value={wOffX}
+                            onChange={e => updateSelectedWidgetLayout({ offsetX: Number(e.target.value) || 0 })}
+                            className="flex-1 accent-sky-400 cursor-pointer"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateSelectedWidgetLayout({
+                                offsetX: Math.min(1200, wOffX + 10),
+                              })
+                            }
+                            aria-label="Move widget right"
+                            className="h-5 w-5 rounded border border-slate-700 bg-slate-900 text-[11px] font-bold text-slate-200 hover:border-sky-400 cursor-pointer"
+                          >
+                            +
+                          </button>
+                          <input
+                            type="number"
+                            min={-1200}
+                            max={1200}
+                            value={wOffX}
+                            onChange={e => updateSelectedWidgetLayout({ offsetX: Number(e.target.value) || 0 })}
+                            className="w-14 rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-[10px] font-mono text-white"
+                          />
+                        </div>
+                      </div>
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[10px] text-slate-400">
+                          <span>Move Up / Down (Y)</span>
+                          <span className="font-mono text-sky-300">{wOffY}px</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateSelectedWidgetLayout({
+                                offsetY: Math.max(-1200, wOffY - 10),
+                              })
+                            }
+                            aria-label="Move widget up"
+                            className="h-5 w-5 rounded border border-slate-700 bg-slate-900 text-[11px] font-bold text-slate-200 hover:border-sky-400 cursor-pointer"
+                          >
+                            −
+                          </button>
+                          <input
+                            type="range"
+                            min={-1200}
+                            max={1200}
+                            step={5}
+                            value={wOffY}
+                            onChange={e => updateSelectedWidgetLayout({ offsetY: Number(e.target.value) || 0 })}
+                            className="flex-1 accent-sky-400 cursor-pointer"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateSelectedWidgetLayout({
+                                offsetY: Math.min(1200, wOffY + 10),
+                              })
+                            }
+                            aria-label="Move widget down"
+                            className="h-5 w-5 rounded border border-slate-700 bg-slate-900 text-[11px] font-bold text-slate-200 hover:border-sky-400 cursor-pointer"
+                          >
+                            +
+                          </button>
+                          <input
+                            type="number"
+                            min={-1200}
+                            max={1200}
+                            value={wOffY}
+                            onChange={e => updateSelectedWidgetLayout({ offsetY: Number(e.target.value) || 0 })}
+                            className="w-14 rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-[10px] font-mono text-white"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                      );
+                    })()}
 
                     {/* Per-Widget Animation Settings */}
                     {selectedWidget.type !== 'spacer' && selectedWidget.type !== 'divider' && (
@@ -4052,6 +6045,13 @@ export function ElementorThemeBuilder({
                         className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
                       />
                     </label>
+
+                    <DeviceVisibilityControl
+                      label="Show Container on Devices"
+                      value={selectedSection}
+                      activeDevice={device}
+                      onChange={visPatch => updateSelectedSection(visPatch)}
+                    />
 
                     <label className="block space-y-1">
                       <span className="text-[11px] text-slate-400">Page Placement</span>
@@ -4262,6 +6262,83 @@ export function ElementorThemeBuilder({
                       />
                     </label>
 
+                    {/* Per-Device Container Padding by Side */}
+                    {(() => {
+                      const secPadRes = resolveResponsivePosition(selectedSection, device);
+                      const hasSecPad =
+                        secPadRes.padTopPx !== undefined ||
+                        secPadRes.padBottomPx !== undefined ||
+                        secPadRes.padLeftPx !== undefined ||
+                        secPadRes.padRightPx !== undefined;
+                      const updateSecPad = (padPatch: {
+                        padTopPx?: number;
+                        padBottomPx?: number;
+                        padLeftPx?: number;
+                        padRightPx?: number;
+                      }) => {
+                        updateSections(prev =>
+                          prev.map(s =>
+                            s.id === selectedSection.id ? patchItemForDevice(s, device, padPatch) : s
+                          )
+                        );
+                      };
+                      return (
+                        <div className="rounded-lg border border-slate-800 bg-slate-950/75 p-2.5 space-y-1.5">
+                          <div className="flex items-center justify-between text-[10px]">
+                            <span className="font-bold text-sky-300">
+                              Container Padding by Side · {device.toUpperCase()} (px)
+                            </span>
+                            {hasSecPad && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateSecPad({
+                                    padTopPx: undefined,
+                                    padBottomPx: undefined,
+                                    padLeftPx: undefined,
+                                    padRightPx: undefined,
+                                  })
+                                }
+                                className="text-[9px] text-rose-400 hover:underline cursor-pointer"
+                              >
+                                Auto
+                              </button>
+                            )}
+                          </div>
+                          <div className="grid grid-cols-4 gap-1.5">
+                            {(
+                              [
+                                ['padTopPx', 'Top'],
+                                ['padBottomPx', 'Bottom'],
+                                ['padLeftPx', 'Left'],
+                                ['padRightPx', 'Right'],
+                              ] as const
+                            ).map(([field, lbl]) => (
+                              <label key={field} className="block space-y-0.5">
+                                <span className="text-[9px] text-slate-400 block text-center">{lbl}</span>
+                                <input
+                                  type="number"
+                                  min={-240}
+                                  max={240}
+                                  placeholder="Auto"
+                                  value={secPadRes[field] ?? ''}
+                                  onChange={e =>
+                                    updateSecPad({
+                                      [field]: e.target.value === '' ? undefined : Number(e.target.value),
+                                    })
+                                  }
+                                  className="w-full rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-[10px] font-mono text-white text-center"
+                                />
+                              </label>
+                            ))}
+                          </div>
+                          <p className="text-[9px] text-slate-400">
+                            0+ adds padding · Negative (-1 to -240) pulls tighter.
+                          </p>
+                        </div>
+                      );
+                    })()}
+
                     <div className="pt-2 border-t border-slate-800 space-y-2">
                       <p className="text-[11px] font-bold text-slate-300">Add Widget Inside Container</p>
                       <div className="flex flex-wrap gap-1.5">
@@ -4341,7 +6418,10 @@ export function ElementorThemeBuilder({
                         </div>
                       </div>
                       <div className="space-y-1 pl-3 border-l border-slate-800">
-                        {sec.widgets.map(w => (
+                        {sec.widgets.map(w => {
+                          const wRes = resolveResponsivePosition(w, device);
+                          const wHiddenNow = isHiddenOnDevice(w, device);
+                          return (
                           <div key={w.id} className="flex items-center justify-between gap-2 text-[11px]">
                             <button
                               type="button"
@@ -4353,12 +6433,68 @@ export function ElementorThemeBuilder({
                                 scrollToPreviewSection(sec.id);
                               }}
                               className={`truncate text-left cursor-pointer ${
+                                wHiddenNow ? 'opacity-50 line-through' : ''
+                              } ${
                                 selectedWidgetId === w.id ? 'text-pink-400 font-bold' : 'text-slate-300'
                               }`}
                             >
-                              [{w.type}] {w.text?.slice(0, 26) || w.imageAlt || w.id}
+                              [{w.type}] {w.text?.slice(0, 22) || w.imageAlt || w.id}
+                              {wHiddenNow ? ` (${device} OFF)` : ''}
                             </button>
                             <div className="flex items-center gap-0.5 shrink-0">
+                              <span className="rounded bg-slate-900 border border-slate-700 px-1 py-0.5 text-[9px] font-mono text-amber-300">
+                                Z:{wRes.zIndex ?? 10}
+                              </span>
+                              <button
+                                type="button"
+                                title="Send Backward (Z - 1)"
+                                onClick={() =>
+                                  updateSections(prev =>
+                                    prev.map(s =>
+                                      s.id === sec.id
+                                        ? {
+                                            ...s,
+                                            widgets: s.widgets.map(item =>
+                                              item.id === w.id
+                                                ? patchItemForDevice(item, device, {
+                                                    zIndex: Math.max(-20, (wRes.zIndex ?? 10) - 1),
+                                                  })
+                                                : item
+                                            ),
+                                          }
+                                        : s
+                                    )
+                                  )
+                                }
+                                className="rounded border border-slate-700 px-1 text-[9px] font-bold text-slate-300 hover:border-sky-400 cursor-pointer"
+                              >
+                                −
+                              </button>
+                              <button
+                                type="button"
+                                title="Bring Forward (Z + 1)"
+                                onClick={() =>
+                                  updateSections(prev =>
+                                    prev.map(s =>
+                                      s.id === sec.id
+                                        ? {
+                                            ...s,
+                                            widgets: s.widgets.map(item =>
+                                              item.id === w.id
+                                                ? patchItemForDevice(item, device, {
+                                                    zIndex: Math.min(100, (wRes.zIndex ?? 10) + 1),
+                                                  })
+                                                : item
+                                            ),
+                                          }
+                                        : s
+                                    )
+                                  )
+                                }
+                                className="rounded border border-slate-700 px-1 text-[9px] font-bold text-slate-300 hover:border-pink-400 cursor-pointer"
+                              >
+                                +
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => handleMoveWidget(sec.id, w.id, 'up')}
@@ -4375,7 +6511,8 @@ export function ElementorThemeBuilder({
                               </button>
                             </div>
                           </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
                   ))
@@ -4503,6 +6640,9 @@ export function ElementorThemeBuilder({
                         ['navBgColor', 'Header Bar Fill', themeState.surfaceColor || '#1B090B'],
                         ['navTextColor', 'Header Link Text', '#F2F3E6'],
                         ['navActiveColor', 'Header Active / Date', themeState.accentColor || '#FDBF0F'],
+                        ['navCtaBgColor', 'Participant Login Fill', themeState.cardBgColor || '#230D0F'],
+                        ['navCtaTextColor', 'Participant Login Icon', themeState.accentColor || '#FDBF0F'],
+                        ['navCtaBorderColor', 'Participant Login Border', themeState.accentColor || '#FDBF0F'],
                       ] as const
                     ).map(([field, label, fallbackHex]) => {
                       const val = themeState[field];
@@ -5256,6 +7396,17 @@ export function ElementorThemeBuilder({
                 >
                   {t.navHome}
                 </span>
+                <span
+                  title={t.participantLogin}
+                  className="inline-flex items-center justify-center w-7 h-7 rounded-lg border"
+                  style={{
+                    backgroundColor: themeState.navCtaBgColor?.trim() || themeState.cardBgColor || '#230D0F',
+                    borderColor: themeState.navCtaBorderColor?.trim() || themeState.accentColor || '#FDBF0F',
+                    color: themeState.navCtaTextColor?.trim() || themeState.navActiveColor?.trim() || themeState.accentColor || '#FDBF0F',
+                  }}
+                >
+                  <UserRound className="w-3.5 h-3.5" />
+                </span>
               </div>
             </div>
 
@@ -5272,7 +7423,10 @@ export function ElementorThemeBuilder({
                 localized.festivalStartDate,
                 localized.festivalEndDate
               );
-              const previewArtworkUrl = themeState.heroArtworkUrl || (festival?.isLegacyRoot ? '/images/lamp.png' : '');
+              const isPrimaryArtHidden = Boolean(themeState.hideHeroPrimaryArtwork);
+              const previewArtworkUrl = isPrimaryArtHidden
+                ? ''
+                : themeState.heroArtworkUrl || (festival?.isLegacyRoot ? '/images/lamp.png' : '');
               const isMobilePreview = device === 'mobile';
               const isTabletPreview = device === 'tablet';
               const isDesktopPreview = device === 'desktop';
@@ -5316,6 +7470,10 @@ export function ElementorThemeBuilder({
                 }`}
                 style={{
                   color: 'var(--fest-hero-body-color, #FFF8EE)',
+                  ...(activeResp?.heroPadTopPx !== undefined ? { paddingTop: `${Math.max(0, activeResp.heroPadTopPx)}px` } : {}),
+                  ...(activeResp?.heroPadBottomPx !== undefined ? { paddingBottom: `${Math.max(0, activeResp.heroPadBottomPx)}px` } : {}),
+                  ...(activeResp?.heroPadLeftPx !== undefined ? { paddingLeft: `${Math.max(0, activeResp.heroPadLeftPx)}px` } : {}),
+                  ...(activeResp?.heroPadRightPx !== undefined ? { paddingRight: `${Math.max(0, activeResp.heroPadRightPx)}px` } : {}),
                   ...(isCustomBg
                     ? {
                         backgroundColor: themeState.primaryColor || '#1B090B',
@@ -5330,34 +7488,243 @@ export function ElementorThemeBuilder({
                 {heroOverlayOpacityPct > 0 && (
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 z-[1]"
+                    className="pointer-events-none absolute inset-0 z-0"
                     style={{
                       background: `linear-gradient(105deg, rgba(${heroOverlayRgb}, ${(heroOverlayOpacityPct / 100).toFixed(2)}) 0%, rgba(${heroOverlayRgb}, ${((heroOverlayOpacityPct * 0.6) / 100).toFixed(2)}) 45%, rgba(${heroOverlayRgb}, ${((heroOverlayOpacityPct * 0.25) / 100).toFixed(2)}) 100%)`,
                     }}
                   />
                 )}
                 {themeState.heroNoiseTexture && (
-                  <div aria-hidden="true" className="fest-hero-noise pointer-events-none absolute inset-0 z-[2] opacity-55" />
+                  <div aria-hidden="true" className="fest-hero-noise pointer-events-none absolute inset-0 z-0 opacity-55" />
                 )}
-                <span className="absolute top-2.5 left-3 z-30 rounded-md bg-slate-950/80 border border-amber-400/50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-300">
-                  Section 1 · Hero ({device})
-                </span>
-                <div
-                  className={`grid gap-6 items-center relative z-10 pt-4 ${
-                    isDesktopPreview && themeState.heroLayout !== 'centered' ? 'grid-cols-12' : 'grid-cols-1'
-                  }`}
-                >
-                  <div
-                    className={`min-w-0 space-y-3.5 flex flex-col ${
-                      isDesktopPreview && themeState.heroLayout !== 'centered' ? 'col-span-6' : 'col-span-1'
-                    } ${heroAlign === 'center' ? 'items-center text-center' : 'items-start text-left'}`}
-                  >
-                    {themeState.showHeroBadge !== false && (
+                {(() => {
+                  const heroScale = Math.min(160, Math.max(30, Math.round(activeHeroLayout.artworkScalePercent || 100)));
+                  const heroLayerMode = activeHeroLayout.artworkLayer || 'stage';
+                  const startHeroCanvasDrag = (
+                    e: React.PointerEvent<HTMLElement>,
+                    target: { kind: 'primary' } | { kind: 'item'; item: HeroArtworkItem },
+                    mode: 'free' | 'stage'
+                  ) => {
+                    if (e.button !== 0) return;
+                    e.stopPropagation();
+                    e.preventDefault();
+                    const container = heroSectionRef.current;
+                    if (!container) return;
+                    const rect = container.getBoundingClientRect();
+                    const startClientX = e.clientX;
+                    const startClientY = e.clientY;
+                    const itemResolved = target.kind === 'item' ? resolveResponsivePosition(target.item, device) : null;
+                    const initPosX =
+                      target.kind === 'primary'
+                        ? activeHeroLayout.artworkPosX
+                        : (itemResolved?.posX ?? 50);
+                    const initPosY =
+                      target.kind === 'primary'
+                        ? activeHeroLayout.artworkPosY
+                        : (itemResolved?.posY ?? 50);
+                    const initOffX =
+                      target.kind === 'primary'
+                        ? activeHeroLayout.artworkOffsetX
+                        : (itemResolved?.offsetX ?? 0);
+                    const initOffY =
+                      target.kind === 'primary'
+                        ? activeHeroLayout.artworkOffsetY
+                        : (itemResolved?.offsetY ?? 0);
+
+                    const onMove = (moveEvt: PointerEvent) => {
+                      const dx = moveEvt.clientX - startClientX;
+                      const dy = moveEvt.clientY - startClientY;
+                      if (mode === 'free') {
+                        const nextPosX = Math.min(120, Math.max(-20, Math.round(initPosX + (dx / Math.max(1, rect.width)) * 100)));
+                        const nextPosY = Math.min(120, Math.max(-20, Math.round(initPosY + (dy / Math.max(1, rect.height)) * 100)));
+                        if (target.kind === 'primary') {
+                          updateHeroDeviceLayout({
+                            heroArtworkPosX: nextPosX,
+                            heroArtworkPosY: nextPosY,
+                          });
+                        } else {
+                          commitChange(prev => ({
+                            ...prev,
+                            heroArtworks: (prev.heroArtworks || []).map(it =>
+                              it.id === target.item.id
+                                ? patchItemForDevice(it, device, { posX: nextPosX, posY: nextPosY })
+                                : it
+                            ),
+                          }));
+                        }
+                      } else {
+                        const nextOffX = Math.min(1200, Math.max(-1200, Math.round(initOffX + dx)));
+                        const nextOffY = Math.min(1200, Math.max(-1200, Math.round(initOffY + dy)));
+                        if (target.kind === 'primary') {
+                          updateHeroDeviceLayout({
+                            heroArtworkOffsetX: nextOffX,
+                            heroArtworkOffsetY: nextOffY,
+                          });
+                        } else {
+                          commitChange(prev => ({
+                            ...prev,
+                            heroArtworks: (prev.heroArtworks || []).map(it =>
+                              it.id === target.item.id
+                                ? patchItemForDevice(it, device, { offsetX: nextOffX, offsetY: nextOffY })
+                                : it
+                            ),
+                          }));
+                        }
+                      }
+                    };
+                    const onUp = () => {
+                      window.removeEventListener('pointermove', onMove);
+                      window.removeEventListener('pointerup', onUp);
+                    };
+                    window.addEventListener('pointermove', onMove);
+                    window.addEventListener('pointerup', onUp, { once: true });
+                  };
+
+                  const buildFloatingForLayer = (targetLayer: 'behind-text' | 'in-front', defaultZ: number) => [
+                    ...(!isPrimaryArtHidden && !activeResp?.hideHeroArtwork && themeState.heroArtworkUrl?.trim() && heroLayerMode === targetLayer
+                      ? [{
+                          kind: 'primary' as const,
+                          url: themeState.heroArtworkUrl,
+                          alt: localized.festivalName || 'Hero Artwork',
+                          posX: activeHeroLayout.artworkPosX,
+                          posY: activeHeroLayout.artworkPosY,
+                          widthPct: Math.round(45 * (heroScale / 100)),
+                          maxHeightPx: Math.round(320 * (heroScale / 100)),
+                          offsetX: activeHeroLayout.artworkOffsetX,
+                          offsetY: activeHeroLayout.artworkOffsetY,
+                          opacity: activeHeroLayout.artworkOpacity,
+                          zIndex: activeHeroLayout.artworkZIndex ?? defaultZ,
+                          dropShadow: true,
+                          animation: themeState.heroArtworkAnimation,
+                        }]
+                      : []),
+                    ...(themeState.heroArtworks || [])
+                      .filter(item => {
+                        if (!item?.url?.trim() || isHiddenOnDevice(item, device)) return false;
+                        const res = resolveResponsivePosition(item, device);
+                        return res.layer === targetLayer;
+                      })
+                      .map(item => ({ kind: 'item' as const, item, resolved: resolveResponsivePosition(item, device) })),
+                  ];
+                  const behindItems = buildFloatingForLayer('behind-text', 4);
+                  const inFrontItems = buildFloatingForLayer('in-front', 25);
+
+                  const renderFloatingLayer = (
+                    entries: Array<
+                      | { kind: 'primary'; url: string; alt: string; posX: number; posY: number; widthPct: number; maxHeightPx: number; offsetX: number; offsetY: number; opacity: number; zIndex: number; dropShadow: boolean; animation?: HeroArtworkItem['animation'] }
+                      | { kind: 'item'; item: HeroArtworkItem; resolved: ReturnType<typeof resolveResponsivePosition> }
+                    >,
+                    containerZClass: string,
+                    defaultZ: number
+                  ) => {
+                    if (entries.length === 0) return null;
+                    return (
+                      <div className={`pointer-events-none absolute inset-0 ${containerZClass} overflow-visible`}>
+                        {entries.map((entry, idx) => {
+                          const data = entry.kind === 'primary' ? entry : { ...entry.item, ...entry.resolved };
+                          const posX = Math.min(120, Math.max(-20, Number(data.posX ?? 50)));
+                          const posY = Math.min(120, Math.max(-20, Number(data.posY ?? 50)));
+                          const offX = Math.min(1200, Math.max(-1200, Math.round(Number(data.offsetX) || 0)));
+                          const offY = Math.min(1200, Math.max(-1200, Math.round(Number(data.offsetY) || 0)));
+                          const widthPct = Math.min(140, Math.max(10, Math.round(Number(data.widthPct) || 40)));
+                          const maxH = Math.min(900, Math.max(40, Math.round(Number(data.maxHeightPx) || 280)));
+                          const opacity = Math.min(1, Math.max(0.1, Number(data.opacity ?? 100) / 100));
+                          return (
+                            <div
+                              key={entry.kind === 'primary' ? `hero-float-primary-${animationEpoch}` : `${entry.item.id}-${animationEpoch}-${idx}`}
+                              onPointerDown={e =>
+                                startHeroCanvasDrag(
+                                  e,
+                                  entry.kind === 'primary' ? { kind: 'primary' } : { kind: 'item', item: entry.item },
+                                  'free'
+                                )
+                              }
+                              title={`Drag to move Hero image anywhere (${device})`}
+                              className="pointer-events-auto cursor-move hover:ring-2 hover:ring-sky-400/70 rounded-lg transition-shadow"
+                              style={{
+                                position: 'absolute',
+                                left: `${posX}%`,
+                                top: `${posY}%`,
+                                width: `${widthPct}%`,
+                                opacity,
+                                zIndex: data.zIndex ?? defaultZ,
+                                transform: `translate(-50%, -50%)${offX || offY ? ` translate(${offX}px, ${offY}px)` : ''}`,
+                              }}
+                            >
+                              <img
+                                src={data.url}
+                                alt={data.alt || ''}
+                                draggable={false}
+                                className={`w-full h-auto object-contain select-none ${
+                                  data.dropShadow !== false ? 'drop-shadow-2xl' : ''
+                                }`}
+                                style={{
+                                  maxHeight: `${maxH}px`,
+                                  ...buildWidgetAnimationStyle(
+                                    data.animation || {
+                                      preset: 'float-slow',
+                                      durationMs: 3600,
+                                      delayMs: 0,
+                                      iteration: 'infinite',
+                                    }
+                                  ),
+                                }}
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  };
+
+                  return (
+                    <div className="relative z-[1]">
+                      {renderFloatingLayer(behindItems, '', 4)}
+                      <span className="absolute top-1.5 left-3 z-30 rounded-md bg-slate-950/80 border border-amber-400/50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-300 pointer-events-none">
+                        Section 1 · Hero ({device})
+                      </span>
+                      <div
+                        className={`grid gap-6 items-center relative ${
+                          activeResp?.heroPadTopPx === undefined ? 'pt-8' : ''
+                        } ${
+                          isDesktopPreview && themeState.heroLayout !== 'centered' ? 'grid-cols-12' : 'grid-cols-1'
+                        }`}
+                        style={{
+                          ...(activeResp?.heroPadTopPx !== undefined && activeResp.heroPadTopPx < 0
+                            ? { marginTop: `${activeResp.heroPadTopPx}px` }
+                            : {}),
+                          ...(activeResp?.heroPadBottomPx !== undefined && activeResp.heroPadBottomPx < 0
+                            ? { marginBottom: `${activeResp.heroPadBottomPx}px` }
+                            : {}),
+                          ...(activeResp?.heroPadLeftPx !== undefined && activeResp.heroPadLeftPx < 0
+                            ? { marginLeft: `${activeResp.heroPadLeftPx}px` }
+                            : {}),
+                          ...(activeResp?.heroPadRightPx !== undefined && activeResp.heroPadRightPx < 0
+                            ? { marginRight: `${activeResp.heroPadRightPx}px` }
+                            : {}),
+                        }}
+                      >
+                        {!activeResp?.hideHeroText && (
+                        <div
+                          className={`min-w-0 space-y-3.5 flex flex-col pointer-events-none ${
+                            isDesktopPreview && themeState.heroLayout !== 'centered' ? 'col-span-6' : 'col-span-1'
+                          } ${heroAlign === 'center' ? 'items-center text-center' : 'items-start text-left'}`}
+                          style={{
+                            position: 'relative',
+                            zIndex: activeHeroLayout.textZIndex,
+                            ...(activeHeroLayout.textOffsetX || activeHeroLayout.textOffsetY
+                              ? {
+                                  transform: `translate(${Math.min(1200, Math.max(-1200, Math.round(activeHeroLayout.textOffsetX)))}px, ${Math.min(1200, Math.max(-1200, Math.round(activeHeroLayout.textOffsetY)))}px)`,
+                                }
+                              : {}),
+                          }}
+                        >
+                    {themeState.showHeroBadge !== false && !activeResp?.hideHeroBadge && (
                       <span
                         className="inline-flex items-center gap-2 max-w-full rounded border px-3 py-1 text-xs font-semibold"
                         style={{
                           backgroundColor: 'var(--fest-hero-badge-bg, rgba(var(--fest-primary-rgb, 74, 10, 28), 0.92))',
-                          borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.55)',
+                          borderColor: 'var(--fest-hero-badge-border, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.55))',
                           color: 'var(--fest-hero-badge-color, #FFF8EE)',
                         }}
                       >
@@ -5382,7 +7749,7 @@ export function ElementorThemeBuilder({
                         {localized.festivalName || 'Festival Title'}
                       </h1>
                     )}
-                    {localized.tagline && (
+                    {localized.tagline && !activeResp?.hideHeroTagline && (
                       <p
                         className="text-sm sm:text-base font-bold max-w-full break-words [overflow-wrap:anywhere]"
                         style={{ color: 'var(--fest-hero-tagline-color, var(--fest-accent, #FDBF0F))' }}
@@ -5390,7 +7757,7 @@ export function ElementorThemeBuilder({
                         {localized.tagline}
                       </p>
                     )}
-                    {localized.heroBannerText && (
+                    {localized.heroBannerText && !activeResp?.hideHeroBannerText && (
                       <p
                         className="opacity-90 leading-relaxed max-w-full whitespace-pre-line break-words [overflow-wrap:anywhere]"
                         style={{ fontSize: `${heroBodyPx}px`, color: 'var(--fest-hero-body-color, rgba(255,255,255,0.88))' }}
@@ -5400,23 +7767,34 @@ export function ElementorThemeBuilder({
                     )}
 
                     {/* Dates & Location Preview Badges matching /public */}
+                    {!activeResp?.hideHeroChips && (
                     <div className={`grid gap-2.5 pt-1 w-full ${isMobilePreview ? 'grid-cols-1' : 'grid-cols-2'}`}>
                       <div
-                        className="flex items-center gap-2.5 rounded-xl bg-[#1A080B]/75 border px-3 py-2 text-[11px] font-bold min-w-0"
-                        style={{ borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35)', color: 'var(--fest-hero-body-color, #FFF8EE)' }}
+                        className="flex items-center gap-2.5 rounded-xl border px-3 py-2 text-[11px] font-bold min-w-0"
+                        style={{
+                          backgroundColor: 'var(--fest-hero-chip-bg, rgba(var(--fest-surface-rgb, 26, 8, 11), 0.75))',
+                          borderColor: 'var(--fest-hero-chip-border, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35))',
+                          color: 'var(--fest-hero-body-color, #FFF8EE)',
+                        }}
                       >
                         <span className="shrink-0">📅</span>
                         <span className="truncate">{previewDates}</span>
                       </div>
                       <div
-                        className="flex items-center gap-2.5 rounded-xl bg-[#1A080B]/75 border px-3 py-2 text-[11px] font-bold min-w-0"
-                        style={{ borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35)', color: 'var(--fest-hero-body-color, #FFF8EE)' }}
+                        className="flex items-center gap-2.5 rounded-xl border px-3 py-2 text-[11px] font-bold min-w-0"
+                        style={{
+                          backgroundColor: 'var(--fest-hero-chip-bg, rgba(var(--fest-surface-rgb, 26, 8, 11), 0.75))',
+                          borderColor: 'var(--fest-hero-chip-border, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35))',
+                          color: 'var(--fest-hero-body-color, #FFF8EE)',
+                        }}
                       >
                         <span className="shrink-0">📍</span>
                         <span className="truncate">{localized.location || localized.institutionName || t.venuePending}</span>
                       </div>
                     </div>
+                    )}
 
+                    {!activeResp?.hideHeroCtas && (
                     <div className={`flex flex-wrap gap-2.5 pt-1 ${heroAlign === 'center' ? 'justify-center' : ''}`}>
                       <span
                         className="rounded px-4 py-2 text-xs font-extrabold uppercase tracking-wider"
@@ -5434,13 +7812,14 @@ export function ElementorThemeBuilder({
                             : 'rounded'
                         }`}
                         style={{
-                          borderColor: themeState.accentColor,
+                          borderColor: 'var(--fest-hero-secondary-cta-border, var(--fest-accent, #FDBF0F))',
                           color: 'var(--fest-hero-secondary-cta-color, #FFF8EE)',
                         }}
                       >
                         {themeState.heroSecondaryCtaLabel?.trim() || t.teamChampionship}
                       </span>
                     </div>
+                    )}
 
                     {themeState.heroAccentLine?.trim() && (
                       <p
@@ -5453,63 +7832,189 @@ export function ElementorThemeBuilder({
                       </p>
                     )}
                   </div>
+                        )}
 
                   {/* Hero Right Visual Stage */}
-                  {!activeResp?.hideHeroArtwork && (
-                  <div className={`${isDesktopPreview && themeState.heroLayout !== 'centered' ? 'col-span-6' : 'col-span-1'} relative space-y-3 py-2 min-w-0`}>
+                  {!activeResp?.hideHeroArtwork && (() => {
+                    const stageArtworksList = (themeState.heroArtworks || []).filter(item => {
+                      if (!item?.url?.trim() || isHiddenOnDevice(item, device)) return false;
+                      const layer = resolveResponsivePosition(item, device).layer || 'stage';
+                      return layer === 'stage';
+                    });
+                    const primaryIsStage = !heroLayerMode || heroLayerMode === 'stage';
+                    const primaryOffsetX = Math.min(1200, Math.max(-1200, Math.round(activeHeroLayout.artworkOffsetX)));
+                    const primaryOffsetY = Math.min(1200, Math.max(-1200, Math.round(activeHeroLayout.artworkOffsetY)));
+                    const primaryScalePct = Math.min(160, Math.max(30, Math.round(activeHeroLayout.artworkScalePercent)));
+                    const primaryOpacity = Math.min(1, Math.max(0.1, Number(activeHeroLayout.artworkOpacity) / 100));
+                    const hasCustomPrimary = !isPrimaryArtHidden && Boolean(themeState.heroArtworkUrl?.trim()) && primaryIsStage;
+                    const hasAnyFloatingPrimary = !isPrimaryArtHidden && Boolean(themeState.heroArtworkUrl?.trim()) && !primaryIsStage;
+                    const hasAnyMultiItems = (themeState.heroArtworks || []).some(item => Boolean(item?.url?.trim()) && !isHiddenOnDevice(item, device));
+                    const showFallbackArtwork = !isPrimaryArtHidden && !hasHeroRight && !hasCustomPrimary && !hasAnyFloatingPrimary && !hasAnyMultiItems && Boolean(previewArtworkUrl);
+                    const hasVisibleHeroRight = (sections || []).some(
+                      s =>
+                        s.placement === 'hero-right' &&
+                        s.visible !== false &&
+                        !isHiddenOnDevice(s, device) &&
+                        (s.widgets.length === 0 || s.widgets.some(w => !isHiddenOnDevice(w, device)))
+                    );
+                    const hasAnyFlowRightContent =
+                      hasVisibleHeroRight || hasCustomPrimary || stageArtworksList.length > 0 || showFallbackArtwork;
+                    if (!hasAnyFlowRightContent && isMobilePreview) {
+                      return null;
+                    }
+                    return (
+                  <div className={`${isDesktopPreview && themeState.heroLayout !== 'centered' ? 'col-span-6' : 'col-span-1'} relative space-y-3 ${hasAnyFlowRightContent ? 'py-2' : 'py-0'} min-w-0`}>
                     {showHalo && (
-                      <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                      <div className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center">
                         <div className="h-56 w-56 sm:h-72 sm:w-72 rounded-full border border-[#FDBF0F]/35 opacity-60 animated-halo" />
                         <div className="absolute h-72 w-72 sm:h-80 sm:w-80 rounded-full border border-[#FDBF0F]/15 opacity-40" />
                       </div>
                     )}
-                    <div className="relative z-10">
-                      {hasHeroRight ? (
-                        renderCanvasPlacement('hero-right')
-                      ) : previewArtworkUrl ? (
-                        <div className="flex flex-col items-center justify-center">
-                          <img
-                            key={`hero-art-preview-${animationEpoch}`}
-                            src={previewArtworkUrl}
-                            alt={localized.festivalName || 'Hero Artwork'}
-                            className="w-full max-w-xs sm:max-w-sm h-auto max-h-72 object-contain select-none drop-shadow-2xl"
-                            style={buildWidgetAnimationStyle(
-                              themeState.heroArtworkAnimation || {
-                                preset: festival?.isLegacyRoot ? 'swing-pendulum' : 'float-slow',
-                                durationMs: 3800,
-                                delayMs: 0,
-                                iteration: 'infinite',
-                              }
-                            )}
-                          />
-                        </div>
-                      ) : (
-                        <div className="rounded-2xl border-2 border-dashed border-white/25 bg-black/30 backdrop-blur-sm p-6 text-center space-y-3">
-                          <p className="text-xs font-semibold text-white/80">
-                            Hero Right Visual Stage — Upload an image &amp; set animation in Section 1 · Hero
-                          </p>
-                          <button
-                            type="button"
-                            onClick={e => {
-                              e.stopPropagation();
-                              setActiveTab('hero');
-                            }}
-                            className="rounded-lg bg-pink-600 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
-                          >
-                            Upload Hero Image &amp; Set Animation
-                          </button>
-                        </div>
-                      )}
+                    <div className="space-y-3">
+                      {hasHeroRight && renderCanvasPlacement('hero-right')}
+                      {(() => {
+                        if (hasCustomPrimary || stageArtworksList.length > 0 || showFallbackArtwork) {
+                          return (
+                            <div className="flex flex-col items-center justify-center gap-3">
+                              {(hasCustomPrimary || showFallbackArtwork) && (
+                                <div
+                                  onPointerDown={e => startHeroCanvasDrag(e, { kind: 'primary' }, 'stage')}
+                                  title={`Drag to adjust Primary Hero image X/Y (${device})`}
+                                  className="group/primaryart w-full flex flex-col items-center justify-center cursor-move hover:ring-2 hover:ring-sky-400/60 rounded-lg transition-shadow"
+                                  style={{
+                                    position: 'relative',
+                                    zIndex: activeHeroLayout.artworkZIndex ?? 10,
+                                    opacity: primaryOpacity,
+                                    ...(primaryOffsetX || primaryOffsetY
+                                      ? { transform: `translate(${primaryOffsetX}px, ${primaryOffsetY}px)` }
+                                      : {}),
+                                  }}
+                                >
+                                  <button
+                                    type="button"
+                                    onPointerDown={e => e.stopPropagation()}
+                                    onClick={e => {
+                                      e.stopPropagation();
+                                      commitChange(prev => ({
+                                        ...prev,
+                                        heroArtworkUrl: '',
+                                        hideHeroPrimaryArtwork: true,
+                                      }));
+                                    }}
+                                    title="Remove Hero Image"
+                                    className="opacity-0 group-hover/primaryart:opacity-100 absolute top-1.5 right-1.5 z-20 inline-flex items-center gap-1 rounded bg-rose-600/95 hover:bg-rose-500 px-2 py-0.5 text-[10px] font-bold text-white shadow cursor-pointer transition-opacity"
+                                  >
+                                    <Trash2 className="h-3 w-3" /> Remove
+                                  </button>
+                                  <img
+                                    key={`hero-art-preview-${animationEpoch}`}
+                                    src={hasCustomPrimary ? themeState.heroArtworkUrl : previewArtworkUrl}
+                                    alt={localized.festivalName || 'Hero Artwork'}
+                                    draggable={false}
+                                    className="h-auto object-contain select-none drop-shadow-2xl"
+                                    style={{
+                                      width: `${Math.min(100, Math.round(84 * (primaryScalePct / 100)))}%`,
+                                      maxHeight: `${Math.round(288 * (primaryScalePct / 100))}px`,
+                                      ...buildWidgetAnimationStyle(
+                                        themeState.heroArtworkAnimation || {
+                                          preset: festival?.isLegacyRoot ? 'swing-pendulum' : 'float-slow',
+                                          durationMs: 3800,
+                                          delayMs: 0,
+                                          iteration: 'infinite',
+                                        }
+                                      ),
+                                    }}
+                                  />
+                                </div>
+                              )}
+                              {stageArtworksList.length > 0 && (
+                                <div className="w-full flex flex-wrap items-center justify-center gap-3">
+                                  {stageArtworksList.map((artItem, idx) => {
+                                    const resArt = resolveResponsivePosition(artItem, device);
+                                    const itemOffsetX = Math.min(1200, Math.max(-1200, Math.round(Number(resArt.offsetX) || 0)));
+                                    const itemOffsetY = Math.min(1200, Math.max(-1200, Math.round(Number(resArt.offsetY) || 0)));
+                                    const itemWidth = Math.min(140, Math.max(10, Math.round(Number(resArt.widthPct) || 85)));
+                                    const itemMaxH = Math.min(900, Math.max(40, Math.round(Number(resArt.maxHeightPx) || 240)));
+                                    const itemOpacity = Math.min(1, Math.max(0.1, Number(resArt.opacity ?? 100) / 100));
+                                    return (
+                                      <div
+                                        key={`${artItem.id}-${animationEpoch}`}
+                                        onPointerDown={e => startHeroCanvasDrag(e, { kind: 'item', item: artItem }, 'stage')}
+                                        title={`Drag to move image X/Y (${device})`}
+                                        className="flex items-center justify-center cursor-move hover:ring-2 hover:ring-pink-400/60 rounded-lg transition-shadow"
+                                        style={{
+                                          position: 'relative',
+                                          zIndex: resArt.zIndex ?? 10,
+                                          opacity: itemOpacity,
+                                          width: `${Math.min(100, itemWidth)}%`,
+                                          ...(itemOffsetX || itemOffsetY
+                                            ? { transform: `translate(${itemOffsetX}px, ${itemOffsetY}px)` }
+                                            : {}),
+                                        }}
+                                      >
+                                        <img
+                                          src={artItem.url}
+                                          alt={artItem.alt || `Hero Artwork ${idx + 1}`}
+                                          draggable={false}
+                                          className={`w-full h-auto object-contain select-none ${
+                                            artItem.dropShadow !== false ? 'drop-shadow-2xl' : ''
+                                          }`}
+                                          style={{
+                                            maxHeight: `${itemMaxH}px`,
+                                            ...buildWidgetAnimationStyle(
+                                              artItem.animation || {
+                                                preset: 'float-slow',
+                                                durationMs: 3600,
+                                                delayMs: 0,
+                                                iteration: 'infinite',
+                                              }
+                                            ),
+                                          }}
+                                        />
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        }
+                        if (isPrimaryArtHidden || hasHeroRight || hasAnyFloatingPrimary || hasAnyMultiItems) return null;
+                        return (
+                          <div className="rounded-2xl border-2 border-dashed border-white/25 bg-black/30 backdrop-blur-sm p-6 text-center space-y-3">
+                            <p className="text-xs font-semibold text-white/80">
+                              Hero Right Visual Stage — Upload an image &amp; set animation in Section 1 · Hero
+                            </p>
+                            <button
+                              type="button"
+                              onClick={e => {
+                                e.stopPropagation();
+                                setActiveTab('hero');
+                              }}
+                              className="rounded-lg bg-pink-600 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
+                            >
+                              Upload Hero Image &amp; Set Animation
+                            </button>
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
-                  )}
+                    );
+                  })()}
                 </div>
+                      {renderFloatingLayer(inFrontItems, '', 25)}
+                    </div>
+                  );
+                })()}
 
                 {showRibbonOnDevice && (
                   <DynamicHeroRibbon
                     text={themeState.heroRibbonText || localized.festivalName || 'FESTIVAL SHOWCASE'}
                     tracks={themeState.heroRibbonTracks}
                     scalePercent={themeState.heroRibbonScalePercent}
+                    offsetX={themeState.heroRibbonOffsetX}
+                    offsetY={themeState.heroRibbonOffsetY}
                   />
                 )}
               </section>
@@ -5612,19 +8117,30 @@ export function ElementorThemeBuilder({
                         !isMobilePreview && themeState.themeExposition.blocks.length >= 2 ? 'grid-cols-2' : 'grid-cols-1'
                       }`}
                     >
-                      {themeState.themeExposition.blocks.map(blk => (
+                      {themeState.themeExposition.blocks.map(blk => {
+                        if (isHiddenOnDevice(blk, device)) return null;
+                        const blkRes = resolveResponsivePosition(blk, device);
+                        const blkAlign = blkRes.align || blk.align || 'center';
+                        const blkOffX = Math.min(1200, Math.max(-1200, Math.round(Number(blkRes.offsetX) || 0)));
+                        const blkOffY = Math.min(1200, Math.max(-1200, Math.round(Number(blkRes.offsetY) || 0)));
+                        return (
                         <div
                           key={blk.id}
                           className={`min-w-0 rounded-xl border border-black/15 p-4 shadow-sm overflow-hidden ${
-                            blk.align === 'left'
+                            blkAlign === 'left'
                               ? 'text-left'
-                              : blk.align === 'right'
+                              : blkAlign === 'right'
                                 ? 'text-right'
                                 : 'text-center'
                           }`}
                           style={{
+                            position: 'relative',
+                            zIndex: blkRes.zIndex ?? 10,
                             backgroundColor: blk.backgroundColor || 'rgba(255,255,255,0.28)',
                             color: blk.textColor || themeState.themeExposition?.textColor || '#1A080B',
+                            ...(blkOffX || blkOffY
+                              ? { transform: `translate(${blkOffX}px, ${blkOffY}px)` }
+                              : {}),
                           }}
                         >
                           {blk.heading && (
@@ -5638,7 +8154,8 @@ export function ElementorThemeBuilder({
                             </p>
                           )}
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>

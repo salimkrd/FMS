@@ -11,9 +11,13 @@ import {
   isValidHexColor,
 } from '@/domain/platformConfig';
 import type {
+  BuilderDeviceMode,
+  DeviceOverrideMap,
   FestivalLocale,
   PublicSectionKey,
   PublicThemeSettings,
+  ResponsivePositionOverride,
+  ResponsiveVisibilityFlags,
   ThemeBuilderWidget,
   WidgetAnimationConfig,
   WidgetAnimationPreset,
@@ -715,6 +719,9 @@ export function buildThemeCssVariables(theme: Partial<PublicThemeSettings>): Rec
   const heroBodyColor = isValidHexColor(theme.heroBodyColor) ? theme.heroBodyColor.trim() : '#EDE7DC';
   const heroBadgeBg = isValidHexColor(theme.heroBadgeBgColor) ? theme.heroBadgeBgColor.trim() : '';
   const heroBadgeText = isValidHexColor(theme.heroBadgeTextColor) ? theme.heroBadgeTextColor.trim() : '#FFF8EE';
+  const heroBadgeBorder = isValidHexColor(theme.heroBadgeBorderColor) ? theme.heroBadgeBorderColor.trim() : '';
+  const heroChipBg = isValidHexColor(theme.heroChipBgColor) ? theme.heroChipBgColor.trim() : '';
+  const heroChipBorder = isValidHexColor(theme.heroChipBorderColor) ? theme.heroChipBorderColor.trim() : '';
   const heroPrimaryCtaBg = isValidHexColor(theme.heroPrimaryCtaBgColor) ? theme.heroPrimaryCtaBgColor.trim() : accent;
   const heroPrimaryCtaText = isValidHexColor(theme.heroPrimaryCtaTextColor)
     ? theme.heroPrimaryCtaTextColor.trim()
@@ -722,6 +729,9 @@ export function buildThemeCssVariables(theme: Partial<PublicThemeSettings>): Rec
   const heroSecondaryCtaText = isValidHexColor(theme.heroSecondaryCtaTextColor)
     ? theme.heroSecondaryCtaTextColor.trim()
     : '#FFF8EE';
+  const heroSecondaryCtaBorder = isValidHexColor(theme.heroSecondaryCtaBorderColor)
+    ? theme.heroSecondaryCtaBorderColor.trim()
+    : '';
 
   const navBg = isValidHexColor(theme.navBgColor) ? theme.navBgColor.trim() : surface;
   const navBgRgb = hexToRgbChannels(navBg, surfaceRgb);
@@ -742,6 +752,7 @@ export function buildThemeCssVariables(theme: Partial<PublicThemeSettings>): Rec
   const navCtaText = isValidHexColor(theme.navCtaTextColor)
     ? theme.navCtaTextColor.trim()
     : contrastTextColor(navCtaBg);
+  const navCtaBorder = isValidHexColor(theme.navCtaBorderColor) ? theme.navCtaBorderColor.trim() : '';
 
   const sectionHeadingColor = isValidHexColor(theme.sectionHeadingColor)
     ? theme.sectionHeadingColor.trim()
@@ -807,15 +818,20 @@ export function buildThemeCssVariables(theme: Partial<PublicThemeSettings>): Rec
     '--fest-hero-body-color': heroBodyColor,
     ...(heroBadgeBg ? { '--fest-hero-badge-bg': heroBadgeBg } : {}),
     '--fest-hero-badge-color': heroBadgeText,
+    ...(heroBadgeBorder ? { '--fest-hero-badge-border': heroBadgeBorder } : {}),
+    ...(heroChipBg ? { '--fest-hero-chip-bg': heroChipBg } : {}),
+    ...(heroChipBorder ? { '--fest-hero-chip-border': heroChipBorder } : {}),
     '--fest-hero-cta-bg': heroPrimaryCtaBg,
     '--fest-hero-cta-text': heroPrimaryCtaText,
     '--fest-hero-secondary-cta-color': heroSecondaryCtaText,
+    ...(heroSecondaryCtaBorder ? { '--fest-hero-secondary-cta-border': heroSecondaryCtaBorder } : {}),
     '--fest-nav-bg': navBg,
     '--fest-nav-bg-rgb': navBgRgb,
     '--fest-nav-text': navText,
     '--fest-nav-active': navActiveColor,
     '--fest-nav-cta-bg': navCtaBg,
     '--fest-nav-cta-text': navCtaText,
+    ...(navCtaBorder ? { '--fest-nav-cta-border': navCtaBorder } : {}),
     '--fest-section-heading': sectionHeadingColor,
     '--fest-section-body': sectionBodyColor,
     '--fest-card-text': cardTextColor,
@@ -846,6 +862,32 @@ export function buildThemeCssVariables(theme: Partial<PublicThemeSettings>): Rec
     '--fest-desk-hero-pad': heroPadToRem(desk?.heroPadding, theme.heroLayout === 'compact' ? '2.5rem' : '4.5rem'),
     '--fest-tab-hero-pad': heroPadToRem(tab?.heroPadding, '3.5rem'),
     '--fest-mob-hero-pad': heroPadToRem(mob?.heroPadding, '2.5rem'),
+    ...(() => {
+      const sideVars: Record<string, string> = {};
+      const emitHeroSideVars = (prefix: 'desk' | 'tab' | 'mob', cfg?: typeof desk) => {
+        const sides = [
+          ['heroPadTopPx', 'pt', 'mt'],
+          ['heroPadBottomPx', 'pb', 'mb'],
+          ['heroPadLeftPx', 'pl', 'ml'],
+          ['heroPadRightPx', 'pr', 'mr'],
+        ] as const;
+        for (const [key, pKey, mKey] of sides) {
+          const val = cfg?.[key];
+          if (typeof val === 'number' && Number.isFinite(val)) {
+            if (val < 0) {
+              sideVars[`--fest-${prefix}-hero-${pKey}`] = '0px';
+              sideVars[`--fest-${prefix}-hero-${mKey}`] = `${val}px`;
+            } else {
+              sideVars[`--fest-${prefix}-hero-${pKey}`] = `${val}px`;
+            }
+          }
+        }
+      };
+      emitHeroSideVars('desk', desk);
+      emitHeroSideVars('tab', tab);
+      emitHeroSideVars('mob', mob);
+      return sideVars;
+    })(),
   };
 }
 
@@ -914,4 +956,155 @@ export function resolveWidgetLocalizedText(
   const override = widget.localizedText?.[locale]?.trim();
   if (override) return override;
   return widget.text || '';
+}
+
+export function isHiddenOnDevice(
+  item: ResponsiveVisibilityFlags | undefined,
+  device: BuilderDeviceMode
+): boolean {
+  if (!item) return false;
+  if (device === 'desktop') return Boolean(item.hideOnDesktop);
+  if (device === 'tablet') return Boolean(item.hideOnTablet);
+  return Boolean(item.hideOnMobile);
+}
+
+export function getDeviceHideAttrs(item?: ResponsiveVisibilityFlags): {
+  'data-desk-hide'?: 'true';
+  'data-tab-hide'?: 'true';
+  'data-mob-hide'?: 'true';
+} {
+  return {
+    ...(item?.hideOnDesktop ? { 'data-desk-hide': 'true' as const } : {}),
+    ...(item?.hideOnTablet ? { 'data-tab-hide': 'true' as const } : {}),
+    ...(item?.hideOnMobile ? { 'data-mob-hide': 'true' as const } : {}),
+  };
+}
+
+export function resolveResponsivePosition<
+  T extends ResponsivePositionOverride & { responsiveOverrides?: DeviceOverrideMap },
+>(
+  item: T,
+  device?: BuilderDeviceMode
+): ResponsivePositionOverride {
+  if (!device || device === 'desktop') return item;
+  const ovr = item.responsiveOverrides?.[device];
+  if (!ovr) return item;
+  return {
+    ...item,
+    ...ovr,
+  };
+}
+
+export function patchItemForDevice<
+  T extends ResponsivePositionOverride & { responsiveOverrides?: DeviceOverrideMap },
+>(
+  item: T,
+  device: BuilderDeviceMode,
+  patch: Partial<ResponsivePositionOverride>
+): T {
+  if (device === 'desktop') {
+    return { ...item, ...patch };
+  }
+  const prevMap = item.responsiveOverrides || {};
+  const prevDev = prevMap[device] || {};
+  const nextDev = { ...prevDev, ...patch };
+  return {
+    ...item,
+    responsiveOverrides: {
+      ...prevMap,
+      [device]: nextDev,
+    },
+  };
+}
+
+export function clearItemDeviceOverride<
+  T extends { responsiveOverrides?: DeviceOverrideMap },
+>(
+  item: T,
+  device: 'tablet' | 'mobile'
+): T {
+  if (!item.responsiveOverrides?.[device]) return item;
+  const next = { ...item.responsiveOverrides };
+  delete next[device];
+  return {
+    ...item,
+    responsiveOverrides: Object.keys(next).length > 0 ? next : undefined,
+  };
+}
+
+export function buildResponsiveBoxStyle(
+  base: ResponsivePositionOverride,
+  overrides?: DeviceOverrideMap,
+  defaults?: { zIndex?: number; posX?: number; posY?: number }
+): CSSProperties {
+  const clampNum = (v: unknown, min: number, max: number, fallback: number): number => {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : fallback;
+  };
+  const defZ = defaults?.zIndex ?? 10;
+  const defX = defaults?.posX ?? 50;
+  const defY = defaults?.posY ?? 50;
+
+  const baseIsFree = base.positionMode === 'free';
+  const baseZ = clampNum(base.zIndex, -20, 100, defZ);
+  const baseOp = clampNum(base.opacity, 10, 100, 100) / 100;
+  const baseOx = clampNum(base.offsetX, -1200, 1200, 0);
+  const baseOy = clampNum(base.offsetY, -1200, 1200, 0);
+  const baseLeft = baseIsFree ? `${clampNum(base.posX, -20, 120, defX)}%` : 'auto';
+  const baseTop = baseIsFree ? `${clampNum(base.posY, -20, 120, defY)}%` : 'auto';
+
+  const vars: Record<string, string | number> = {
+    '--rp-pos': baseIsFree ? 'absolute' : 'relative',
+    '--rp-left': baseLeft,
+    '--rp-top': baseTop,
+    '--rp-tx-base': baseIsFree ? '-50%' : '0px',
+    '--rp-ty-base': baseIsFree ? '-50%' : '0px',
+    '--rp-ox': `${baseOx}px`,
+    '--rp-oy': `${baseOy}px`,
+    '--rp-z': baseZ,
+    '--rp-op': baseOp,
+  };
+
+  for (const [devKey, prefix] of [['tablet', 'tab'], ['mobile', 'mob']] as const) {
+    const ovr = overrides?.[devKey];
+    if (!ovr) continue;
+    const effMode = ovr.positionMode ?? base.positionMode;
+    const isFree = effMode === 'free';
+    if (ovr.positionMode !== undefined) {
+      vars[`--rp-${prefix}-pos`] = isFree ? 'absolute' : 'relative';
+      vars[`--rp-${prefix}-tx-base`] = isFree ? '-50%' : '0px';
+      vars[`--rp-${prefix}-ty-base`] = isFree ? '-50%' : '0px';
+      vars[`--rp-${prefix}-left`] = isFree ? `${clampNum(ovr.posX ?? base.posX, -20, 120, defX)}%` : 'auto';
+      vars[`--rp-${prefix}-top`] = isFree ? `${clampNum(ovr.posY ?? base.posY, -20, 120, defY)}%` : 'auto';
+    } else if (isFree) {
+      if (ovr.posX !== undefined) vars[`--rp-${prefix}-left`] = `${clampNum(ovr.posX, -20, 120, defX)}%`;
+      if (ovr.posY !== undefined) vars[`--rp-${prefix}-top`] = `${clampNum(ovr.posY, -20, 120, defY)}%`;
+    }
+    if (ovr.offsetX !== undefined) vars[`--rp-${prefix}-ox`] = `${clampNum(ovr.offsetX, -1200, 1200, 0)}px`;
+    if (ovr.offsetY !== undefined) vars[`--rp-${prefix}-oy`] = `${clampNum(ovr.offsetY, -1200, 1200, 0)}px`;
+    if (ovr.zIndex !== undefined) vars[`--rp-${prefix}-z`] = clampNum(ovr.zIndex, -20, 100, defZ);
+    if (ovr.opacity !== undefined) vars[`--rp-${prefix}-op`] = clampNum(ovr.opacity, 10, 100, 100) / 100;
+  }
+
+  return vars as CSSProperties;
+}
+
+export function resolveHeroThemeForDevice(
+  theme: PublicThemeSettings,
+  device?: BuilderDeviceMode
+) {
+  const devCfg = device ? theme.responsive?.[device] : undefined;
+  return {
+    artworkLayer: devCfg?.heroArtworkLayer ?? theme.heroArtworkLayer ?? 'stage',
+    artworkPosX: devCfg?.heroArtworkPosX ?? theme.heroArtworkPosX ?? 50,
+    artworkPosY: devCfg?.heroArtworkPosY ?? theme.heroArtworkPosY ?? 50,
+    artworkScalePercent: devCfg?.heroArtworkScalePercent ?? theme.heroArtworkScalePercent ?? 100,
+    artworkOffsetX: devCfg?.heroArtworkOffsetX ?? theme.heroArtworkOffsetX ?? 0,
+    artworkOffsetY: devCfg?.heroArtworkOffsetY ?? theme.heroArtworkOffsetY ?? 0,
+    artworkOpacity: devCfg?.heroArtworkOpacity ?? theme.heroArtworkOpacity ?? 100,
+    artworkZIndex: devCfg?.heroArtworkZIndex ?? theme.heroArtworkZIndex,
+    textOffsetX: devCfg?.heroTextOffsetX ?? theme.heroTextOffsetX ?? 0,
+    textOffsetY: devCfg?.heroTextOffsetY ?? theme.heroTextOffsetY ?? 0,
+    textZIndex: devCfg?.heroTextZIndex ?? theme.heroTextZIndex ?? 10,
+  };
 }

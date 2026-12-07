@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isAllowedSameOrigin } from '@/lib/requestOrigin';
 import { getParticipantSession } from '@/services/participantPortalAuth';
+import { syncParticipantNameAcrossFestival } from '@/services/participantService';
 import { getAdminFestivalDoc } from '@/lib/firebase/festivalApiScope';
 
 const EDITABLE_FIELDS = ['name', 'place', 'classGrade', 'email', 'phone', 'photoUrl', 'remarks'] as const;
@@ -76,6 +77,10 @@ export async function PATCH(req: NextRequest) {
       profileUpdatedAt: new Date().toISOString(),
       profileUpdatedBy: 'PARTICIPANT'
     });
+
+    if (profileUpdates.name) {
+      await syncParticipantNameAcrossFestival(session.db, session.scope, session.id, profileUpdates.name);
+    }
 
     return NextResponse.json({ success: true }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (err) {

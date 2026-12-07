@@ -7,6 +7,8 @@ interface DynamicHeroRibbonProps {
   text: string;
   tracks?: HeroRibbonTrackSetting[];
   scalePercent?: number;
+  offsetX?: number;
+  offsetY?: number;
   className?: string;
 }
 
@@ -18,11 +20,15 @@ export function DynamicHeroRibbon({
   text,
   tracks: customTracks,
   scalePercent = 100,
+  offsetX = 0,
+  offsetY = 0,
   className = '',
 }: DynamicHeroRibbonProps) {
   const cleanText = (text || 'OFFICIAL FESTIVAL PORTAL').trim().toUpperCase();
   const segments = Array.from({ length: 8 }, () => cleanText);
   const globalScale = Math.min(2.2, Math.max(0.5, (Number(scalePercent) || 100) / 100));
+  const globalOffsetX = Math.min(200, Math.max(-200, Math.round(Number(offsetX) || 0)));
+  const globalOffsetY = Math.min(200, Math.max(-200, Math.round(Number(offsetY) || 0)));
 
   const defaultTracks = [
     {
@@ -75,7 +81,12 @@ export function DynamicHeroRibbon({
     <div
       aria-label={`${cleanText} Showcase Ribbon`}
       role="region"
-      style={{ height: `${containerHeightRem.toFixed(2)}rem` }}
+      style={{
+        height: `${containerHeightRem.toFixed(2)}rem`,
+        ...(globalOffsetX || globalOffsetY
+          ? { transform: `translate(${globalOffsetX}px, ${globalOffsetY}px)` }
+          : {}),
+      }}
       className={`absolute inset-x-0 bottom-[-56px] z-40 w-full overflow-x-clip overflow-y-visible select-none pointer-events-none bg-transparent ${className}`}
     >
       <div className="relative w-full h-full">
@@ -93,18 +104,26 @@ export function DynamicHeroRibbon({
             override?.rotationDeg !== undefined && Number.isFinite(override.rotationDeg)
               ? Math.min(15, Math.max(-15, override.rotationDeg))
               : track.defaultAngleDeg;
+          const trackOffsetX =
+            override?.offsetX !== undefined && Number.isFinite(override.offsetX)
+              ? Math.min(200, Math.max(-200, Math.round(override.offsetX)))
+              : 0;
+          const trackOffsetY =
+            override?.offsetY !== undefined && Number.isFinite(override.offsetY)
+              ? Math.min(200, Math.max(-200, Math.round(override.offsetY)))
+              : 0;
 
           return (
             <div
               key={track.id}
               data-ribbon-strip={track.id}
-              className={`absolute -left-[5%] w-[110%] sm:-left-[4%] sm:w-[108%] overflow-hidden border-y ${track.zIndexClass} ${track.shadowClass}`}
+              className={`absolute -left-[10%] w-[120%] sm:-left-[8%] sm:w-[116%] overflow-hidden border-y ${track.zIndexClass} ${track.shadowClass}`}
               style={{
                 bottom: `${bottomRem}rem`,
                 backgroundColor: bgStyle,
                 color: textColor,
                 borderColor: track.borderColor,
-                transform: `rotate(${angleDeg}deg)`,
+                transform: `${trackOffsetX || trackOffsetY ? `translate(${trackOffsetX}px, ${trackOffsetY}px) ` : ''}rotate(${angleDeg}deg)`,
                 transformOrigin: 'center center',
               }}
             >

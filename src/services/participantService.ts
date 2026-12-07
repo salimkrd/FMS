@@ -261,11 +261,17 @@ export class ParticipantService {
       if (updates.place !== undefined && typeof updates.place !== 'string') {
         throw new Error('Validation Error: Participant place must be text.');
       }
+      if (updates.name !== undefined) {
+        if (typeof updates.name !== 'string' || !updates.name.trim()) {
+          throw new Error('Validation Error: Participant name cannot be empty.');
+        }
+      }
 
       // Write participant update
       const now = new Date().toISOString();
       const cleanUpdates = {
         ...updates,
+        ...(updates.name !== undefined ? { name: updates.name.trim() } : {}),
         ...(updates.place !== undefined ? { place: updates.place.trim().slice(0, 100) } : {}),
         categoryName: isCatChanged ? targetCatName : (updates.categoryName || currentPart.categoryName),
         updatedAt: now
@@ -291,6 +297,210 @@ export class ParticipantService {
       }
 
       return { ...currentPart, ...cleanUpdates };
+    }).then(async (updatedParticipant) => {
+      if (updates.name !== undefined && updatedParticipant.name) {
+        await syncParticipantNameAcrossFestival(db, scope, participantId, updatedParticipant.name);
+      }
+      return updatedParticipant;
     });
+  }
+}
+
+function chunkItems<T>(items: T[], size = 30): T[][] {
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size));
+  }
+  return chunks;
+}
+
+function updateGroupMemberSnapshotsName(
+  rawSnapshots: unknown,
+  participantId: string,
+  newName: string
+): { changed: boolean; nextSnapshots: Array<Record<string, unknown>> } {
+  if (!Array.isArray(rawSnapshots)) return { changed: false, nextSnapshots: [] };
+  let changed = false;
+  const nextSnapshots = rawSnapshots.map(entry => {
+    if (!entry || typeof entry !== 'object') return entry as Record<string, unknown>;
+    const record = entry as Record<string, unknown>;
+    if (String(record.id || '').trim() === participantId && String(record.name || '').trim() !== newName) {
+      changed = true;
+      return { ...record, name: newName };
+    }
+    return record;
+  });
+  return { changed, nextSnapshots };
+}
+
+/**
+ * Propagates a participant's updated name across registrations, Green Room
+ * assignments, competition results, and points ledger entries in the same festival.
+ */
+export async function syncParticipantNameAcrossFestival(
+  db: FirebaseFirestore.Firestore,
+  scope: FestivalScopeTarget,
+  participantId: string,
+  rawNewName: string
+): Promise<void> {
+  const newName = rawNewName.trim();
+  if (!db || !participantId || !newName || typeof db.batch !== 'function') return;
+
+  const now = new Date().toISOString();
+  const regsCol = getAdminFestivalCollection(db, scope, 'registrations');
+  const grCol = getAdminFestivalCollection(db, scope, 'greenRoomAssignments');
+  const resultsCol = getAdminFestivalCollection(db, scope, 'results');
+  const ledgerCol = getAdminFestivalCollection(db, scope, 'pointsLedger');
+
+  const [regByPart, regByLeader, regByMemberIds, regByMembers] = await Promise.all([
+    regsCol.where('participantId', '==', participantId).get(),
+    regsCol.where('groupLeaderId', '==', participantId).get(),
+    regsCol.where('groupMemberIds', 'array-contains', participantId).get(),
+    regsCol.where('groupMembers', 'array-contains', participantId).get(),
+  ]);
+
+  const regDocsMap = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
+  for (const snap of [regByPart, regByLeader, regByMemberIds, regByMembers]) {
+    snap.docs.forEach(doc => regDocsMap.set(doc.id, doc));
+  }
+
+  const updatesList: Array<{ ref: FirebaseFirestore.DocumentReference; data: Record<string, unknown> }> = [];
+  const primaryRegIds = new Set<string>();
+  const affectedCompIds = new Set<string>();
+
+  for (const regDoc of regDocsMap.values()) {
+    const data = regDoc.data();
+    const isPrimary = data.participantId === participantId || data.groupLeaderId === participantId;
+    if (isPrimary) {
+      primaryRegIds.add(regDoc.id);
+    }
+    if (typeof data.competitionId === 'string' && data.competitionId.trim()) {
+      affectedCompIds.add(data.competitionId.trim());
+    }
+    const expectedRegName = data.type === 'GROUP' ? `${newName} & Team` : newName;
+    const { changed: snapshotsChanged, nextSnapshots } = updateGroupMemberSnapshotsName(
+      data.groupMemberSnapshots,
+      participantId,
+      newName
+    );
+    const nameNeedsUpdate = isPrimary && data.participantName !== expectedRegName;
+    if (nameNeedsUpdate || snapshotsChanged) {
+      updatesList.push({
+        ref: regDoc.ref,
+        data: {
+          ...(nameNeedsUpdate ? { participantName: expectedRegName } : {}),
+          ...(snapshotsChanged ? { groupMemberSnapshots: nextSnapshots } : {}),
+        },
+      });
+    }
+  }
+
+  const regIdChunks = chunkItems(Array.from(regDocsMap.keys()), 30);
+  const grQueries = [
+    grCol.where('participantId', '==', participantId).get(),
+    grCol.where('groupLeaderId', '==', participantId).get(),
+    grCol.where('groupMemberIds', 'array-contains', participantId).get(),
+    grCol.where('groupMembers', 'array-contains', participantId).get(),
+    ...regIdChunks.map(chunk => grCol.where('registrationId', 'in', chunk).get()),
+  ];
+  const grSnaps = await Promise.all(grQueries);
+  const grDocsMap = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
+  grSnaps.forEach(snap => snap.docs.forEach(doc => grDocsMap.set(doc.id, doc)));
+
+  for (const grDoc of grDocsMap.values()) {
+    const data = grDoc.data();
+    const regId = String(data.registrationId || '').trim();
+    const isPrimary =
+      data.participantId === participantId ||
+      data.groupLeaderId === participantId ||
+      (Boolean(regId) && primaryRegIds.has(regId));
+    if (isPrimary && regId) {
+      primaryRegIds.add(regId);
+    }
+    if (typeof data.competitionId === 'string' && data.competitionId.trim()) {
+      affectedCompIds.add(data.competitionId.trim());
+    }
+    const expectedGrName = data.type === 'GROUP' ? `${newName} & Team` : newName;
+    const { changed: snapshotsChanged, nextSnapshots } = updateGroupMemberSnapshotsName(
+      data.groupMemberSnapshots,
+      participantId,
+      newName
+    );
+    const nameNeedsUpdate =
+      isPrimary &&
+      (data.participantName !== expectedGrName || data.participantNameSnapshot !== expectedGrName);
+    if (nameNeedsUpdate || snapshotsChanged) {
+      updatesList.push({
+        ref: grDoc.ref,
+        data: {
+          ...(nameNeedsUpdate
+            ? { participantName: expectedGrName, participantNameSnapshot: expectedGrName }
+            : {}),
+          ...(snapshotsChanged ? { groupMemberSnapshots: nextSnapshots } : {}),
+          updatedAt: now,
+        },
+      });
+    }
+  }
+
+  if (primaryRegIds.size > 0) {
+    const compChunks = chunkItems(Array.from(affectedCompIds), 30);
+    const resultSnaps = compChunks.length > 0
+      ? await Promise.all(compChunks.map(chunk => resultsCol.where('competitionId', 'in', chunk).get()))
+      : [await resultsCol.get()];
+
+    const seenResultIds = new Set<string>();
+    for (const snap of resultSnaps) {
+      for (const resultDoc of snap.docs) {
+        if (seenResultIds.has(resultDoc.id)) continue;
+        seenResultIds.add(resultDoc.id);
+        const data = resultDoc.data();
+        const ranks = Array.isArray(data.ranks) ? data.ranks : [];
+        const expectedCandidateName = data.type === 'GROUP' ? `${newName} & Team` : newName;
+        let ranksChanged = false;
+        const nextRanks = ranks.map((rank: Record<string, unknown>) => {
+          const regId = String(rank?.registrationId || '').trim();
+          if (primaryRegIds.has(regId) && rank.candidateName !== expectedCandidateName) {
+            ranksChanged = true;
+            return { ...rank, candidateName: expectedCandidateName };
+          }
+          return rank;
+        });
+        if (ranksChanged) {
+          updatesList.push({
+            ref: resultDoc.ref,
+            data: { ranks: nextRanks, updatedAt: now },
+          });
+        }
+      }
+    }
+
+    const primaryRegChunks = chunkItems(Array.from(primaryRegIds), 30);
+    const ledgerSnaps = await Promise.all(
+      primaryRegChunks.map(chunk => ledgerCol.where('registrationId', 'in', chunk).get())
+    );
+    const seenLedgerIds = new Set<string>();
+    for (const snap of ledgerSnaps) {
+      for (const ledgerDoc of snap.docs) {
+        if (seenLedgerIds.has(ledgerDoc.id)) continue;
+        seenLedgerIds.add(ledgerDoc.id);
+        const data = ledgerDoc.data();
+        const expectedLedgerName = data.competitionType === 'GROUP' ? `${newName} & Team` : newName;
+        if (data.candidateName !== expectedLedgerName) {
+          updatesList.push({
+            ref: ledgerDoc.ref,
+            data: { candidateName: expectedLedgerName },
+          });
+        }
+      }
+    }
+  }
+
+  for (const opChunk of chunkItems(updatesList, 450)) {
+    const batch = db.batch();
+    for (const op of opChunk) {
+      batch.update(op.ref, sanitizeForFirestore(op.data));
+    }
+    await batch.commit();
   }
 }

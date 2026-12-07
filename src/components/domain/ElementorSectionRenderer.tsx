@@ -3,7 +3,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
+  buildResponsiveBoxStyle,
   buildWidgetAnimationStyle,
+  getDeviceHideAttrs,
+  isHiddenOnDevice,
+  resolveResponsivePosition,
   resolveWidgetLocalizedText,
 } from '@/domain/publicI18n';
 import { resolveGoogleFontFamily } from '@/domain/festivalFonts';
@@ -31,6 +35,11 @@ interface ElementorSectionRendererProps {
   onDuplicateSection?: (sectionId: string) => void;
   onDeleteSection?: (sectionId: string) => void;
   onQuickAddWidget?: (sectionId: string, type: ThemeBuilderWidget['type']) => void;
+  onUpdateWidgetPosition?: (
+    sectionId: string,
+    widgetId: string,
+    patch: { offsetX?: number; offsetY?: number; posX?: number; posY?: number }
+  ) => void;
 }
 
 const FONT_SIZE_CLASS: Record<NonNullable<ThemeBuilderWidget['fontSize']>, string> = {
@@ -173,6 +182,7 @@ function RevealSectionWrapper({
   className,
   onClick,
   children,
+  ...dataAttrs
 }: {
   id?: string;
   animateOnScroll?: boolean;
@@ -180,6 +190,9 @@ function RevealSectionWrapper({
   className: string;
   onClick?: (e: React.MouseEvent<HTMLDivElement>) => void;
   children: React.ReactNode;
+  'data-desk-hide'?: 'true';
+  'data-tab-hide'?: 'true';
+  'data-mob-hide'?: 'true';
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [revealed, setRevealed] = useState(false);
@@ -216,12 +229,13 @@ function RevealSectionWrapper({
       id={id}
       ref={ref}
       onClick={onClick}
+      {...dataAttrs}
       className={`${className} ${
-        animateOnScroll && !isEditMode
-          ? `transition-all duration-700 ease-out ${
-              shouldHideBeforeReveal ? 'opacity-0 translate-y-6' : 'opacity-100 translate-y-0'
-            }`
-          : ''
+        animateOnScroll && !isEditMode && shouldHideBeforeReveal
+          ? 'transition-all duration-700 ease-out opacity-0 translate-y-6'
+          : animateOnScroll && !isEditMode
+            ? 'transition-opacity duration-700 ease-out opacity-100'
+            : ''
       }`}
     >
       {children}
@@ -244,7 +258,9 @@ export function ElementorSectionRenderer({
   onDuplicateSection,
   onDeleteSection,
   onQuickAddWidget,
+  onUpdateWidgetPosition,
 }: ElementorSectionRendererProps) {
+  const dragSuppressClickRef = useRef(false);
   const filtered = (sections || []).filter(
     sec => sec.placement === placement && (isEditMode || sec.visible !== false)
   );
@@ -256,6 +272,27 @@ export function ElementorSectionRenderer({
   return (
     <div className={isHeroSlot ? 'w-full space-y-4' : 'w-full space-y-5'}>
       {filtered.map((section) => {
+        const activeBaseWidgets = section.widgets.filter(w => isEditMode || w.visible !== false);
+        const visibleOnPreview = previewDevice
+          ? activeBaseWidgets.filter(w => !isHiddenOnDevice(w, previewDevice))
+          : activeBaseWidgets;
+        if (isEditMode && previewDevice && isHiddenOnDevice(section, previewDevice)) {
+          return null;
+        }
+        const deskAllWidgetsHidden =
+          activeBaseWidgets.length > 0 && activeBaseWidgets.every(w => Boolean(w.hideOnDesktop));
+        const tabAllWidgetsHidden =
+          activeBaseWidgets.length > 0 && activeBaseWidgets.every(w => Boolean(w.hideOnTablet));
+        const mobAllWidgetsHidden =
+          activeBaseWidgets.length > 0 && activeBaseWidgets.every(w => Boolean(w.hideOnMobile));
+        const effectiveHideAttrs = getDeviceHideAttrs({
+          hideOnDesktop: Boolean(section.hideOnDesktop) || deskAllWidgetsHidden,
+          hideOnTablet: Boolean(section.hideOnTablet) || tabAllWidgetsHidden,
+          hideOnMobile: Boolean(section.hideOnMobile) || mobAllWidgetsHidden,
+        });
+        if (isEditMode && previewDevice && activeBaseWidgets.length > 0 && visibleOnPreview.length === 0) {
+          return null;
+        }
         const isSectionSelected = isEditMode && selectedSectionId === section.id && !selectedWidgetId;
         const colClass =
           previewDevice === 'mobile'
@@ -272,6 +309,7 @@ export function ElementorSectionRenderer({
             id={`builder-sec-${section.id}`}
             animateOnScroll={section.animateOnScroll}
             isEditMode={isEditMode}
+            {...(!isEditMode ? effectiveHideAttrs : {})}
             className={`relative group ${
               isHeroSlot
                 ? 'w-full'
@@ -341,10 +379,120 @@ export function ElementorSectionRenderer({
               </div>
             )}
 
+            {(() => {
+              const visibleWidgets = section.widgets.filter(w => isEditMode || w.visible !== false);
+              const deviceVisibleWidgets = previewDevice
+                ? visibleWidgets.filter(w => !isHiddenOnDevice(w, previewDevice))
+                : visibleWidgets;
+              const hasFreeWidgets = deviceVisibleWidgets.some(
+                w => resolveResponsivePosition(w, previewDevice).positionMode === 'free'
+              );
+              const allFreeWidgets =
+                deviceVisibleWidgets.length > 0 &&
+                deviceVisibleWidgets.every(
+                  w => resolveResponsivePosition(w, previewDevice).positionMode === 'free'
+                );
+              const secRes = resolveResponsivePosition(section, previewDevice);
+              const hasAnyCustomPad =
+                section.padTopPx !== undefined ||
+                section.padBottomPx !== undefined ||
+                section.padLeftPx !== undefined ||
+                section.padRightPx !== undefined ||
+                section.responsiveOverrides?.tablet?.padTopPx !== undefined ||
+                section.responsiveOverrides?.tablet?.padBottomPx !== undefined ||
+                section.responsiveOverrides?.tablet?.padLeftPx !== undefined ||
+                section.responsiveOverrides?.tablet?.padRightPx !== undefined ||
+                section.responsiveOverrides?.mobile?.padTopPx !== undefined ||
+                section.responsiveOverrides?.mobile?.padBottomPx !== undefined ||
+                section.responsiveOverrides?.mobile?.padLeftPx !== undefined ||
+                section.responsiveOverrides?.mobile?.padRightPx !== undefined;
+
+              const previewPadStyle: React.CSSProperties =
+                previewDevice &&
+                (secRes.padTopPx !== undefined ||
+                  secRes.padBottomPx !== undefined ||
+                  secRes.padLeftPx !== undefined ||
+                  secRes.padRightPx !== undefined)
+                  ? {
+                      ...(secRes.padTopPx !== undefined
+                        ? secRes.padTopPx < 0
+                          ? { paddingTop: '0px', marginTop: `${secRes.padTopPx}px` }
+                          : { paddingTop: `${secRes.padTopPx}px` }
+                        : {}),
+                      ...(secRes.padBottomPx !== undefined
+                        ? secRes.padBottomPx < 0
+                          ? { paddingBottom: '0px', marginBottom: `${secRes.padBottomPx}px` }
+                          : { paddingBottom: `${secRes.padBottomPx}px` }
+                        : {}),
+                      ...(secRes.padLeftPx !== undefined
+                        ? secRes.padLeftPx < 0
+                          ? { paddingLeft: '0px', marginLeft: `${secRes.padLeftPx}px` }
+                          : { paddingLeft: `${secRes.padLeftPx}px` }
+                        : {}),
+                      ...(secRes.padRightPx !== undefined
+                        ? secRes.padRightPx < 0
+                          ? { paddingRight: '0px', marginRight: `${secRes.padRightPx}px` }
+                          : { paddingRight: `${secRes.padRightPx}px` }
+                        : {}),
+                    }
+                  : {};
+
+              const publicPadVars: React.CSSProperties =
+                !previewDevice && hasAnyCustomPad
+                  ? (() => {
+                      const vars: Record<string, string> = {};
+                      const emitPadVars = (
+                        prefix: '--sp' | '--sp-tab' | '--sp-mob',
+                        src: {
+                          padTopPx?: number;
+                          padBottomPx?: number;
+                          padLeftPx?: number;
+                          padRightPx?: number;
+                        }
+                      ) => {
+                        const sides = [
+                          ['padTopPx', 'pt', 'mt'],
+                          ['padBottomPx', 'pb', 'mb'],
+                          ['padLeftPx', 'pl', 'ml'],
+                          ['padRightPx', 'pr', 'mr'],
+                        ] as const;
+                        for (const [key, pKey, mKey] of sides) {
+                          const v = src[key];
+                          if (v !== undefined) {
+                            vars[`${prefix}-${pKey}`] = v < 0 ? '0px' : `${v}px`;
+                            vars[`${prefix}-${mKey}`] = v < 0 ? `${v}px` : '0px';
+                          }
+                        }
+                      };
+                      emitPadVars('--sp', section);
+                      if (section.responsiveOverrides?.tablet) {
+                        emitPadVars('--sp-tab', section.responsiveOverrides.tablet);
+                      }
+                      if (section.responsiveOverrides?.mobile) {
+                        emitPadVars('--sp-mob', section.responsiveOverrides.mobile);
+                      }
+                      return vars as React.CSSProperties;
+                    })()
+                  : {};
+
+              return (
             <div
-              className={`grid ${colClass} ${SECTION_PAD_CLASS[section.padding || 'md']} ${
-                SECTION_RADIUS_CLASS[section.borderRadius || 'xl']
-              } ${SECTION_GAP_CLASS[section.gap || 'md']} ${section.borderColor ? 'border' : ''} ${
+              data-resp-pad={!previewDevice && hasAnyCustomPad ? 'true' : undefined}
+              className={`relative grid ${colClass} ${
+                isHeroSlot && allFreeWidgets && !hasAnyCustomPad
+                  ? 'p-0'
+                  : SECTION_PAD_CLASS[section.padding || 'md']
+              } ${SECTION_RADIUS_CLASS[section.borderRadius || 'xl']} ${
+                SECTION_GAP_CLASS[section.gap || 'md']
+              } ${section.borderColor ? 'border' : ''} ${
+                isHeroSlot
+                  ? 'min-h-0'
+                  : allFreeWidgets
+                    ? 'min-h-[260px]'
+                    : hasFreeWidgets
+                      ? 'min-h-[160px]'
+                      : ''
+              } ${
                 isEditMode
                   ? isSectionSelected
                     ? 'ring-2 ring-sky-400 cursor-pointer'
@@ -352,6 +500,8 @@ export function ElementorSectionRenderer({
                   : ''
               }`}
               style={{
+                ...previewPadStyle,
+                ...publicPadVars,
                 color: section.textColor || undefined,
                 borderColor: section.borderColor || undefined,
                 ...(section.backgroundColor && section.gradientEndColor
@@ -395,46 +545,150 @@ export function ElementorSectionRenderer({
                   </button>
                 </div>
               ) : (
-                section.widgets
-                  .filter(w => isEditMode || w.visible !== false)
-                  .map((widget) => {
+                visibleWidgets.map((widget) => {
+                    if (isEditMode && previewDevice && isHiddenOnDevice(widget, previewDevice)) {
+                      return null;
+                    }
                     const isWidgetSelected = isEditMode && selectedWidgetId === widget.id;
                     const animStyle = buildWidgetAnimationStyle(widget.animation);
-                    const alignCls = ALIGN_CLASS[widget.align || 'center'];
+                    const resolvedPos = resolveResponsivePosition(widget, previewDevice);
+                    const alignCls = ALIGN_CLASS[resolvedPos.align || widget.align || 'center'];
                     const padCls = WIDGET_PAD_CLASS[widget.padding || 'sm'];
                     const contentText = resolveWidgetLocalizedText(widget, locale);
+
+                    const isFreeMode = resolvedPos.positionMode === 'free';
+                    const posX = Math.min(120, Math.max(-20, Math.round(Number(resolvedPos.posX ?? 50))));
+                    const posY = Math.min(120, Math.max(-20, Math.round(Number(resolvedPos.posY ?? 50))));
+                    const offsetX = Math.min(1200, Math.max(-1200, Math.round(Number(resolvedPos.offsetX) || 0)));
+                    const offsetY = Math.min(1200, Math.max(-1200, Math.round(Number(resolvedPos.offsetY) || 0)));
+                    const widgetZ = Number.isFinite(Number(resolvedPos.zIndex))
+                      ? Math.min(100, Math.max(-20, Math.round(Number(resolvedPos.zIndex))))
+                      : 10;
+                    const widgetOpacity = resolvedPos.opacity !== undefined && Number.isFinite(Number(resolvedPos.opacity))
+                      ? Math.min(1, Math.max(0.1, Number(resolvedPos.opacity) / 100))
+                      : undefined;
+                    const hasOffset = offsetX !== 0 || offsetY !== 0;
+                    const hasTextBoxBorder =
+                      (widget.type === 'heading' || widget.type === 'text') &&
+                      !widget.textGradient &&
+                      Boolean(widget.borderColor);
+
+                    const wrapperTransform = isFreeMode
+                      ? `translate(-50%, -50%)${hasOffset ? ` translate(${offsetX}px, ${offsetY}px)` : ''}`
+                      : hasOffset
+                        ? `translate(${offsetX}px, ${offsetY}px)`
+                        : undefined;
+
+                    const publicRespBoxStyle = !previewDevice
+                      ? buildResponsiveBoxStyle(
+                          {
+                            positionMode: widget.positionMode,
+                            posX: widget.posX,
+                            posY: widget.posY,
+                            offsetX: widget.offsetX,
+                            offsetY: widget.offsetY,
+                            zIndex: widget.zIndex,
+                            opacity: widget.opacity,
+                          },
+                          widget.responsiveOverrides
+                        )
+                      : undefined;
+
+                    const previewBoxStyle: React.CSSProperties = {
+                      position: isFreeMode ? 'absolute' : 'relative',
+                      ...(isFreeMode ? { left: `${posX}%`, top: `${posY}%` } : {}),
+                      zIndex: widgetZ,
+                      ...(widgetOpacity !== undefined ? { opacity: widgetOpacity } : {}),
+                      ...(wrapperTransform ? { transform: wrapperTransform } : {}),
+                    };
+
+                    const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+                      if (!isEditMode || !onUpdateWidgetPosition || e.button !== 0) return;
+                      e.stopPropagation();
+                      const el = e.currentTarget;
+                      const parentRect = el.parentElement?.getBoundingClientRect();
+                      const startClientX = e.clientX;
+                      const startClientY = e.clientY;
+                      const origOffsetX = offsetX;
+                      const origOffsetY = offsetY;
+                      const origPosX = posX;
+                      const origPosY = posY;
+                      let moved = false;
+
+                      const handleMove = (moveEvent: PointerEvent) => {
+                        const dx = moveEvent.clientX - startClientX;
+                        const dy = moveEvent.clientY - startClientY;
+                        if (!moved && Math.hypot(dx, dy) < 4) return;
+                        moved = true;
+                        dragSuppressClickRef.current = true;
+                        if (isFreeMode && parentRect && parentRect.width > 0 && parentRect.height > 0) {
+                          const nextPosX = Math.min(120, Math.max(-20, Math.round(origPosX + (dx / parentRect.width) * 100)));
+                          const nextPosY = Math.min(120, Math.max(-20, Math.round(origPosY + (dy / parentRect.height) * 100)));
+                          onUpdateWidgetPosition(section.id, widget.id, { posX: nextPosX, posY: nextPosY });
+                        } else {
+                          const nextX = Math.min(1200, Math.max(-1200, Math.round(origOffsetX + dx)));
+                          const nextY = Math.min(1200, Math.max(-1200, Math.round(origOffsetY + dy)));
+                          onUpdateWidgetPosition(section.id, widget.id, { offsetX: nextX, offsetY: nextY });
+                        }
+                      };
+
+                      const handleUp = () => {
+                        window.removeEventListener('pointermove', handleMove);
+                        window.removeEventListener('pointerup', handleUp);
+                        if (moved) {
+                          onSelectWidget?.(section.id, widget.id);
+                          window.setTimeout(() => {
+                            dragSuppressClickRef.current = false;
+                          }, 50);
+                        }
+                      };
+
+                      window.addEventListener('pointermove', handleMove);
+                      window.addEventListener('pointerup', handleUp);
+                    };
 
                     return (
                       <div
                         key={`${widget.id}-${animationEpoch}`}
                         data-builder-widget="true"
+                        {...(!previewDevice ? { ...getDeviceHideAttrs(widget), 'data-resp-box': 'true' } : {})}
+                        onPointerDown={handlePointerDown}
                         onClick={(e) => {
                           if (!isEditMode) return;
                           e.stopPropagation();
+                          if (dragSuppressClickRef.current) return;
                           onSelectWidget?.(section.id, widget.id);
                         }}
-                        style={{
-                          ...animStyle,
-                          backgroundColor:
-                            widget.type === 'heading' || widget.type === 'text'
-                              ? widget.backgroundColor || undefined
-                              : undefined,
-                        }}
-                        className={`relative min-w-0 max-w-full flex flex-col ${alignCls} ${padCls} ${
+                        style={previewDevice ? previewBoxStyle : publicRespBoxStyle}
+                        className={`${isFreeMode ? 'max-w-[92%]' : 'min-w-0 max-w-full'} flex flex-col ${alignCls} ${
                           RADIUS_CLASS[widget.borderRadius || 'md']
                         } ${widget.visible === false && isEditMode ? 'opacity-40' : ''} ${
                           isEditMode
                             ? isWidgetSelected
-                              ? 'ring-2 ring-pink-400 bg-pink-500/5 cursor-pointer'
-                              : 'hover:ring-1 hover:ring-pink-400/70 cursor-pointer'
+                              ? 'ring-2 ring-pink-400 bg-pink-500/5 cursor-grab active:cursor-grabbing'
+                              : 'hover:ring-1 hover:ring-pink-400/70 cursor-grab active:cursor-grabbing'
                             : ''
                         }`}
                       >
                         {isEditMode && isWidgetSelected && (
-                          <span className="absolute -top-2.5 left-2 rounded bg-pink-500 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white shadow">
-                            {widget.type}
+                          <span className="absolute -top-2.5 left-2 z-20 rounded bg-pink-500 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white shadow pointer-events-none">
+                            {widget.type} · {previewDevice ? `${previewDevice.toUpperCase()} ` : ''}{widgetZ < 10 ? `Behind (${widgetZ})` : widgetZ > 10 ? `Front (${widgetZ})` : `Z:${widgetZ}`}
                           </span>
                         )}
+                        <div
+                          data-builder-anim="true"
+                          style={{
+                            ...animStyle,
+                            backgroundColor:
+                              widget.type === 'heading' || widget.type === 'text'
+                                ? widget.backgroundColor || undefined
+                                : undefined,
+                            borderColor: hasTextBoxBorder ? widget.borderColor : undefined,
+                          }}
+                          className={`w-full min-w-0 max-w-full flex flex-col ${alignCls} ${padCls} ${
+                            RADIUS_CLASS[widget.borderRadius || 'md']
+                          } ${hasTextBoxBorder ? 'border' : ''}`}
+                        >
 
                         {widget.type === 'heading' && (() => {
                           const Tag = widget.headingTag || 'h2';
@@ -499,11 +753,33 @@ export function ElementorSectionRenderer({
                             <img
                               src={widget.imageUrl}
                               alt={widget.imageAlt || 'Festival artwork'}
-                              style={{
-                                width: `${widget.imageWidthPct ?? 100}%`,
-                                maxHeight: `${widget.imageMaxHeightPx ?? 360}px`,
-                                objectFit: widget.objectFit || 'contain',
-                              }}
+                              draggable={false}
+                              data-resp-media={!previewDevice ? 'true' : undefined}
+                              style={
+                                previewDevice
+                                  ? {
+                                      width: `${resolvedPos.widthPct ?? widget.imageWidthPct ?? 100}%`,
+                                      maxHeight: `${resolvedPos.maxHeightPx ?? widget.imageMaxHeightPx ?? 360}px`,
+                                      objectFit: widget.objectFit || 'contain',
+                                    }
+                                  : ({
+                                      '--rm-w': `${widget.imageWidthPct ?? 100}%`,
+                                      '--rm-mh': `${widget.imageMaxHeightPx ?? 360}px`,
+                                      ...(widget.responsiveOverrides?.tablet?.widthPct !== undefined
+                                        ? { '--rm-tab-w': `${widget.responsiveOverrides.tablet.widthPct}%` }
+                                        : {}),
+                                      ...(widget.responsiveOverrides?.tablet?.maxHeightPx !== undefined
+                                        ? { '--rm-tab-mh': `${widget.responsiveOverrides.tablet.maxHeightPx}px` }
+                                        : {}),
+                                      ...(widget.responsiveOverrides?.mobile?.widthPct !== undefined
+                                        ? { '--rm-mob-w': `${widget.responsiveOverrides.mobile.widthPct}%` }
+                                        : {}),
+                                      ...(widget.responsiveOverrides?.mobile?.maxHeightPx !== undefined
+                                        ? { '--rm-mob-mh': `${widget.responsiveOverrides.mobile.maxHeightPx}px` }
+                                        : {}),
+                                      objectFit: widget.objectFit || 'contain',
+                                    } as React.CSSProperties)
+                              }
                               className={`${RADIUS_CLASS[widget.borderRadius || 'xl']} ${
                                 widget.dropShadow ? 'drop-shadow-[0_14px_30px_rgba(0,0,0,0.45)]' : ''
                               } select-none`}
@@ -737,11 +1013,14 @@ export function ElementorSectionRenderer({
                             borderRadiusClass={RADIUS_CLASS[widget.borderRadius || 'xl']}
                           />
                         )}
+                        </div>
                       </div>
                     );
                   })
               )}
             </div>
+              );
+            })()}
           </RevealSectionWrapper>
         );
       })}

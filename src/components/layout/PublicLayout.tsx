@@ -296,7 +296,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
                 className="inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--fest-surface,#1B090B)]"
                 style={{
                   backgroundColor: theme.navCtaBgColor ? 'var(--fest-nav-cta-bg)' : 'var(--fest-card, #230D0F)',
-                  borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.5)',
+                  borderColor: theme.navCtaBorderColor ? 'var(--fest-nav-cta-border)' : 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.5)',
                   color: theme.navCtaTextColor ? 'var(--fest-nav-cta-text)' : 'var(--fest-nav-active, var(--fest-accent, #FDBF0F))',
                 }}
               >

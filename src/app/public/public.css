@@ -51,8 +51,14 @@
   word-break: break-word;
 }
 .public-experience .fest-hero-padding {
-  padding-top: var(--fest-mob-hero-pad, 2.5rem);
-  padding-bottom: var(--fest-mob-hero-pad, 2.5rem);
+  padding-top: var(--fest-mob-hero-pt, var(--fest-mob-hero-pad, 2.5rem));
+  padding-bottom: var(--fest-mob-hero-pb, var(--fest-mob-hero-pad, 2.5rem));
+  padding-left: var(--fest-mob-hero-pl, 1rem);
+  padding-right: var(--fest-mob-hero-pr, 1rem);
+  margin-top: var(--fest-mob-hero-mt, 0px);
+  margin-bottom: var(--fest-mob-hero-mb, 0px);
+  margin-left: var(--fest-mob-hero-ml, auto);
+  margin-right: var(--fest-mob-hero-mr, auto);
 }
 @media (min-width: 640px) and (max-width: 1023px) {
   .public-experience .fest-hero-title { font-size: var(--fest-tab-hero-title, 42px); }
@@ -60,8 +66,14 @@
   .public-experience .fest-sec2-head { font-size: var(--fest-tab-sec2-head, 28px); }
   .public-experience .fest-sec2-body { font-size: var(--fest-tab-sec2-body, 16px); }
   .public-experience .fest-hero-padding {
-    padding-top: var(--fest-tab-hero-pad, 3.5rem);
-    padding-bottom: var(--fest-tab-hero-pad, 3.5rem);
+    padding-top: var(--fest-tab-hero-pt, var(--fest-tab-hero-pad, 3.5rem));
+    padding-bottom: var(--fest-tab-hero-pb, var(--fest-tab-hero-pad, 3.5rem));
+    padding-left: var(--fest-tab-hero-pl, 1.5rem);
+    padding-right: var(--fest-tab-hero-pr, 1.5rem);
+    margin-top: var(--fest-tab-hero-mt, 0px);
+    margin-bottom: var(--fest-tab-hero-mb, 0px);
+    margin-left: var(--fest-tab-hero-ml, auto);
+    margin-right: var(--fest-tab-hero-mr, auto);
   }
 }
 @media (min-width: 1024px) {
@@ -70,8 +82,49 @@
   .public-experience .fest-sec2-head { font-size: var(--fest-desk-sec2-head, 34px); }
   .public-experience .fest-sec2-body { font-size: var(--fest-desk-sec2-body, 17px); }
   .public-experience .fest-hero-padding {
-    padding-top: var(--fest-desk-hero-pad, 4.5rem);
-    padding-bottom: var(--fest-desk-hero-pad, 4.5rem);
+    padding-top: var(--fest-desk-hero-pt, var(--fest-desk-hero-pad, 4.5rem));
+    padding-bottom: var(--fest-desk-hero-pb, var(--fest-desk-hero-pad, 4.5rem));
+    padding-left: var(--fest-desk-hero-pl, 2rem);
+    padding-right: var(--fest-desk-hero-pr, 2rem);
+    margin-top: var(--fest-desk-hero-mt, 0px);
+    margin-bottom: var(--fest-desk-hero-mb, 0px);
+    margin-left: var(--fest-desk-hero-ml, auto);
+    margin-right: var(--fest-desk-hero-mr, auto);
+  }
+}
+
+.public-experience [data-resp-pad="true"] {
+  padding-top: var(--sp-pt, 1.25rem);
+  padding-bottom: var(--sp-pb, 1.25rem);
+  padding-left: var(--sp-pl, 1.25rem);
+  padding-right: var(--sp-pr, 1.25rem);
+  margin-top: var(--sp-mt, 0px);
+  margin-bottom: var(--sp-mb, 0px);
+  margin-left: var(--sp-ml, 0px);
+  margin-right: var(--sp-mr, 0px);
+}
+@media (min-width: 640px) and (max-width: 1023px) {
+  .public-experience [data-resp-pad="true"] {
+    padding-top: var(--sp-tab-pt, var(--sp-pt, 1.75rem));
+    padding-bottom: var(--sp-tab-pb, var(--sp-pb, 1.75rem));
+    padding-left: var(--sp-tab-pl, var(--sp-pl, 1.75rem));
+    padding-right: var(--sp-tab-pr, var(--sp-pr, 1.75rem));
+    margin-top: var(--sp-tab-mt, var(--sp-mt, 0px));
+    margin-bottom: var(--sp-tab-mb, var(--sp-mb, 0px));
+    margin-left: var(--sp-tab-ml, var(--sp-ml, 0px));
+    margin-right: var(--sp-tab-mr, var(--sp-mr, 0px));
+  }
+}
+@media (max-width: 639px) {
+  .public-experience [data-resp-pad="true"] {
+    padding-top: var(--sp-mob-pt, var(--sp-pt, 1.25rem));
+    padding-bottom: var(--sp-mob-pb, var(--sp-pb, 1.25rem));
+    padding-left: var(--sp-mob-pl, var(--sp-pl, 1.25rem));
+    padding-right: var(--sp-mob-pr, var(--sp-pr, 1.25rem));
+    margin-top: var(--sp-mob-mt, var(--sp-mt, 0px));
+    margin-bottom: var(--sp-mob-mb, var(--sp-mb, 0px));
+    margin-left: var(--sp-mob-ml, var(--sp-ml, 0px));
+    margin-right: var(--sp-mob-mr, var(--sp-mr, 0px));
   }
 }
 
@@ -92,6 +145,48 @@
   .public-experience [data-desk-align="center"] { text-align: center !important; align-items: center !important; }
   .public-experience [data-desk-align="left"] { text-align: left !important; align-items: flex-start !important; }
   .public-experience [data-desk-align="right"] { text-align: right !important; align-items: flex-end !important; }
+}
+
+/* Responsive Free-Placement, Offset & Stacking System (desktop base + tablet/mobile overrides) */
+.public-experience [data-resp-box="true"] {
+  position: var(--rp-pos, relative);
+  left: var(--rp-left, auto);
+  top: var(--rp-top, auto);
+  z-index: var(--rp-z, 10);
+  opacity: var(--rp-op, 1);
+  transform: translate(var(--rp-tx-base, 0px), var(--rp-ty-base, 0px)) translate(var(--rp-ox, 0px), var(--rp-oy, 0px));
+}
+.public-experience [data-resp-media="true"] {
+  width: var(--rm-w, auto);
+  max-height: var(--rm-mh, none);
+}
+@media (min-width: 640px) and (max-width: 1023px) {
+  .public-experience [data-resp-box="true"] {
+    position: var(--rp-tab-pos, var(--rp-pos, relative));
+    left: var(--rp-tab-left, var(--rp-left, auto));
+    top: var(--rp-tab-top, var(--rp-top, auto));
+    z-index: var(--rp-tab-z, var(--rp-z, 10));
+    opacity: var(--rp-tab-op, var(--rp-op, 1));
+    transform: translate(var(--rp-tab-tx-base, var(--rp-tx-base, 0px)), var(--rp-tab-ty-base, var(--rp-ty-base, 0px))) translate(var(--rp-tab-ox, var(--rp-ox, 0px)), var(--rp-tab-oy, var(--rp-oy, 0px)));
+  }
+  .public-experience [data-resp-media="true"] {
+    width: var(--rm-tab-w, var(--rm-w, auto));
+    max-height: var(--rm-tab-mh, var(--rm-mh, none));
+  }
+}
+@media (max-width: 639px) {
+  .public-experience [data-resp-box="true"] {
+    position: var(--rp-mob-pos, var(--rp-pos, relative));
+    left: var(--rp-mob-left, var(--rp-left, auto));
+    top: var(--rp-mob-top, var(--rp-top, auto));
+    z-index: var(--rp-mob-z, var(--rp-z, 10));
+    opacity: var(--rp-mob-op, var(--rp-op, 1));
+    transform: translate(var(--rp-mob-tx-base, var(--rp-tx-base, 0px)), var(--rp-mob-ty-base, var(--rp-ty-base, 0px))) translate(var(--rp-mob-ox, var(--rp-ox, 0px)), var(--rp-mob-oy, var(--rp-oy, 0px)));
+  }
+  .public-experience [data-resp-media="true"] {
+    width: var(--rm-mob-w, var(--rm-w, auto));
+    max-height: var(--rm-mob-mh, var(--rm-mh, none));
+  }
 }
 
 /* Mobile Safe Area & Theme Classes */
@@ -1265,7 +1360,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-builder-widget="true"] {
+  [data-builder-widget="true"],
+  [data-builder-anim="true"] {
     animation: none !important;
   }
 }
