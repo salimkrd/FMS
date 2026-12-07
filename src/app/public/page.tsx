@@ -10,11 +10,23 @@ import { PublicIcon, formatPublicFestivalDates } from '@/components/layout/Publi
 import { AnimatedBrandRibbon } from '@/components/domain/AnimatedBrandRibbon';
 import { DynamicHeroRibbon } from '@/components/domain/DynamicHeroRibbon';
 import { ElementorSectionRenderer } from '@/components/domain/ElementorSectionRenderer';
-import type { BuiltInSectionStyleConfig, CompetitionResult, ResultRank } from '@/types/fest';
+import type {
+  BuiltInSectionStyleConfig,
+  CompetitionResult,
+  HeroArtworkItem,
+  ResultRank,
+} from '@/types/fest';
 import type { PublicGalleryImage } from '@/domain/gallery';
 import { getPodiumResultRanks } from '@/domain/publicResults';
 import { calculateTopScorers, type TopScorerRow } from '@/domain/topScorers';
-import { PUBLIC_I18N, buildWidgetAnimationStyle, isPublicSectionVisible } from '@/domain/publicI18n';
+import {
+  PUBLIC_I18N,
+  buildResponsiveBoxStyle,
+  buildWidgetAnimationStyle,
+  getDeviceHideAttrs,
+  isPublicSectionVisible,
+  resolveHeroThemeForDevice,
+} from '@/domain/publicI18n';
 import { resolveGoogleFontFamily } from '@/domain/festivalFonts';
 
 function buildSectionSurfaceStyle(
@@ -237,10 +249,14 @@ export default function FestivalPublicHomePage() {
     Boolean(theme.heroRibbonScalePercent && theme.heroRibbonScalePercent !== 100) ||
     Boolean(theme.heroRibbonTracks?.some(tr => tr?.scalePercent !== undefined && tr.scalePercent !== 100));
   const hasCustomRibbonTilt = Boolean(theme.heroRibbonTracks?.some(tr => tr?.rotationDeg !== undefined));
+  const hasCustomRibbonPosition =
+    Boolean(theme.heroRibbonOffsetX || theme.heroRibbonOffsetY) ||
+    Boolean(theme.heroRibbonTracks?.some(tr => Boolean(tr?.offsetX || tr?.offsetY)));
   const hasCustomRibbonTracks = Boolean(
     hasDisabledRibbonTrack ||
       hasCustomRibbonScale ||
       hasCustomRibbonTilt ||
+      hasCustomRibbonPosition ||
       theme.heroRibbonTracks?.some(tr => Boolean(tr?.imageUrl?.trim() || tr?.backgroundColor?.trim() || tr?.textColor?.trim()))
   );
   const showDynamicRibbon =
@@ -328,34 +344,239 @@ export default function FestivalPublicHomePage() {
               {heroOverlayOpacityPct > 0 && (
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 z-[1]"
+                  className="pointer-events-none absolute inset-0 z-0"
                   style={{
                     background: `linear-gradient(105deg, rgba(${heroOverlayRgb}, ${(heroOverlayOpacityPct / 100).toFixed(2)}) 0%, rgba(${heroOverlayRgb}, ${((heroOverlayOpacityPct * 0.6) / 100).toFixed(2)}) 45%, rgba(${heroOverlayRgb}, ${((heroOverlayOpacityPct * 0.25) / 100).toFixed(2)}) 100%)`,
                   }}
                 />
               )}
               {theme.heroNoiseTexture && (
-                <div aria-hidden="true" className="fest-hero-noise pointer-events-none absolute inset-0 z-[2] opacity-55" />
+                <div aria-hidden="true" className="fest-hero-noise pointer-events-none absolute inset-0 z-0 opacity-55" />
               )}
+              {/* Unified Hero Stacking Context (z-[1]): lets Behind-Text, Normal Stage, Hero Text, Extra Widgets, and In-Front layers order cleanly by zIndex */}
+              <div className="relative z-[1] w-full">
+              {(() => {
+                const heroDesk = resolveHeroThemeForDevice(theme, 'desktop');
+                const heroTab = resolveHeroThemeForDevice(theme, 'tablet');
+                const heroMob = resolveHeroThemeForDevice(theme, 'mobile');
+                const primaryActive = !theme.hideHeroPrimaryArtwork;
+
+                const primaryOverrides = {
+                  tablet: {
+                    posX: heroTab.artworkPosX,
+                    posY: heroTab.artworkPosY,
+                    offsetX: heroTab.artworkOffsetX,
+                    offsetY: heroTab.artworkOffsetY,
+                    zIndex: heroTab.artworkZIndex,
+                    opacity: heroTab.artworkOpacity,
+                  },
+                  mobile: {
+                    posX: heroMob.artworkPosX,
+                    posY: heroMob.artworkPosY,
+                    offsetX: heroMob.artworkOffsetX,
+                    offsetY: heroMob.artworkOffsetY,
+                    zIndex: heroMob.artworkZIndex,
+                    opacity: heroMob.artworkOpacity,
+                  },
+                };
+
+                const renderHeroFloatingLayer = (targetLayer: 'behind-text' | 'in-front') => {
+                  const defaultZ = targetLayer === 'behind-text' ? 4 : 25;
+                  const entries: Array<{
+                    key: string;
+                    url: string;
+                    alt: string;
+                    dropShadow: boolean;
+                    animation?: HeroArtworkItem['animation'];
+                    vis: { hideOnDesktop?: boolean; hideOnTablet?: boolean; hideOnMobile?: boolean };
+                    boxStyle: React.CSSProperties;
+                    mediaStyle: React.CSSProperties;
+                  }> = [];
+
+                  if (primaryActive && theme.heroArtworkUrl?.trim()) {
+                    const pVis = {
+                      hideOnDesktop: Boolean(resp?.desktop?.hideHeroArtwork) || heroDesk.artworkLayer !== targetLayer,
+                      hideOnTablet: Boolean(resp?.tablet?.hideHeroArtwork) || heroTab.artworkLayer !== targetLayer,
+                      hideOnMobile: Boolean(resp?.mobile?.hideHeroArtwork) || heroMob.artworkLayer !== targetLayer,
+                    };
+                    if (!pVis.hideOnDesktop || !pVis.hideOnTablet || !pVis.hideOnMobile) {
+                      entries.push({
+                        key: `primary-hero-art-${targetLayer}`,
+                        url: theme.heroArtworkUrl,
+                        alt: `${festivalTitle} Artwork`,
+                        dropShadow: true,
+                        animation: theme.heroArtworkAnimation,
+                        vis: pVis,
+                        boxStyle: {
+                          ...buildResponsiveBoxStyle(
+                            {
+                              positionMode: 'free',
+                              posX: heroDesk.artworkPosX,
+                              posY: heroDesk.artworkPosY,
+                              offsetX: heroDesk.artworkOffsetX,
+                              offsetY: heroDesk.artworkOffsetY,
+                              zIndex: heroDesk.artworkZIndex ?? defaultZ,
+                              opacity: heroDesk.artworkOpacity,
+                            },
+                            {
+                              tablet: { ...primaryOverrides.tablet, positionMode: 'free' },
+                              mobile: { ...primaryOverrides.mobile, positionMode: 'free' },
+                            },
+                            { zIndex: defaultZ }
+                          ),
+                          ['--rm-w' as string]: `${Math.min(140, Math.round(45 * (heroDesk.artworkScalePercent / 100)))}%`,
+                          ['--rm-tab-w' as string]: `${Math.min(140, Math.round(45 * (heroTab.artworkScalePercent / 100)))}%`,
+                          ['--rm-mob-w' as string]: `${Math.min(140, Math.round(45 * (heroMob.artworkScalePercent / 100)))}%`,
+                          width: `var(--rm-w)`,
+                        },
+                        mediaStyle: {
+                          ['--rm-w' as string]: '100%',
+                          ['--rm-mh' as string]: `${Math.round(380 * (heroDesk.artworkScalePercent / 100))}px`,
+                          ['--rm-tab-mh' as string]: `${Math.round(380 * (heroTab.artworkScalePercent / 100))}px`,
+                          ['--rm-mob-mh' as string]: `${Math.round(380 * (heroMob.artworkScalePercent / 100))}px`,
+                        },
+                      });
+                    }
+                  }
+
+                  for (const [idx, artItem] of (theme.heroArtworks || []).entries()) {
+                    if (!artItem?.url?.trim()) continue;
+                    const deskL = artItem.layer || 'stage';
+                    const tabL = artItem.responsiveOverrides?.tablet?.layer ?? deskL;
+                    const mobL = artItem.responsiveOverrides?.mobile?.layer ?? deskL;
+                    const aVis = {
+                      hideOnDesktop: Boolean(artItem.hideOnDesktop) || deskL !== targetLayer,
+                      hideOnTablet: Boolean(artItem.hideOnTablet) || tabL !== targetLayer,
+                      hideOnMobile: Boolean(artItem.hideOnMobile) || mobL !== targetLayer,
+                    };
+                    if (aVis.hideOnDesktop && aVis.hideOnTablet && aVis.hideOnMobile) continue;
+                    entries.push({
+                      key: `${artItem.id || `hero-${idx}`}-${targetLayer}`,
+                      url: artItem.url,
+                      alt: artItem.alt || '',
+                      dropShadow: artItem.dropShadow !== false,
+                      animation: artItem.animation,
+                      vis: aVis,
+                      boxStyle: {
+                        ...buildResponsiveBoxStyle(
+                          {
+                            positionMode: 'free',
+                            posX: artItem.posX ?? 50,
+                            posY: artItem.posY ?? 50,
+                            offsetX: artItem.offsetX ?? 0,
+                            offsetY: artItem.offsetY ?? 0,
+                            zIndex: artItem.zIndex ?? defaultZ,
+                            opacity: artItem.opacity ?? 100,
+                          },
+                          {
+                            ...(artItem.responsiveOverrides?.tablet
+                              ? { tablet: { ...artItem.responsiveOverrides.tablet, positionMode: 'free' } }
+                              : {}),
+                            ...(artItem.responsiveOverrides?.mobile
+                              ? { mobile: { ...artItem.responsiveOverrides.mobile, positionMode: 'free' } }
+                              : {}),
+                          },
+                          { zIndex: defaultZ }
+                        ),
+                        width: `${Math.min(140, Math.max(10, Math.round(Number(artItem.widthPct) || 40)))}%`,
+                      },
+                      mediaStyle: {
+                        ['--rm-w' as string]: '100%',
+                        ['--rm-mh' as string]: `${Math.min(900, Math.max(40, Math.round(Number(artItem.maxHeightPx) || 340)))}px`,
+                        ...(artItem.responsiveOverrides?.tablet?.maxHeightPx !== undefined
+                          ? { ['--rm-tab-mh' as string]: `${artItem.responsiveOverrides.tablet.maxHeightPx}px` }
+                          : {}),
+                        ...(artItem.responsiveOverrides?.mobile?.maxHeightPx !== undefined
+                          ? { ['--rm-mob-mh' as string]: `${artItem.responsiveOverrides.mobile.maxHeightPx}px` }
+                          : {}),
+                      },
+                    });
+                  }
+
+                  if (entries.length === 0) return null;
+                  return (
+                    <div className="pointer-events-none absolute inset-0 overflow-visible" aria-hidden="true">
+                      {entries.map(entry => (
+                        <div
+                          key={entry.key}
+                          data-resp-box="true"
+                          {...getDeviceHideAttrs(entry.vis)}
+                          style={entry.boxStyle}
+                        >
+                          <img
+                            src={entry.url}
+                            alt={entry.alt}
+                            data-resp-media="true"
+                            className={`w-full h-auto object-contain select-none ${
+                              entry.dropShadow ? 'drop-shadow-2xl' : ''
+                            }`}
+                            style={{
+                              ...entry.mediaStyle,
+                              ...buildWidgetAnimationStyle(
+                                entry.animation || {
+                                  preset: 'float-slow',
+                                  durationMs: 3600,
+                                  delayMs: 0,
+                                  iteration: 'infinite',
+                                }
+                              ),
+                            }}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  );
+                };
+
+                return (
+                  <>
+                    {renderHeroFloatingLayer('behind-text')}
               <div
-                className={`max-w-[1440px] mx-auto w-full px-4 sm:px-6 lg:px-8 relative z-10 fest-hero-padding ${
+                className={`max-w-[1440px] mx-auto w-full px-4 sm:px-6 lg:px-8 relative fest-hero-padding ${
                   isTransparentNav ? 'pt-24 sm:pt-28' : ''
                 } ${hasAnyRibbon ? 'pb-24 sm:pb-28' : ''}`}
               >
                 <div className={`grid grid-cols-1 gap-8 sm:gap-10 items-center ${heroLayout === 'centered' ? 'text-center justify-items-center' : 'lg:grid-cols-12'}`}>
                   {/* Left Hero Identity Column */}
                   <div
+                    data-desk-hide={resp?.desktop?.hideHeroText ? 'true' : undefined}
+                    data-tab-hide={resp?.tablet?.hideHeroText ? 'true' : undefined}
+                    data-mob-hide={resp?.mobile?.hideHeroText ? 'true' : undefined}
                     data-mob-align={resp?.mobile?.heroTextAlign}
                     data-tab-align={resp?.tablet?.heroTextAlign}
                     data-desk-align={resp?.desktop?.heroTextAlign}
+                    data-resp-box="true"
+                    style={buildResponsiveBoxStyle(
+                      {
+                        positionMode: 'flow',
+                        offsetX: heroDesk.textOffsetX,
+                        offsetY: heroDesk.textOffsetY,
+                        zIndex: heroDesk.textZIndex,
+                      },
+                      {
+                        tablet: {
+                          offsetX: heroTab.textOffsetX,
+                          offsetY: heroTab.textOffsetY,
+                          zIndex: heroTab.textZIndex,
+                        },
+                        mobile: {
+                          offsetX: heroMob.textOffsetX,
+                          offsetY: heroMob.textOffsetY,
+                          zIndex: heroMob.textZIndex,
+                        },
+                      }
+                    )}
                     className={`min-w-0 w-full ${heroLayout === 'centered' ? 'flex flex-col items-center max-w-3xl' : 'lg:col-span-7 flex flex-col items-start'}`}
                   >
                     {/* Institution / Host Badge */}
                     {showHeroBadge && <div
+                      data-desk-hide={resp?.desktop?.hideHeroBadge ? 'true' : undefined}
+                      data-tab-hide={resp?.tablet?.hideHeroBadge ? 'true' : undefined}
+                      data-mob-hide={resp?.mobile?.hideHeroBadge ? 'true' : undefined}
                       className="inline-flex items-center gap-2 max-w-full px-3.5 py-1.5 rounded border shadow-sm mb-7"
                       style={{
                         backgroundColor: 'var(--fest-hero-badge-bg, rgba(var(--fest-primary-rgb, 74, 10, 28), 0.92))',
-                        borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.55)',
+                        borderColor: 'var(--fest-hero-badge-border, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.55))',
                       }}
                     >
                       <span
@@ -420,6 +641,9 @@ export default function FestivalPublicHomePage() {
                         </h1>
                         {taglineTitle && (
                           <p
+                            data-desk-hide={resp?.desktop?.hideHeroTagline ? 'true' : undefined}
+                            data-tab-hide={resp?.tablet?.hideHeroTagline ? 'true' : undefined}
+                            data-mob-hide={resp?.mobile?.hideHeroTagline ? 'true' : undefined}
                             className="text-base sm:text-xl font-bold tracking-wide break-words [overflow-wrap:anywhere]"
                             style={{ color: 'var(--fest-hero-tagline-color, var(--fest-accent, #FDBF0F))' }}
                           >
@@ -428,6 +652,9 @@ export default function FestivalPublicHomePage() {
                         )}
                         {heroNarrative && heroLayout !== 'compact' && (
                           <p
+                            data-desk-hide={resp?.desktop?.hideHeroBannerText ? 'true' : undefined}
+                            data-tab-hide={resp?.tablet?.hideHeroBannerText ? 'true' : undefined}
+                            data-mob-hide={resp?.mobile?.hideHeroBannerText ? 'true' : undefined}
                             className="fest-hero-body opacity-90 leading-relaxed max-w-2xl whitespace-pre-line break-words [overflow-wrap:anywhere]"
                             style={{ color: 'var(--fest-hero-body-color, rgba(255,255,255,0.88))' }}
                           >
@@ -438,16 +665,24 @@ export default function FestivalPublicHomePage() {
                     )}
 
                     {/* Dates & Location Badges */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 max-w-lg w-full mb-9">
+                    <div
+                      data-desk-hide={resp?.desktop?.hideHeroChips ? 'true' : undefined}
+                      data-tab-hide={resp?.tablet?.hideHeroChips ? 'true' : undefined}
+                      data-mob-hide={resp?.mobile?.hideHeroChips ? 'true' : undefined}
+                      className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 max-w-lg w-full mb-9"
+                    >
                       <div
-                        className="flex items-center gap-3.5 py-3 px-4 rounded-xl bg-[rgba(var(--fest-surface-rgb,26,8,11),0.75)] border backdrop-blur-md shadow-md min-w-0 w-full"
-                        style={{ borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35)' }}
+                        className="flex items-center gap-3.5 py-3 px-4 rounded-xl border backdrop-blur-md shadow-md min-w-0 w-full"
+                        style={{
+                          backgroundColor: 'var(--fest-hero-chip-bg, rgba(var(--fest-surface-rgb, 26, 8, 11), 0.75))',
+                          borderColor: 'var(--fest-hero-chip-border, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35))',
+                        }}
                       >
                         <div
                           className="w-10 h-10 rounded-lg border flex items-center justify-center shrink-0"
                           style={{
                             backgroundColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.14)',
-                            borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.4)',
+                            borderColor: 'var(--fest-hero-chip-border, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.4))',
                           }}
                         >
                           <PublicIcon name="calendar_month" className="text-[var(--fest-accent,#FDBF0F)] text-[22px]" />
@@ -463,14 +698,17 @@ export default function FestivalPublicHomePage() {
                       </div>
 
                       <div
-                        className="flex items-center gap-3.5 py-3 px-4 rounded-xl bg-[rgba(var(--fest-surface-rgb,26,8,11),0.75)] border backdrop-blur-md shadow-md min-w-0 w-full"
-                        style={{ borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35)' }}
+                        className="flex items-center gap-3.5 py-3 px-4 rounded-xl border backdrop-blur-md shadow-md min-w-0 w-full"
+                        style={{
+                          backgroundColor: 'var(--fest-hero-chip-bg, rgba(var(--fest-surface-rgb, 26, 8, 11), 0.75))',
+                          borderColor: 'var(--fest-hero-chip-border, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35))',
+                        }}
                       >
                         <div
                           className="w-10 h-10 rounded-lg border flex items-center justify-center shrink-0"
                           style={{
                             backgroundColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.14)',
-                            borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.4)',
+                            borderColor: 'var(--fest-hero-chip-border, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.4))',
                           }}
                         >
                           <PublicIcon name="location_on" className="text-[var(--fest-accent,#FDBF0F)] text-[22px]" />
@@ -499,7 +737,12 @@ export default function FestivalPublicHomePage() {
                     </div>
 
                     {/* Primary CTAs */}
-                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 w-full sm:w-auto">
+                    <div
+                      data-desk-hide={resp?.desktop?.hideHeroCtas ? 'true' : undefined}
+                      data-tab-hide={resp?.tablet?.hideHeroCtas ? 'true' : undefined}
+                      data-mob-hide={resp?.mobile?.hideHeroCtas ? 'true' : undefined}
+                      className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 w-full sm:w-auto"
+                    >
                       {showResults && (
                         <Link
                           className="px-7 py-3.5 rounded font-body text-sm sm:text-base uppercase tracking-wider font-bold shadow-lg border-2 inline-flex items-center justify-center gap-2.5 group cursor-pointer leading-none whitespace-nowrap w-full sm:w-auto transition-transform hover:scale-[1.01]"
@@ -524,7 +767,7 @@ export default function FestivalPublicHomePage() {
                               : 'rounded'
                           }`}
                           style={{
-                            borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.7)',
+                            borderColor: 'var(--fest-hero-secondary-cta-border, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.7))',
                             color: 'var(--fest-hero-secondary-cta-color, #FFF8EE)',
                           }}
                           data-path="team-championship"
@@ -553,51 +796,226 @@ export default function FestivalPublicHomePage() {
                     const hasHeroRightBuilder = (theme.builderSections || []).some(
                       s => s.placement === 'hero-right' && s.visible !== false
                     );
-                    if (!isLegacy && !hasHeroRightBuilder && !theme.heroArtworkUrl && (!showHeroStats || heroLayout === 'compact')) {
+                    const hasAnyStageArt = (theme.heroArtworks || []).some(item => {
+                      if (!item?.url?.trim()) return false;
+                      const dL = item.layer || 'stage';
+                      const tL = item.responsiveOverrides?.tablet?.layer ?? dL;
+                      const mL = item.responsiveOverrides?.mobile?.layer ?? dL;
+                      return (
+                        (!item.hideOnDesktop && dL === 'stage') ||
+                        (!item.hideOnTablet && tL === 'stage') ||
+                        (!item.hideOnMobile && mL === 'stage')
+                      );
+                    });
+                    const primaryHasStage =
+                      primaryActive &&
+                      Boolean(theme.heroArtworkUrl?.trim()) &&
+                      ((!resp?.desktop?.hideHeroArtwork && heroDesk.artworkLayer === 'stage') ||
+                        (!resp?.tablet?.hideHeroArtwork && heroTab.artworkLayer === 'stage') ||
+                        (!resp?.mobile?.hideHeroArtwork && heroMob.artworkLayer === 'stage'));
+                    const hasStageImages = primaryHasStage || hasAnyStageArt;
+                    if (
+                      ((theme.hideHeroPrimaryArtwork && !heroShowHalo) || (!isLegacy && !theme.hideHeroPrimaryArtwork && (!showHeroStats || heroLayout === 'compact'))) &&
+                      !hasHeroRightBuilder &&
+                      !hasStageImages
+                    ) {
                       return null;
                     }
+                    const primaryBoxStyle = buildResponsiveBoxStyle(
+                      {
+                        positionMode: 'flow',
+                        offsetX: heroDesk.artworkOffsetX,
+                        offsetY: heroDesk.artworkOffsetY,
+                        zIndex: heroDesk.artworkZIndex ?? 10,
+                        opacity: heroDesk.artworkOpacity,
+                      },
+                      {
+                        tablet: {
+                          offsetX: heroTab.artworkOffsetX,
+                          offsetY: heroTab.artworkOffsetY,
+                          zIndex: heroTab.artworkZIndex,
+                          opacity: heroTab.artworkOpacity,
+                        },
+                        mobile: {
+                          offsetX: heroMob.artworkOffsetX,
+                          offsetY: heroMob.artworkOffsetY,
+                          zIndex: heroMob.artworkZIndex,
+                          opacity: heroMob.artworkOpacity,
+                        },
+                      }
+                    );
+                    const deskAllHeroRightHidden = (theme.builderSections || [])
+                      .filter(s => s.placement === 'hero-right' && s.visible !== false)
+                      .every(s => s.hideOnDesktop || s.widgets.every(w => w.visible === false || w.hideOnDesktop));
+                    const tabAllHeroRightHidden = (theme.builderSections || [])
+                      .filter(s => s.placement === 'hero-right' && s.visible !== false)
+                      .every(s => s.hideOnTablet || s.widgets.every(w => w.visible === false || w.hideOnTablet));
+                    const mobAllHeroRightHidden = (theme.builderSections || [])
+                      .filter(s => s.placement === 'hero-right' && s.visible !== false)
+                      .every(s => s.hideOnMobile || s.widgets.every(w => w.visible === false || w.hideOnMobile));
+
+                    const deskHasStageVisual =
+                      !resp?.desktop?.hideHeroArtwork &&
+                      ((hasHeroRightBuilder && !deskAllHeroRightHidden) ||
+                        (primaryActive &&
+                          (heroDesk.artworkLayer === 'stage' && Boolean(theme.heroArtworkUrl?.trim()) || isLegacy)) ||
+                        (theme.heroArtworks || []).some(
+                          it => Boolean(it?.url?.trim()) && !it.hideOnDesktop && (it.layer || 'stage') === 'stage'
+                        ));
+                    const tabHasStageVisual =
+                      !resp?.tablet?.hideHeroArtwork &&
+                      ((hasHeroRightBuilder && !tabAllHeroRightHidden) ||
+                        (primaryActive &&
+                          (heroTab.artworkLayer === 'stage' && Boolean(theme.heroArtworkUrl?.trim()) || isLegacy)) ||
+                        (theme.heroArtworks || []).some(
+                          it =>
+                            Boolean(it?.url?.trim()) &&
+                            !it.hideOnTablet &&
+                            (it.responsiveOverrides?.tablet?.layer ?? it.layer ?? 'stage') === 'stage'
+                        ));
+                    const mobHasStageVisual =
+                      !resp?.mobile?.hideHeroArtwork &&
+                      ((hasHeroRightBuilder && !mobAllHeroRightHidden) ||
+                        (primaryActive &&
+                          (heroMob.artworkLayer === 'stage' && Boolean(theme.heroArtworkUrl?.trim()) || isLegacy)) ||
+                        (theme.heroArtworks || []).some(
+                          it =>
+                            Boolean(it?.url?.trim()) &&
+                            !it.hideOnMobile &&
+                            (it.responsiveOverrides?.mobile?.layer ?? it.layer ?? 'stage') === 'stage'
+                        ));
+
                     return (
                   <div
-                    data-mob-hide={resp?.mobile?.hideHeroArtwork ? 'true' : undefined}
-                    data-tab-hide={resp?.tablet?.hideHeroArtwork ? 'true' : undefined}
-                    data-desk-hide={resp?.desktop?.hideHeroArtwork ? 'true' : undefined}
-                    className={`${heroLayout === 'centered' ? 'w-full max-w-md' : 'lg:col-span-5'} relative flex flex-col items-center justify-center gap-4 py-2 min-w-0`}
+                    data-mob-hide={!mobHasStageVisual ? 'true' : undefined}
+                    data-tab-hide={!tabHasStageVisual ? 'true' : undefined}
+                    data-desk-hide={!deskHasStageVisual ? 'true' : undefined}
+                    className={`${heroLayout === 'centered' ? 'w-full max-w-md' : 'lg:col-span-5'} relative flex flex-col items-center justify-center gap-4 min-w-0`}
                   >
                     {heroShowHalo && (
-                      <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                      <div className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center">
                         <div className="sm:w-[450px] sm:h-[450px] rounded-full border border-[rgba(var(--fest-accent-rgb,253,191,15),0.3)] opacity-50 w-[460px] h-[460px] animated-halo" />
                         <div className="rounded-full border border-[rgba(var(--fest-accent-rgb,253,191,15),0.15)] opacity-30 w-[520px] h-[520px]" />
                       </div>
                     )}
-                    {hasHeroRightBuilder ? (
-                      <div className="relative z-10 w-full">
+                    {hasHeroRightBuilder && (
+                      <div className="w-full">
                         <ElementorSectionRenderer
                           sections={theme.builderSections}
                           placement="hero-right"
                           locale={activeLocale}
                         />
                       </div>
-                    ) : theme.heroArtworkUrl ? (
-                      <div className="relative z-10 w-full flex flex-col items-center max-w-lg">
-                        <img
-                          src={theme.heroArtworkUrl}
-                          alt={`${festivalTitle} Artwork`}
-                          className="w-full max-w-md h-auto object-contain select-none drop-shadow-2xl"
-                          style={buildWidgetAnimationStyle(
-                            theme.heroArtworkAnimation || {
-                              preset: 'float-slow',
-                              durationMs: 3800,
-                              delayMs: 0,
-                              iteration: 'infinite',
-                            }
-                          )}
-                        />
+                    )}
+                    {hasStageImages ? (
+                      <div className="w-full flex flex-col items-center gap-4 max-w-lg">
+                        {primaryHasStage && theme.heroArtworkUrl?.trim() && (
+                          <div
+                            data-resp-box="true"
+                            data-desk-hide={Boolean(resp?.desktop?.hideHeroArtwork) || heroDesk.artworkLayer !== 'stage' ? 'true' : undefined}
+                            data-tab-hide={Boolean(resp?.tablet?.hideHeroArtwork) || heroTab.artworkLayer !== 'stage' ? 'true' : undefined}
+                            data-mob-hide={Boolean(resp?.mobile?.hideHeroArtwork) || heroMob.artworkLayer !== 'stage' ? 'true' : undefined}
+                            className="w-full flex flex-col items-center"
+                            style={primaryBoxStyle}
+                          >
+                            <img
+                              src={theme.heroArtworkUrl}
+                              alt={`${festivalTitle} Artwork`}
+                              data-resp-media="true"
+                              className="h-auto object-contain select-none drop-shadow-2xl"
+                              style={{
+                                ['--rm-w' as string]: `${Math.min(100, Math.round(88 * (heroDesk.artworkScalePercent / 100)))}%`,
+                                ['--rm-mh' as string]: `${Math.round(380 * (heroDesk.artworkScalePercent / 100))}px`,
+                                ['--rm-tab-w' as string]: `${Math.min(100, Math.round(88 * (heroTab.artworkScalePercent / 100)))}%`,
+                                ['--rm-tab-mh' as string]: `${Math.round(380 * (heroTab.artworkScalePercent / 100))}px`,
+                                ['--rm-mob-w' as string]: `${Math.min(100, Math.round(88 * (heroMob.artworkScalePercent / 100)))}%`,
+                                ['--rm-mob-mh' as string]: `${Math.round(380 * (heroMob.artworkScalePercent / 100))}px`,
+                                ...buildWidgetAnimationStyle(
+                                  theme.heroArtworkAnimation || {
+                                    preset: 'float-slow',
+                                    durationMs: 3800,
+                                    delayMs: 0,
+                                    iteration: 'infinite',
+                                  }
+                                ),
+                              }}
+                            />
+                          </div>
+                        )}
+                        {hasAnyStageArt && (
+                          <div className="w-full flex flex-wrap items-center justify-center gap-4">
+                            {(theme.heroArtworks || []).map((artItem, idx) => {
+                              if (!artItem?.url?.trim()) return null;
+                              const deskL = artItem.layer || 'stage';
+                              const tabL = artItem.responsiveOverrides?.tablet?.layer ?? deskL;
+                              const mobL = artItem.responsiveOverrides?.mobile?.layer ?? deskL;
+                              const sVis = {
+                                hideOnDesktop: Boolean(artItem.hideOnDesktop) || deskL !== 'stage',
+                                hideOnTablet: Boolean(artItem.hideOnTablet) || tabL !== 'stage',
+                                hideOnMobile: Boolean(artItem.hideOnMobile) || mobL !== 'stage',
+                              };
+                              if (sVis.hideOnDesktop && sVis.hideOnTablet && sVis.hideOnMobile) return null;
+                              return (
+                                <div
+                                  key={artItem.id || `hero-art-${idx}`}
+                                  data-resp-box="true"
+                                  {...getDeviceHideAttrs(sVis)}
+                                  className="flex items-center justify-center"
+                                  style={{
+                                    ...buildResponsiveBoxStyle(
+                                      {
+                                        positionMode: 'flow',
+                                        offsetX: artItem.offsetX ?? 0,
+                                        offsetY: artItem.offsetY ?? 0,
+                                        zIndex: artItem.zIndex ?? 10,
+                                        opacity: artItem.opacity ?? 100,
+                                      },
+                                      artItem.responsiveOverrides
+                                    ),
+                                    width: `${Math.min(100, Math.max(10, Math.round(Number(artItem.widthPct) || 85)))}%`,
+                                  }}
+                                >
+                                  <img
+                                    src={artItem.url}
+                                    alt={artItem.alt || `${festivalTitle} Artwork ${idx + 1}`}
+                                    data-resp-media="true"
+                                    className={`w-full h-auto object-contain select-none ${
+                                      artItem.dropShadow !== false ? 'drop-shadow-2xl' : ''
+                                    }`}
+                                    style={{
+                                      ['--rm-w' as string]: '100%',
+                                      ['--rm-mh' as string]: `${Math.min(900, Math.max(40, Math.round(Number(artItem.maxHeightPx) || 320)))}px`,
+                                      ...(artItem.responsiveOverrides?.tablet?.maxHeightPx !== undefined
+                                        ? { ['--rm-tab-mh' as string]: `${artItem.responsiveOverrides.tablet.maxHeightPx}px` }
+                                        : {}),
+                                      ...(artItem.responsiveOverrides?.mobile?.maxHeightPx !== undefined
+                                        ? { ['--rm-mob-mh' as string]: `${artItem.responsiveOverrides.mobile.maxHeightPx}px` }
+                                        : {}),
+                                      ...buildWidgetAnimationStyle(
+                                        artItem.animation || {
+                                          preset: 'float-slow',
+                                          durationMs: 3600,
+                                          delayMs: 0,
+                                          iteration: 'infinite',
+                                        }
+                                      ),
+                                    }}
+                                  />
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
-                    ) : isThemeLoading ? (
-                      <div className="relative z-10 w-full max-w-sm aspect-square rounded-3xl border border-white/10 bg-white/5 animate-pulse" />
-                    ) : isLegacy ? (
+                    ) : hasHeroRightBuilder ? null : isThemeLoading ? (
+                      <div className="w-full max-w-sm aspect-square rounded-3xl border border-white/10 bg-white/5 animate-pulse" />
+                    ) : isLegacy && primaryActive ? (
                       <>
-                        <div className="relative z-10 w-full flex flex-col items-center max-w-lg">
+                        <div
+                          data-resp-box="true"
+                          className="w-full flex flex-col items-center max-w-lg"
+                          style={primaryBoxStyle}
+                        >
                           <div
                             className="w-full flex justify-center pendulum-lamp"
                             style={
@@ -627,9 +1045,9 @@ export default function FestivalPublicHomePage() {
                           </div>
                         </div>
                       </>
-                    ) : (
+                    ) : primaryActive ? (
                       <div
-                        className="relative z-10 public-dynamic-card w-full max-w-sm border p-8 bg-[rgba(var(--fest-surface-rgb,18,6,10),0.75)] text-center shadow-2xl space-y-5"
+                        className="public-dynamic-card w-full max-w-sm border p-8 bg-[rgba(var(--fest-surface-rgb,18,6,10),0.75)] text-center shadow-2xl space-y-5"
                         style={{
                           borderRadius: 'var(--fest-radius, 1.5rem)',
                           borderColor: 'var(--fest-container-border, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.45))',
@@ -672,11 +1090,17 @@ export default function FestivalPublicHomePage() {
                           </div>
                         </div>
                       </div>
-                    )}
+                    ) : null}
                   </div>
                     );
                   })()}
                 </div>
+              </div>
+
+              {renderHeroFloatingLayer('in-front')}
+                  </>
+                );
+              })()}
               </div>
 
               <div
@@ -690,6 +1114,8 @@ export default function FestivalPublicHomePage() {
                     text={theme.heroRibbonText || festivalTitle}
                     tracks={theme.heroRibbonTracks}
                     scalePercent={theme.heroRibbonScalePercent}
+                    offsetX={theme.heroRibbonOffsetX}
+                    offsetY={theme.heroRibbonOffsetY}
                   />
                 )}
               </div>
@@ -761,6 +1187,8 @@ export default function FestivalPublicHomePage() {
                       {exposition.blocks.map(blk => (
                         <div
                           key={blk.id}
+                          {...getDeviceHideAttrs(blk)}
+                          data-resp-box="true"
                           className={`min-w-0 rounded-2xl border border-black/15 p-5 shadow-sm overflow-hidden ${
                             blk.align === 'left'
                               ? 'text-left'
@@ -769,6 +1197,15 @@ export default function FestivalPublicHomePage() {
                                 : 'text-center'
                           }`}
                           style={{
+                            ...buildResponsiveBoxStyle(
+                              {
+                                positionMode: 'flow',
+                                offsetX: blk.offsetX ?? 0,
+                                offsetY: blk.offsetY ?? 0,
+                                zIndex: blk.zIndex ?? 10,
+                              },
+                              blk.responsiveOverrides
+                            ),
                             backgroundColor: blk.backgroundColor || 'rgba(255,255,255,0.28)',
                             color: blk.textColor || exposition?.textColor || '#1A080B',
                           }}

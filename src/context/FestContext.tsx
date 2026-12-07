@@ -2656,6 +2656,44 @@ export function FestProvider({
 
     // Synchronize local React state
     setParticipants(prev => prev.map(p => p.id === id ? { ...p, ...updated } : p));
+    if (typeof updated.name === 'string' && updated.name.trim()) {
+      const nextName = updated.name.trim();
+      const primaryRegIds = new Set<string>();
+      setRegistrations(prev =>
+        prev.map(reg => {
+          const isPrimary = reg.participantId === id || reg.groupLeaderId === id;
+          if (isPrimary) primaryRegIds.add(reg.id);
+          const nextRegName = reg.type === 'GROUP' ? `${nextName} & Team` : nextName;
+          const nextSnapshots = Array.isArray(reg.groupMemberSnapshots)
+            ? reg.groupMemberSnapshots.map(snap =>
+                snap.id === id ? { ...snap, name: nextName } : snap
+              )
+            : reg.groupMemberSnapshots;
+          if (!isPrimary && nextSnapshots === reg.groupMemberSnapshots) return reg;
+          return {
+            ...reg,
+            ...(isPrimary ? { participantName: nextRegName } : {}),
+            ...(nextSnapshots !== reg.groupMemberSnapshots ? { groupMemberSnapshots: nextSnapshots } : {}),
+          };
+        })
+      );
+      if (primaryRegIds.size > 0) {
+        setResults(prev =>
+          prev.map(res => {
+            const expectedCandidateName = res.type === 'GROUP' ? `${nextName} & Team` : nextName;
+            let changed = false;
+            const nextRanks = res.ranks.map(rank => {
+              if (primaryRegIds.has(rank.registrationId) && rank.candidateName !== expectedCandidateName) {
+                changed = true;
+                return { ...rank, candidateName: expectedCandidateName };
+              }
+              return rank;
+            });
+            return changed ? { ...res, ranks: nextRanks } : res;
+          })
+        );
+      }
+    }
     if (isTeamChanged) {
       setTeams(prev => prev.map(t => {
         if (t.id === oldTeamId) {

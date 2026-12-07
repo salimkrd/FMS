@@ -5,7 +5,7 @@ import {
   AlertCircle, ArrowLeft, ArrowRight, Award, BadgeCheck, BookOpen,
   CalendarCheck, CalendarDays, Check, CheckCircle2, ChevronDown,
   CircleHelp, Clock3, Copy, Download, FileText, Gavel, GraduationCap,
-  Home, Landmark, MapPin, MessageSquareText, RotateCcw, Scale, Search,
+  Home, Image as ImageIcon, Landmark, MapPin, MessageSquareText, RotateCcw, Scale, Search,
   SearchX, ShieldCheck, Share2, Star, Trophy,
 } from 'lucide-react';
 
@@ -17,6 +17,7 @@ const iconMap = {
   expand_more: ChevronDown, restart_alt: RotateCcw, error: AlertCircle,
   verified_user: ShieldCheck, balance: Scale, military_tech: Trophy,
   arrow_back: ArrowLeft, home: Home, event_available: CalendarCheck,
+  photo_library: ImageIcon,
   check: Check, content_copy: Copy, share: Share2, picture_as_pdf: FileText,
   school: GraduationCap, temple_buddhist: Landmark, workspace_premium: Award,
   stars: Star, download: Download, check_circle: CheckCircle2,

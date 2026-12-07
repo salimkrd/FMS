@@ -175,6 +175,39 @@ export default function GreenRoomPage() {
     [currentCompRegistrations]
   );
 
+  const participantById = useMemo(
+    () => new Map(participants.map(participant => [participant.id, participant])),
+    [participants]
+  );
+
+  const resolveRegistrationDisplayName = (reg: {
+    participantId?: string;
+    groupLeaderId?: string;
+    type?: string;
+    participantName?: string;
+  }) => {
+    const primaryId = reg.groupLeaderId || reg.participantId;
+    const live = primaryId ? participantById.get(primaryId) : undefined;
+    if (live?.name) {
+      return reg.type === 'GROUP' ? `${live.name} & Team` : live.name;
+    }
+    return reg.participantName || '';
+  };
+
+  const resolveAssignmentDisplayName = (item: FirestoreGreenRoomAssignment) => {
+    const fallbackReg = registrationById.get(item.registrationId);
+    const primaryId =
+      item.groupLeaderId ||
+      item.participantId ||
+      fallbackReg?.groupLeaderId ||
+      fallbackReg?.participantId;
+    const live = primaryId ? participantById.get(primaryId) : undefined;
+    if (live?.name) {
+      return item.type === 'GROUP' ? `${live.name} & Team` : live.name;
+    }
+    return item.participantName;
+  };
+
   const selectedManualRegistration = useMemo(
     () => currentCompRegistrations.find(registration => registration.id === selectedManualRegistrationId) || null,
     [currentCompRegistrations, selectedManualRegistrationId]
@@ -730,7 +763,7 @@ export default function GreenRoomPage() {
                           >
                             <span className="min-w-0">
                               <span className="flex items-center gap-2">
-                                <span className="font-bold text-[#111111]">{reg.participantName}</span>
+                                <span className="font-bold text-[#111111]">{resolveRegistrationDisplayName(reg)}</span>
                                 <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-neutral-100 text-[#526070]">
                                   {reg.chestNumber || reg.code}
                                 </span>
@@ -764,7 +797,7 @@ export default function GreenRoomPage() {
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="text-[10px] font-bold uppercase tracking-wider text-blue-700">Selected Participant</p>
-                        <p className="mt-1 break-words text-sm font-extrabold text-slate-900">{selectedManualRegistration.participantName}</p>
+                        <p className="mt-1 break-words text-sm font-extrabold text-slate-900">{resolveRegistrationDisplayName(selectedManualRegistration)}</p>
                         <p className="mt-0.5 text-xs text-slate-600">
                           {selectedManualRegistration.teamName} ({selectedManualRegistration.teamCode})
                           {selectedManualRegistration.chestNumber ? ` · Chest #${selectedManualRegistration.chestNumber}` : ''}
@@ -874,7 +907,7 @@ export default function GreenRoomPage() {
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex min-w-0 items-center gap-3">
                           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white font-mono text-xl font-black shadow-sm">{item.codeLetter}</div>
-                          <div className="min-w-0"><p className="truncate text-sm font-bold text-slate-900">{item.participantName}</p><p className="truncate text-xs text-slate-500">{item.teamName} ({item.teamCode})</p></div>
+                          <div className="min-w-0"><p className="truncate text-sm font-bold text-slate-900">{resolveAssignmentDisplayName(item)}</p><p className="truncate text-xs text-slate-500">{item.teamName} ({item.teamCode})</p></div>
                         </div>
                         <span className="shrink-0 rounded-lg border border-slate-200 bg-white px-2 py-1 font-mono text-[10px] text-slate-600">#{item.codeIndex + 1}</span>
                       </div>
@@ -957,7 +990,7 @@ export default function GreenRoomPage() {
 
                             {/* Contestant & Team */}
                             <td className="py-3 px-3">
-                              <div className="font-extrabold text-[#111111]">{item.participantName}</div>
+                              <div className="font-extrabold text-[#111111]">{resolveAssignmentDisplayName(item)}</div>
                               <div className="text-[11px] text-[#526070] flex items-center gap-1.5 mt-0.5">
                                 <span>{item.teamName} ({item.teamCode})</span>
                                 <span>·</span>

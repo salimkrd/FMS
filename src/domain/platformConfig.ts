@@ -9,13 +9,17 @@
 import type {
   BuiltInSectionStyleConfig,
   CompetitionType,
+  DeviceOverrideMap,
   DeviceResponsiveConfig,
   FestivalLocale,
   FestivalRecord,
+  HeroArtworkItem,
   HeroRibbonTrackSetting,
   LocalizedThemeContent,
   PublicSectionKey,
   PublicThemeSettings,
+  ResponsivePositionOverride,
+  ResponsiveVisibilityFlags,
   StageEditorialDetail,
   ThemeBuilderSection,
   ThemeBuilderSectionPlacement,
@@ -430,6 +434,9 @@ export function validatePublicThemePatch(patch: Partial<PublicThemeSettings>): P
     }
     validated.heroArtworkUrl = clean;
   }
+  if (patch.hideHeroPrimaryArtwork !== undefined) {
+    validated.hideHeroPrimaryArtwork = Boolean(patch.hideHeroPrimaryArtwork);
+  }
   if (patch.heroArtworkAnimation !== undefined && patch.heroArtworkAnimation !== null) {
     const anim = patch.heroArtworkAnimation;
     const preset: WidgetAnimationPreset = WIDGET_ANIMATION_PRESETS.includes(
@@ -441,6 +448,125 @@ export function validatePublicThemePatch(patch: Partial<PublicThemeSettings>): P
     const delayMs = Math.min(5000, Math.max(0, Number(anim.delayMs) || 0));
     const iteration = anim.iteration === 'infinite' ? 'infinite' : 'once';
     validated.heroArtworkAnimation = { preset, durationMs, delayMs, iteration };
+  }
+  if (patch.heroArtworkScalePercent !== undefined) {
+    const num = Number(patch.heroArtworkScalePercent);
+    if (!Number.isFinite(num)) throw new Error('heroArtworkScalePercent must be a valid number.');
+    validated.heroArtworkScalePercent = Math.min(160, Math.max(30, Math.round(num)));
+  }
+  if (patch.heroArtworkLayer !== undefined) {
+    if (['stage', 'behind-text', 'in-front'].includes(patch.heroArtworkLayer)) {
+      validated.heroArtworkLayer = patch.heroArtworkLayer;
+    }
+  }
+  if (patch.heroArtworkPosX !== undefined) {
+    const num = Number(patch.heroArtworkPosX);
+    if (Number.isFinite(num)) validated.heroArtworkPosX = Math.min(120, Math.max(-20, Math.round(num)));
+  }
+  if (patch.heroArtworkPosY !== undefined) {
+    const num = Number(patch.heroArtworkPosY);
+    if (Number.isFinite(num)) validated.heroArtworkPosY = Math.min(120, Math.max(-20, Math.round(num)));
+  }
+  if (patch.heroArtworkOffsetX !== undefined) {
+    const num = Number(patch.heroArtworkOffsetX);
+    if (!Number.isFinite(num)) throw new Error('heroArtworkOffsetX must be a valid number.');
+    validated.heroArtworkOffsetX = Math.min(1200, Math.max(-1200, Math.round(num)));
+  }
+  if (patch.heroArtworkOffsetY !== undefined) {
+    const num = Number(patch.heroArtworkOffsetY);
+    if (!Number.isFinite(num)) throw new Error('heroArtworkOffsetY must be a valid number.');
+    validated.heroArtworkOffsetY = Math.min(1200, Math.max(-1200, Math.round(num)));
+  }
+  if (patch.heroArtworkOpacity !== undefined) {
+    const num = Number(patch.heroArtworkOpacity);
+    if (Number.isFinite(num)) validated.heroArtworkOpacity = Math.min(100, Math.max(10, Math.round(num)));
+  }
+  if (patch.heroArtworkZIndex !== undefined) {
+    const num = Number(patch.heroArtworkZIndex);
+    if (Number.isFinite(num)) validated.heroArtworkZIndex = Math.min(100, Math.max(-20, Math.round(num)));
+  }
+  if (patch.heroTextOffsetX !== undefined) {
+    const num = Number(patch.heroTextOffsetX);
+    if (Number.isFinite(num)) validated.heroTextOffsetX = Math.min(1200, Math.max(-1200, Math.round(num)));
+  }
+  if (patch.heroTextOffsetY !== undefined) {
+    const num = Number(patch.heroTextOffsetY);
+    if (Number.isFinite(num)) validated.heroTextOffsetY = Math.min(1200, Math.max(-1200, Math.round(num)));
+  }
+  if (patch.heroTextZIndex !== undefined) {
+    const num = Number(patch.heroTextZIndex);
+    if (Number.isFinite(num)) validated.heroTextZIndex = Math.min(100, Math.max(-20, Math.round(num)));
+  }
+  if (patch.heroArtworks !== undefined) {
+    if (!Array.isArray(patch.heroArtworks)) {
+      throw new Error('heroArtworks must be an array.');
+    }
+    validated.heroArtworks = patch.heroArtworks.slice(0, 12).map((rawItem, idx) => {
+      const item = (rawItem && typeof rawItem === 'object' ? rawItem : {}) as Partial<HeroArtworkItem>;
+      const cleanUrl = String(item.url || '').trim();
+      if (cleanUrl && !isSafeBuilderMediaOrLinkUrl(cleanUrl, false)) {
+        throw new Error(`Hero image #${idx + 1} URL is invalid or unsafe.`);
+      }
+      const id = String(item.id || `hero-img-${idx + 1}`).trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48) || `hero-img-${idx + 1}`;
+      const layer: HeroArtworkItem['layer'] =
+        item.layer === 'behind-text' || item.layer === 'in-front' ? item.layer : 'stage';
+      const posX = item.posX !== undefined && Number.isFinite(Number(item.posX))
+        ? Math.min(120, Math.max(-20, Math.round(Number(item.posX))))
+        : 50;
+      const posY = item.posY !== undefined && Number.isFinite(Number(item.posY))
+        ? Math.min(120, Math.max(-20, Math.round(Number(item.posY))))
+        : 50;
+      const widthPct = item.widthPct !== undefined && Number.isFinite(Number(item.widthPct))
+        ? Math.min(140, Math.max(10, Math.round(Number(item.widthPct))))
+        : 85;
+      const maxHeightPx = item.maxHeightPx !== undefined && Number.isFinite(Number(item.maxHeightPx))
+        ? Math.min(900, Math.max(40, Math.round(Number(item.maxHeightPx))))
+        : 320;
+      const offsetX = item.offsetX !== undefined && Number.isFinite(Number(item.offsetX))
+        ? Math.min(1200, Math.max(-1200, Math.round(Number(item.offsetX))))
+        : 0;
+      const offsetY = item.offsetY !== undefined && Number.isFinite(Number(item.offsetY))
+        ? Math.min(1200, Math.max(-1200, Math.round(Number(item.offsetY))))
+        : 0;
+      const opacity = item.opacity !== undefined && Number.isFinite(Number(item.opacity))
+        ? Math.min(100, Math.max(10, Math.round(Number(item.opacity))))
+        : 100;
+      const zIndex = item.zIndex !== undefined && Number.isFinite(Number(item.zIndex))
+        ? Math.min(100, Math.max(-20, Math.round(Number(item.zIndex))))
+        : undefined;
+      const visFlags = sanitizeVisibilityFlags(item);
+      const responsiveOverrides = sanitizeDeviceOverrideMap(item.responsiveOverrides);
+      let animation: WidgetAnimationConfig | undefined;
+      if (item.animation && typeof item.animation === 'object') {
+        const preset: WidgetAnimationPreset = WIDGET_ANIMATION_PRESETS.includes(
+          item.animation.preset as WidgetAnimationPreset
+        )
+          ? (item.animation.preset as WidgetAnimationPreset)
+          : 'none';
+        const durationMs = Math.min(8000, Math.max(200, Number(item.animation.durationMs) || 3600));
+        const delayMs = Math.min(5000, Math.max(0, Number(item.animation.delayMs) || 0));
+        const iteration = item.animation.iteration === 'infinite' ? 'infinite' : 'once';
+        animation = { preset, durationMs, delayMs, iteration };
+      }
+      return {
+        id,
+        url: cleanUrl,
+        ...(item.alt !== undefined ? { alt: String(item.alt).trim().slice(0, 150) } : {}),
+        layer,
+        posX,
+        posY,
+        widthPct,
+        maxHeightPx,
+        offsetX,
+        offsetY,
+        opacity,
+        ...(zIndex !== undefined ? { zIndex } : {}),
+        ...visFlags,
+        ...(responsiveOverrides ? { responsiveOverrides } : {}),
+        ...(item.dropShadow !== undefined ? { dropShadow: Boolean(item.dropShadow) } : {}),
+        ...(animation ? { animation } : {}),
+      };
+    });
   }
   if (patch.heroPrimaryCtaLabel !== undefined) {
     validated.heroPrimaryCtaLabel = String(patch.heroPrimaryCtaLabel || '').trim().slice(0, 48);
@@ -463,6 +589,16 @@ export function validatePublicThemePatch(patch: Partial<PublicThemeSettings>): P
       throw new Error('heroRibbonScalePercent must be a valid number.');
     }
     validated.heroRibbonScalePercent = Math.min(220, Math.max(50, Math.round(num)));
+  }
+  if (patch.heroRibbonOffsetX !== undefined) {
+    const num = Number(patch.heroRibbonOffsetX);
+    if (!Number.isFinite(num)) throw new Error('heroRibbonOffsetX must be a valid number.');
+    validated.heroRibbonOffsetX = Math.min(200, Math.max(-200, Math.round(num)));
+  }
+  if (patch.heroRibbonOffsetY !== undefined) {
+    const num = Number(patch.heroRibbonOffsetY);
+    if (!Number.isFinite(num)) throw new Error('heroRibbonOffsetY must be a valid number.');
+    validated.heroRibbonOffsetY = Math.min(200, Math.max(-200, Math.round(num)));
   }
   if (patch.heroRibbonTracks !== undefined) {
     if (!Array.isArray(patch.heroRibbonTracks)) {
@@ -489,6 +625,22 @@ export function validatePublicThemePatch(patch: Partial<PublicThemeSettings>): P
         }
         rotationDeg = Math.round(Math.min(15, Math.max(-15, deg)) * 10) / 10;
       }
+      let offsetX: number | undefined;
+      if (track.offsetX !== undefined) {
+        const ox = Number(track.offsetX);
+        if (!Number.isFinite(ox)) {
+          throw new Error(`Ribbon track #${idx + 1} offsetX must be a valid number.`);
+        }
+        offsetX = Math.min(200, Math.max(-200, Math.round(ox)));
+      }
+      let offsetY: number | undefined;
+      if (track.offsetY !== undefined) {
+        const oy = Number(track.offsetY);
+        if (!Number.isFinite(oy)) {
+          throw new Error(`Ribbon track #${idx + 1} offsetY must be a valid number.`);
+        }
+        offsetY = Math.min(200, Math.max(-200, Math.round(oy)));
+      }
       if (bg && !isValidHexColor(bg)) {
         throw new Error(`Ribbon track #${idx + 1} backgroundColor must be a valid hex color.`);
       }
@@ -505,6 +657,8 @@ export function validatePublicThemePatch(patch: Partial<PublicThemeSettings>): P
         ...(img ? { imageUrl: img } : {}),
         ...(scalePercent !== undefined ? { scalePercent } : {}),
         ...(rotationDeg !== undefined ? { rotationDeg } : {}),
+        ...(offsetX !== undefined ? { offsetX } : {}),
+        ...(offsetY !== undefined ? { offsetY } : {}),
       };
     });
   }
@@ -531,6 +685,7 @@ export function validatePublicThemePatch(patch: Partial<PublicThemeSettings>): P
           if (blkFg && !isValidHexColor(blkFg)) {
             throw new Error(`Section 2 text container #${idx + 1} textColor must be a valid hex color.`);
           }
+          const blkOverrides = sanitizeDeviceOverrideMap(blk.responsiveOverrides);
           return {
             id: String(blk.id || `exp-blk-${idx + 1}`).trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48) || `exp-blk-${idx + 1}`,
             heading: String(blk.heading || '').trim().slice(0, 140),
@@ -538,6 +693,17 @@ export function validatePublicThemePatch(patch: Partial<PublicThemeSettings>): P
             align: blk.align === 'left' || blk.align === 'right' ? blk.align : 'center',
             ...(blkBg ? { backgroundColor: blkBg } : {}),
             ...(blkFg ? { textColor: blkFg } : {}),
+            ...(blk.offsetX !== undefined && Number.isFinite(Number(blk.offsetX))
+              ? { offsetX: Math.min(1200, Math.max(-1200, Math.round(Number(blk.offsetX)))) }
+              : {}),
+            ...(blk.offsetY !== undefined && Number.isFinite(Number(blk.offsetY))
+              ? { offsetY: Math.min(1200, Math.max(-1200, Math.round(Number(blk.offsetY)))) }
+              : {}),
+            ...(blk.zIndex !== undefined && Number.isFinite(Number(blk.zIndex))
+              ? { zIndex: Math.min(50, Math.max(-10, Math.round(Number(blk.zIndex)))) }
+              : {}),
+            ...sanitizeVisibilityFlags(blk),
+            ...(blkOverrides ? { responsiveOverrides: blkOverrides } : {}),
           };
         })
       : undefined;
@@ -584,8 +750,59 @@ export function validatePublicThemePatch(patch: Partial<PublicThemeSettings>): P
         ...(raw.heroPadding === 'compact' || raw.heroPadding === 'normal' || raw.heroPadding === 'spacious'
           ? { heroPadding: raw.heroPadding }
           : {}),
+        ...(clampOptionalInt(raw.heroPadTopPx, -240, 240) !== undefined
+          ? { heroPadTopPx: clampOptionalInt(raw.heroPadTopPx, -240, 240) }
+          : {}),
+        ...(clampOptionalInt(raw.heroPadBottomPx, -240, 240) !== undefined
+          ? { heroPadBottomPx: clampOptionalInt(raw.heroPadBottomPx, -240, 240) }
+          : {}),
+        ...(clampOptionalInt(raw.heroPadLeftPx, -240, 240) !== undefined
+          ? { heroPadLeftPx: clampOptionalInt(raw.heroPadLeftPx, -240, 240) }
+          : {}),
+        ...(clampOptionalInt(raw.heroPadRightPx, -240, 240) !== undefined
+          ? { heroPadRightPx: clampOptionalInt(raw.heroPadRightPx, -240, 240) }
+          : {}),
         ...(raw.hideHeroArtwork !== undefined ? { hideHeroArtwork: Boolean(raw.hideHeroArtwork) } : {}),
         ...(raw.hideHeroRibbon !== undefined ? { hideHeroRibbon: Boolean(raw.hideHeroRibbon) } : {}),
+        ...(raw.hideHeroText !== undefined ? { hideHeroText: Boolean(raw.hideHeroText) } : {}),
+        ...(raw.hideHeroBadge !== undefined ? { hideHeroBadge: Boolean(raw.hideHeroBadge) } : {}),
+        ...(raw.hideHeroTagline !== undefined ? { hideHeroTagline: Boolean(raw.hideHeroTagline) } : {}),
+        ...(raw.hideHeroBannerText !== undefined ? { hideHeroBannerText: Boolean(raw.hideHeroBannerText) } : {}),
+        ...(raw.hideHeroChips !== undefined ? { hideHeroChips: Boolean(raw.hideHeroChips) } : {}),
+        ...(raw.hideHeroCtas !== undefined ? { hideHeroCtas: Boolean(raw.hideHeroCtas) } : {}),
+        ...(raw.heroArtworkLayer === 'stage' || raw.heroArtworkLayer === 'behind-text' || raw.heroArtworkLayer === 'in-front'
+          ? { heroArtworkLayer: raw.heroArtworkLayer }
+          : {}),
+        ...(clampOptionalInt(raw.heroArtworkPosX, -20, 120) !== undefined
+          ? { heroArtworkPosX: clampOptionalInt(raw.heroArtworkPosX, -20, 120) }
+          : {}),
+        ...(clampOptionalInt(raw.heroArtworkPosY, -20, 120) !== undefined
+          ? { heroArtworkPosY: clampOptionalInt(raw.heroArtworkPosY, -20, 120) }
+          : {}),
+        ...(clampOptionalInt(raw.heroArtworkScalePercent, 30, 160) !== undefined
+          ? { heroArtworkScalePercent: clampOptionalInt(raw.heroArtworkScalePercent, 30, 160) }
+          : {}),
+        ...(clampOptionalInt(raw.heroArtworkOffsetX, -1200, 1200) !== undefined
+          ? { heroArtworkOffsetX: clampOptionalInt(raw.heroArtworkOffsetX, -1200, 1200) }
+          : {}),
+        ...(clampOptionalInt(raw.heroArtworkOffsetY, -1200, 1200) !== undefined
+          ? { heroArtworkOffsetY: clampOptionalInt(raw.heroArtworkOffsetY, -1200, 1200) }
+          : {}),
+        ...(clampOptionalInt(raw.heroArtworkOpacity, 10, 100) !== undefined
+          ? { heroArtworkOpacity: clampOptionalInt(raw.heroArtworkOpacity, 10, 100) }
+          : {}),
+        ...(clampOptionalInt(raw.heroArtworkZIndex, -20, 100) !== undefined
+          ? { heroArtworkZIndex: clampOptionalInt(raw.heroArtworkZIndex, -20, 100) }
+          : {}),
+        ...(clampOptionalInt(raw.heroTextOffsetX, -1200, 1200) !== undefined
+          ? { heroTextOffsetX: clampOptionalInt(raw.heroTextOffsetX, -1200, 1200) }
+          : {}),
+        ...(clampOptionalInt(raw.heroTextOffsetY, -1200, 1200) !== undefined
+          ? { heroTextOffsetY: clampOptionalInt(raw.heroTextOffsetY, -1200, 1200) }
+          : {}),
+        ...(clampOptionalInt(raw.heroTextZIndex, -20, 100) !== undefined
+          ? { heroTextZIndex: clampOptionalInt(raw.heroTextZIndex, -20, 100) }
+          : {}),
       };
     };
     const nextResp: ThemeResponsiveSettings = {
@@ -723,6 +940,7 @@ export function validatePublicThemePatch(patch: Partial<PublicThemeSettings>): P
     'navActiveColor',
     'navCtaBgColor',
     'navCtaTextColor',
+    'navCtaBorderColor',
     'heroTitleColor',
     'heroTaglineColor',
     'heroBodyColor',
@@ -731,9 +949,13 @@ export function validatePublicThemePatch(patch: Partial<PublicThemeSettings>): P
     'heroOverlayColor',
     'heroBadgeBgColor',
     'heroBadgeTextColor',
+    'heroBadgeBorderColor',
+    'heroChipBgColor',
+    'heroChipBorderColor',
     'heroPrimaryCtaBgColor',
     'heroPrimaryCtaTextColor',
     'heroSecondaryCtaTextColor',
+    'heroSecondaryCtaBorderColor',
     'sectionHeadingColor',
     'sectionBodyColor',
     'cardBgColor',
@@ -870,6 +1092,61 @@ export function validatePublicThemePatch(patch: Partial<PublicThemeSettings>): P
   }
 
   return validated;
+}
+
+function sanitizeVisibilityFlags(raw: unknown): ResponsiveVisibilityFlags {
+  if (!raw || typeof raw !== 'object') return {};
+  const src = raw as ResponsiveVisibilityFlags;
+  return {
+    ...(src.hideOnDesktop ? { hideOnDesktop: true } : {}),
+    ...(src.hideOnTablet ? { hideOnTablet: true } : {}),
+    ...(src.hideOnMobile ? { hideOnMobile: true } : {}),
+  };
+}
+
+function clampOptionalInt(value: unknown, min: number, max: number): number | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  const num = Number(value);
+  if (!Number.isFinite(num)) return undefined;
+  return Math.min(max, Math.max(min, Math.round(num)));
+}
+
+function sanitizeResponsivePositionOverride(raw: unknown): ResponsivePositionOverride | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const src = raw as ResponsivePositionOverride;
+  const out: ResponsivePositionOverride = {
+    ...(src.positionMode === 'flow' || src.positionMode === 'free' ? { positionMode: src.positionMode } : {}),
+    ...(clampOptionalInt(src.posX, -20, 120) !== undefined ? { posX: clampOptionalInt(src.posX, -20, 120) } : {}),
+    ...(clampOptionalInt(src.posY, -20, 120) !== undefined ? { posY: clampOptionalInt(src.posY, -20, 120) } : {}),
+    ...(clampOptionalInt(src.offsetX, -1200, 1200) !== undefined ? { offsetX: clampOptionalInt(src.offsetX, -1200, 1200) } : {}),
+    ...(clampOptionalInt(src.offsetY, -1200, 1200) !== undefined ? { offsetY: clampOptionalInt(src.offsetY, -1200, 1200) } : {}),
+    ...(clampOptionalInt(src.zIndex, -20, 100) !== undefined ? { zIndex: clampOptionalInt(src.zIndex, -20, 100) } : {}),
+    ...(clampOptionalInt(src.opacity, 10, 100) !== undefined ? { opacity: clampOptionalInt(src.opacity, 10, 100) } : {}),
+    ...(clampOptionalInt(src.scalePercent, 30, 160) !== undefined ? { scalePercent: clampOptionalInt(src.scalePercent, 30, 160) } : {}),
+    ...(clampOptionalInt(src.widthPct, 10, 140) !== undefined ? { widthPct: clampOptionalInt(src.widthPct, 10, 140) } : {}),
+    ...(clampOptionalInt(src.maxHeightPx, 40, 900) !== undefined ? { maxHeightPx: clampOptionalInt(src.maxHeightPx, 40, 900) } : {}),
+    ...(src.layer === 'stage' || src.layer === 'behind-text' || src.layer === 'in-front'
+      ? { layer: src.layer }
+      : {}),
+    ...(src.align === 'left' || src.align === 'center' || src.align === 'right' ? { align: src.align } : {}),
+    ...(clampOptionalInt(src.padTopPx, -240, 240) !== undefined ? { padTopPx: clampOptionalInt(src.padTopPx, -240, 240) } : {}),
+    ...(clampOptionalInt(src.padBottomPx, -240, 240) !== undefined ? { padBottomPx: clampOptionalInt(src.padBottomPx, -240, 240) } : {}),
+    ...(clampOptionalInt(src.padLeftPx, -240, 240) !== undefined ? { padLeftPx: clampOptionalInt(src.padLeftPx, -240, 240) } : {}),
+    ...(clampOptionalInt(src.padRightPx, -240, 240) !== undefined ? { padRightPx: clampOptionalInt(src.padRightPx, -240, 240) } : {}),
+  };
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function sanitizeDeviceOverrideMap(raw: unknown): DeviceOverrideMap | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const src = raw as DeviceOverrideMap;
+  const tablet = sanitizeResponsivePositionOverride(src.tablet);
+  const mobile = sanitizeResponsivePositionOverride(src.mobile);
+  const out: DeviceOverrideMap = {
+    ...(tablet ? { tablet } : {}),
+    ...(mobile ? { mobile } : {}),
+  };
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 function isSafeBuilderMediaOrLinkUrl(value: string, allowAnchorAndRelative: boolean): boolean {
@@ -1046,6 +1323,29 @@ export function validateThemeBuilderSections(input: unknown): ThemeBuilderSectio
         objectFit: w.objectFit === 'cover' ? 'cover' : 'contain',
         borderRadius,
         dropShadow: Boolean(w.dropShadow),
+        ...(w.positionMode === 'free' ? { positionMode: 'free' as const } : {}),
+        ...(w.posX !== undefined && Number.isFinite(Number(w.posX))
+          ? { posX: Math.min(120, Math.max(-20, Math.round(Number(w.posX)))) }
+          : {}),
+        ...(w.posY !== undefined && Number.isFinite(Number(w.posY))
+          ? { posY: Math.min(120, Math.max(-20, Math.round(Number(w.posY)))) }
+          : {}),
+        ...(w.offsetX !== undefined && Number.isFinite(Number(w.offsetX))
+          ? { offsetX: Math.min(1200, Math.max(-1200, Math.round(Number(w.offsetX)))) }
+          : {}),
+        ...(w.offsetY !== undefined && Number.isFinite(Number(w.offsetY))
+          ? { offsetY: Math.min(1200, Math.max(-1200, Math.round(Number(w.offsetY)))) }
+          : {}),
+        ...(w.zIndex !== undefined && Number.isFinite(Number(w.zIndex))
+          ? { zIndex: Math.min(100, Math.max(-20, Math.round(Number(w.zIndex)))) }
+          : {}),
+        ...(w.opacity !== undefined && Number.isFinite(Number(w.opacity))
+          ? { opacity: Math.min(100, Math.max(10, Math.round(Number(w.opacity)))) }
+          : {}),
+        ...sanitizeVisibilityFlags(w),
+        ...(sanitizeDeviceOverrideMap(w.responsiveOverrides)
+          ? { responsiveOverrides: sanitizeDeviceOverrideMap(w.responsiveOverrides) }
+          : {}),
         ...(w.href ? { href: w.href.trim() } : {}),
         buttonVariant:
           w.buttonVariant === 'outline' || w.buttonVariant === 'glow' ? w.buttonVariant : 'solid',
@@ -1072,6 +1372,7 @@ export function validateThemeBuilderSections(input: unknown): ThemeBuilderSectio
       placement,
       columns,
       visible: sec.visible !== false,
+      ...sanitizeVisibilityFlags(sec),
       ...(sec.backgroundColor ? { backgroundColor: sec.backgroundColor.trim() } : {}),
       ...(sec.gradientEndColor ? { gradientEndColor: sec.gradientEndColor.trim() } : {}),
       ...(sec.textColor ? { textColor: sec.textColor.trim() } : {}),
@@ -1093,6 +1394,21 @@ export function validateThemeBuilderSections(input: unknown): ThemeBuilderSectio
       )
         ? sec.padding
         : 'md',
+      ...(clampOptionalInt(sec.padTopPx, -240, 240) !== undefined
+        ? { padTopPx: clampOptionalInt(sec.padTopPx, -240, 240) }
+        : {}),
+      ...(clampOptionalInt(sec.padBottomPx, -240, 240) !== undefined
+        ? { padBottomPx: clampOptionalInt(sec.padBottomPx, -240, 240) }
+        : {}),
+      ...(clampOptionalInt(sec.padLeftPx, -240, 240) !== undefined
+        ? { padLeftPx: clampOptionalInt(sec.padLeftPx, -240, 240) }
+        : {}),
+      ...(clampOptionalInt(sec.padRightPx, -240, 240) !== undefined
+        ? { padRightPx: clampOptionalInt(sec.padRightPx, -240, 240) }
+        : {}),
+      ...(sanitizeDeviceOverrideMap(sec.responsiveOverrides)
+        ? { responsiveOverrides: sanitizeDeviceOverrideMap(sec.responsiveOverrides) }
+        : {}),
       gap: (['sm', 'md', 'lg'] as const).includes(
         sec.gap as NonNullable<ThemeBuilderSection['gap']>
       )

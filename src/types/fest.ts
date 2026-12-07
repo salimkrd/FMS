@@ -388,7 +388,36 @@ export type ThemeBuilderWidgetType =
   | 'badge'
   | 'divider';
 
-export interface ThemeBuilderWidget {
+export type BuilderDeviceMode = 'desktop' | 'tablet' | 'mobile';
+
+export interface ResponsiveVisibilityFlags {
+  hideOnDesktop?: boolean;
+  hideOnTablet?: boolean;
+  hideOnMobile?: boolean;
+}
+
+export interface ResponsivePositionOverride {
+  positionMode?: 'flow' | 'free';
+  posX?: number;
+  posY?: number;
+  offsetX?: number;
+  offsetY?: number;
+  zIndex?: number;
+  opacity?: number;
+  scalePercent?: number;
+  widthPct?: number;
+  maxHeightPx?: number;
+  layer?: 'stage' | 'behind-text' | 'in-front';
+  align?: 'left' | 'center' | 'right';
+  padTopPx?: number;
+  padBottomPx?: number;
+  padLeftPx?: number;
+  padRightPx?: number;
+}
+
+export type DeviceOverrideMap = Partial<Record<'tablet' | 'mobile', ResponsivePositionOverride>>;
+
+export interface ThemeBuilderWidget extends ResponsiveVisibilityFlags {
   id: string;
   type: ThemeBuilderWidgetType;
   visible?: boolean;
@@ -413,6 +442,21 @@ export interface ThemeBuilderWidget {
   objectFit?: 'contain' | 'cover';
   borderRadius?: 'none' | 'md' | 'xl' | 'full';
   dropShadow?: boolean;
+  /** Position mode: 'flow' keeps grid flow + X/Y offset; 'free' places anywhere inside container by X%/Y%. */
+  positionMode?: 'flow' | 'free';
+  /** Percentage coordinates (-20 to 120) when positionMode is 'free'. */
+  posX?: number;
+  /** Vertical percentage position (-20 to 120) when positionMode is 'free'. */
+  posY?: number;
+  /** Position offsets in px (-1200 to +1200) for adjusting placement anywhere (works with or without animations). */
+  offsetX?: number;
+  offsetY?: number;
+  /** Stacking layer order (-20 to 100). Lower values sit behind higher-layer text/elements. */
+  zIndex?: number;
+  /** Opacity percentage (10 to 100, default 100). */
+  opacity?: number;
+  /** Per-device tablet/mobile overrides for position, size, and stacking order. */
+  responsiveOverrides?: DeviceOverrideMap;
   // Button / Card link properties
   href?: string;
   buttonVariant?: 'solid' | 'outline' | 'glow';
@@ -442,7 +486,7 @@ export type ThemeBuilderSectionPlacement =
   | 'after-results'
   | 'before-footer';
 
-export interface ThemeBuilderSection {
+export interface ThemeBuilderSection extends ResponsiveVisibilityFlags {
   id: string;
   title: string;
   placement: ThemeBuilderSectionPlacement;
@@ -456,6 +500,11 @@ export interface ThemeBuilderSection {
   maxWidth?: 'narrow' | 'medium' | 'wide' | 'full';
   borderRadius?: 'none' | 'md' | 'xl' | '2xl';
   padding?: 'sm' | 'md' | 'lg';
+  padTopPx?: number;
+  padBottomPx?: number;
+  padLeftPx?: number;
+  padRightPx?: number;
+  responsiveOverrides?: DeviceOverrideMap;
   gap?: 'sm' | 'md' | 'lg';
   animateOnScroll?: boolean;
   widgets: ThemeBuilderWidget[];
@@ -488,13 +537,17 @@ export interface LocalizedThemeContent {
   heroBannerText?: string;
 }
 
-export interface ThemeExpositionBlock {
+export interface ThemeExpositionBlock extends ResponsiveVisibilityFlags {
   id: string;
   heading?: string;
   body?: string;
   backgroundColor?: string;
   textColor?: string;
   align?: 'left' | 'center' | 'right';
+  offsetX?: number;
+  offsetY?: number;
+  zIndex?: number;
+  responsiveOverrides?: DeviceOverrideMap;
 }
 
 export interface ThemeExpositionConfig {
@@ -519,8 +572,29 @@ export interface DeviceResponsiveConfig {
   heroTextAlign?: 'left' | 'center';
   section2TextAlign?: 'left' | 'center' | 'right';
   heroPadding?: 'compact' | 'normal' | 'spacious';
+  heroPadTopPx?: number;
+  heroPadBottomPx?: number;
+  heroPadLeftPx?: number;
+  heroPadRightPx?: number;
   hideHeroArtwork?: boolean;
   hideHeroRibbon?: boolean;
+  hideHeroText?: boolean;
+  hideHeroBadge?: boolean;
+  hideHeroTagline?: boolean;
+  hideHeroBannerText?: boolean;
+  hideHeroChips?: boolean;
+  hideHeroCtas?: boolean;
+  heroArtworkLayer?: 'stage' | 'behind-text' | 'in-front';
+  heroArtworkPosX?: number;
+  heroArtworkPosY?: number;
+  heroArtworkScalePercent?: number;
+  heroArtworkOffsetX?: number;
+  heroArtworkOffsetY?: number;
+  heroArtworkOpacity?: number;
+  heroArtworkZIndex?: number;
+  heroTextOffsetX?: number;
+  heroTextOffsetY?: number;
+  heroTextZIndex?: number;
 }
 
 export interface ThemeResponsiveSettings {
@@ -547,6 +621,37 @@ export interface HeroRibbonTrackSetting {
   scalePercent?: number;
   /** Individual ribbon tilt angle in degrees (-15 to +15). */
   rotationDeg?: number;
+  /** Horizontal shift in px (-200 to +200). */
+  offsetX?: number;
+  /** Vertical shift in px (-200 to +200). */
+  offsetY?: number;
+}
+
+export interface HeroArtworkItem extends ResponsiveVisibilityFlags {
+  id: string;
+  url: string;
+  alt?: string;
+  /** Layer placement inside Hero: 'stage' (right column), 'behind-text' (behind Hero text), or 'in-front' (over Hero). */
+  layer?: 'stage' | 'behind-text' | 'in-front';
+  /** Free-canvas percentage position (-20 to 120) used when layer is 'behind-text' or 'in-front'. */
+  posX?: number;
+  posY?: number;
+  /** Width percentage within the hero stage/container (10-140, default 85). */
+  widthPct?: number;
+  /** Max height in px (40-900, default 320). */
+  maxHeightPx?: number;
+  /** Horizontal position adjustment in px (-1200 to +1200). */
+  offsetX?: number;
+  /** Vertical position adjustment in px (-1200 to +1200). */
+  offsetY?: number;
+  /** Layer z-index (-20 to 100). */
+  zIndex?: number;
+  /** Opacity percentage (10 to 100, default 100). */
+  opacity?: number;
+  dropShadow?: boolean;
+  animation?: WidgetAnimationConfig;
+  /** Per-device tablet/mobile overrides for position, size, layer, and stacking order. */
+  responsiveOverrides?: DeviceOverrideMap;
 }
 
 export interface FestivalRecord {
@@ -665,6 +770,7 @@ export interface PublicThemeSettings {
   navActiveColor?: string;
   navCtaBgColor?: string;
   navCtaTextColor?: string;
+  navCtaBorderColor?: string;
   heroTitleColor?: string;
   heroTaglineColor?: string;
   heroBodyColor?: string;
@@ -677,10 +783,14 @@ export interface PublicThemeSettings {
   heroNoiseTexture?: boolean;
   heroBadgeBgColor?: string;
   heroBadgeTextColor?: string;
+  heroBadgeBorderColor?: string;
+  heroChipBgColor?: string;
+  heroChipBorderColor?: string;
   heroPrimaryCtaBgColor?: string;
   heroPrimaryCtaTextColor?: string;
   heroPrimaryCtaHref?: string;
   heroSecondaryCtaTextColor?: string;
+  heroSecondaryCtaBorderColor?: string;
   heroSecondaryCtaHref?: string;
   heroSecondaryCtaVariant?: 'outline' | 'hand-drawn';
   sectionHeadingColor?: string;
@@ -701,7 +811,21 @@ export interface PublicThemeSettings {
   heroBackgroundImageUrl?: string;
   heroTitleImageUrl?: string;
   heroArtworkUrl?: string;
+  /** Explicitly hide/remove the primary/default hero artwork even on legacy fests. */
+  hideHeroPrimaryArtwork?: boolean;
   heroArtworkAnimation?: WidgetAnimationConfig;
+  heroArtworkLayer?: 'stage' | 'behind-text' | 'in-front';
+  heroArtworkPosX?: number;
+  heroArtworkPosY?: number;
+  heroArtworkScalePercent?: number;
+  heroArtworkOffsetX?: number;
+  heroArtworkOffsetY?: number;
+  heroArtworkOpacity?: number;
+  heroArtworkZIndex?: number;
+  heroTextOffsetX?: number;
+  heroTextOffsetY?: number;
+  heroTextZIndex?: number;
+  heroArtworks?: HeroArtworkItem[];
   heroPrimaryCtaLabel?: string;
   heroSecondaryCtaLabel?: string;
   heroShowHalo?: boolean;
@@ -709,6 +833,10 @@ export interface PublicThemeSettings {
   heroRibbonText?: string;
   /** Overall zoom percentage across all hero ribbons (50-220, default 100). */
   heroRibbonScalePercent?: number;
+  /** Overall horizontal offset across all hero ribbons (-200 to +200 px). */
+  heroRibbonOffsetX?: number;
+  /** Overall vertical offset across all hero ribbons (-200 to +200 px). */
+  heroRibbonOffsetY?: number;
   heroRibbonTracks?: HeroRibbonTrackSetting[];
   themeExposition?: ThemeExpositionConfig;
   responsive?: ThemeResponsiveSettings;
