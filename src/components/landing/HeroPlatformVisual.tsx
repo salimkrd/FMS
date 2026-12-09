@@ -217,18 +217,18 @@ export function HeroPlatformVisual() {
 
           {/* Capability Pills + KPI Row */}
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
-            <div className="sm:col-span-6 grid grid-cols-3 gap-2">
+            <div className="sm:col-span-6 grid grid-cols-1 min-[420px]:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3 gap-2">
               {current.progressBars.map((bar) => (
                 <div
                   key={bar.label}
-                  className="rounded-xl border border-[#E0E7FF] bg-[#FFFFFF]/90 p-2.5"
+                  className="rounded-xl border border-[#E0E7FF] bg-[#FFFFFF]/90 p-2.5 min-w-0 overflow-hidden"
                 >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-md ${bar.pillBg}`}>
+                  <div className="flex items-center justify-between gap-1 min-w-0">
+                    <span className={`inline-block max-w-full truncate text-[10px] font-semibold px-1.5 py-0.5 rounded-md ${bar.pillBg}`}>
                       {bar.badge}
                     </span>
                   </div>
-                  <p className="mt-1.5 text-[10px] font-semibold text-[#475569] leading-tight">
+                  <p className="mt-1.5 text-[10px] font-semibold text-[#475569] leading-tight truncate">
                     {bar.label}
                   </p>
                   <div className="mt-1.5 h-1.5 w-full rounded-full bg-[#E2E8F0] overflow-hidden">

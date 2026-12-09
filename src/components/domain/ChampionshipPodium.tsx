@@ -28,9 +28,9 @@ export const ChampionshipPodium: React.FC<ChampionshipPodiumProps> = ({ teams })
       rank === 1 ? 'Festival Champion' : rank === 2 ? 'Second Place' : 'Third Place';
 
     return (
-      <div className={`col-span-1 ${orderClass}`}>
+      <div className={`col-span-1 min-w-0 ${orderClass}`}>
         <article
-          className={`relative overflow-hidden rounded-2xl border p-6 sm:p-7 transition-transform duration-300 hover:-translate-y-1 ${
+          className={`relative overflow-hidden rounded-2xl border p-5 sm:p-6 xl:p-7 transition-transform duration-300 hover:-translate-y-1 ${
             isChampion
               ? 'border-[var(--fest-accent,#E6B450)]/60 shadow-[0_24px_60px_-20px_rgba(var(--fest-accent-rgb,230,180,80),0.28)]'
               : 'border-[var(--fest-container-border,rgba(255,255,255,0.12))] shadow-xl'
@@ -78,7 +78,7 @@ export const ChampionshipPodium: React.FC<ChampionshipPodiumProps> = ({ teams })
               </div>
 
               <span
-                className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-white/15 font-mono text-xs font-extrabold text-white shrink-0"
+                className="inline-flex h-10 min-w-10 max-w-[96px] px-2 items-center justify-center rounded-lg border border-white/15 font-mono text-xs font-extrabold text-white shrink-0 truncate"
                 style={{ backgroundColor: team.color || 'var(--fest-primary, #B93829)' }}
               >
                 {team.code}
@@ -95,8 +95,8 @@ export const ChampionshipPodium: React.FC<ChampionshipPodiumProps> = ({ teams })
               </p>
             </div>
 
-            <div className="pt-4 border-t border-[rgba(var(--fest-text-rgb,244,239,230),0.12)] flex items-baseline justify-between gap-3">
-              <div className="tabular-nums">
+            <div className="pt-4 border-t border-[rgba(var(--fest-text-rgb,244,239,230),0.12)] flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2">
+              <div className="tabular-nums shrink-0">
                 <span
                   className="text-3xl sm:text-4xl font-extrabold leading-none"
                   style={{
@@ -110,7 +110,7 @@ export const ChampionshipPodium: React.FC<ChampionshipPodiumProps> = ({ teams })
                 </span>
               </div>
 
-              <div className="flex items-center gap-2 text-xs font-mono text-[var(--fest-text-muted,#BDB4A6)]">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-[var(--fest-text-muted,#BDB4A6)] shrink-0">
                 <span title="First places">🥇 {team.firstCount || 0}</span>
                 <span title="Second places">🥈 {team.secondCount || 0}</span>
                 <span title="Third places">🥉 {team.thirdCount || 0}</span>
@@ -124,10 +124,10 @@ export const ChampionshipPodium: React.FC<ChampionshipPodiumProps> = ({ teams })
 
   return (
     <section aria-label="Championship Podium" className="w-full">
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-end">
-        {first && renderCard(first, 1, 'order-1 md:order-2 md:col-span-6 md:-translate-y-4')}
-        {second && renderCard(second, 2, 'order-2 md:order-1 md:col-span-3')}
-        {third && renderCard(third, 3, 'order-3 md:order-3 md:col-span-3')}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-5 items-end">
+        {first && renderCard(first, 1, 'order-1 sm:col-span-2 lg:order-2 lg:col-span-6 lg:-translate-y-4')}
+        {second && renderCard(second, 2, 'order-2 sm:col-span-1 lg:order-1 lg:col-span-3')}
+        {third && renderCard(third, 3, 'order-3 sm:col-span-1 lg:order-3 lg:col-span-3')}
       </div>
     </section>
   );

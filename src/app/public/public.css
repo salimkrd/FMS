@@ -1085,7 +1085,7 @@
   .public-experience h3:not([data-builder-text]) { font-size: clamp(1rem,4.8vw,1.25rem) !important; }
   .public-experience :is(section,article).rounded-2xl { border-radius: 1rem; }
   .public-experience .public-main { padding-left:1rem; padding-right:1rem; }
-  .public-experience [class*="text-[9px]"], .public-experience [class*="text-[10px]"] { font-size:.6875rem !important; }
+  .public-experience [class*="text-[9px]"]:not(.public-mobile-nav-label), .public-experience [class*="text-[10px]"]:not(.public-mobile-nav-label) { font-size:.6875rem !important; }
   .public-experience [class*="text-[11px]"] { font-size:.75rem !important; }
   .public-experience :is(input,select,textarea) { min-height:2.75rem; }
 }

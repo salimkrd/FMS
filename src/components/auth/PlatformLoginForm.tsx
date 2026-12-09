@@ -206,17 +206,17 @@ export function PlatformLoginForm() {
 
       {/* Minimal top header */}
       <header className="relative z-10 w-full border-b border-[#DCE4F7]/80 bg-[#F8FAFF]/75 backdrop-blur-md">
-        <div className="mx-auto max-w-6xl px-5 sm:px-8 h-[68px] flex items-center justify-between gap-4">
+        <div className="mx-auto max-w-6xl px-3.5 sm:px-8 h-[68px] flex items-center justify-between gap-2 sm:gap-4">
           <Link
             href="/"
-            className="inline-flex items-center whitespace-nowrap shrink-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]"
+            className="inline-flex items-center min-w-0 overflow-hidden rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]"
             aria-label="FESTIO Home"
           >
             <FestioLogo variant="horizontal" size="md" showProductName />
           </Link>
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-[#C7D2FE] bg-white/90 text-xs font-semibold text-[#1E1B4B] hover:bg-[#E0E7FF] transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]"
+            className="inline-flex items-center gap-1.5 h-9 px-3 sm:px-3.5 rounded-xl border border-[#C7D2FE] bg-white/90 text-xs font-semibold text-[#1E1B4B] hover:bg-[#E0E7FF] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Back</span>

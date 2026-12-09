@@ -64,7 +64,7 @@ function PublicNavLinks() {
             key={link.name}
             href={link.href}
             aria-current={isActive ? 'page' : undefined}
-            className={`public-nav-link relative px-3.5 py-2 text-[11px] tracking-[0.18em] uppercase transition-colors ${
+            className={`public-nav-link relative px-3.5 py-2 text-[11px] tracking-[0.18em] uppercase whitespace-nowrap transition-colors ${
               isActive ? 'is-active font-bold' : 'opacity-80 hover:opacity-100 font-semibold'
             }`}
             style={
@@ -93,7 +93,7 @@ function PublicNavLinks() {
               href={item.href}
               target={item.openInNewTab ? '_blank' : undefined}
               rel={item.openInNewTab ? 'noopener noreferrer' : undefined}
-              className="public-nav-link relative px-3.5 py-2 text-[11px] tracking-[0.18em] uppercase font-semibold opacity-80 hover:opacity-100 transition-colors"
+              className="public-nav-link relative px-3.5 py-2 text-[11px] tracking-[0.18em] uppercase font-semibold whitespace-nowrap opacity-80 hover:opacity-100 transition-colors"
               style={{ color: 'var(--fest-nav-text, #F4EFE6)' }}
             >
               {item.label}
@@ -104,7 +104,7 @@ function PublicNavLinks() {
           <Link
             key={item.id}
             href={item.href}
-            className="public-nav-link relative px-3.5 py-2 text-[11px] tracking-[0.18em] uppercase font-semibold opacity-80 hover:opacity-100 transition-colors"
+            className="public-nav-link relative px-3.5 py-2 text-[11px] tracking-[0.18em] uppercase font-semibold whitespace-nowrap opacity-80 hover:opacity-100 transition-colors"
             style={{ color: 'var(--fest-nav-text, #F4EFE6)' }}
           >
             {item.label}
@@ -171,7 +171,7 @@ function MobileBottomNav() {
         }}
         aria-label="Mobile Navigation"
       >
-        <div className="flex justify-around items-center h-[60px] px-2">
+        <div className="flex justify-around items-center min-h-[60px] px-1.5 py-1">
           {primaryTabs.map(tab => {
             const Icon = tab.Icon;
             const isActive =
@@ -183,7 +183,7 @@ function MobileBottomNav() {
                 key={tab.href}
                 href={tab.href}
                 aria-current={isActive ? 'page' : undefined}
-                className={`flex flex-col items-center justify-center flex-1 h-full py-1 gap-1 transition-colors ${
+                className={`flex flex-col items-center justify-center flex-1 min-w-0 h-full py-1 px-0.5 gap-1 transition-colors ${
                   isActive ? 'font-bold' : 'opacity-65 hover:opacity-100'
                 }`}
                 style={{
@@ -192,8 +192,8 @@ function MobileBottomNav() {
                     : 'var(--fest-nav-text, #F4EFE6)',
                 }}
               >
-                <Icon className="w-[18px] h-[18px]" aria-hidden="true" />
-                <span className="text-[10px] tracking-[0.08em] uppercase font-semibold truncate max-w-[82px]">
+                <Icon className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
+                <span className="public-mobile-nav-label text-[10px] tracking-[0.02em] sm:tracking-[0.06em] uppercase font-semibold leading-tight text-center max-w-full">
                   {tab.name}
                 </span>
               </Link>
@@ -205,7 +205,7 @@ function MobileBottomNav() {
             onClick={() => setMoreOpen(prev => !prev)}
             aria-expanded={moreOpen}
             aria-controls="public-mobile-more-drawer"
-            className={`flex flex-col items-center justify-center flex-1 h-full py-1 gap-1 transition-colors cursor-pointer ${
+            className={`flex flex-col items-center justify-center flex-1 min-w-0 h-full py-1 px-0.5 gap-1 transition-colors cursor-pointer ${
               moreOpen || isMoreActive ? 'font-bold' : 'opacity-65 hover:opacity-100'
             }`}
             style={{
@@ -215,8 +215,8 @@ function MobileBottomNav() {
                   : 'var(--fest-nav-text, #F4EFE6)',
             }}
           >
-            <MoreHorizontal className="w-[18px] h-[18px]" aria-hidden="true" />
-            <span className="text-[10px] tracking-[0.08em] uppercase font-semibold">
+            <MoreHorizontal className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
+            <span className="public-mobile-nav-label text-[10px] tracking-[0.02em] sm:tracking-[0.06em] uppercase font-semibold leading-tight text-center max-w-full">
               {t.navMore}
             </span>
           </button>
@@ -412,7 +412,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({
         }
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between gap-4 min-h-[4.75rem] py-2 lg:h-20">
+          <div className="flex items-center justify-between gap-4 min-h-[4.75rem] py-2 lg:min-h-20">
             {/* Brand Logo & Title */}
             <Link href={publicHomeHref} className="flex items-center gap-2 min-w-0 group" aria-label={festivalDisplayName} title={festivalDisplayName}>
               <div className="min-w-0 max-w-[55vw] lg:max-w-[24vw] truncate">
