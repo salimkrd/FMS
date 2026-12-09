@@ -7,6 +7,12 @@ import { useFest } from '@/context/FestContext';
 import { Button } from '@/components/ui/Button';
 import { TeamExportService, type TeamResultExportRow } from '@/services/teamExportService';
 import { Award, Download, FileDown, FileSpreadsheet, FileText, Printer, Search, Trophy } from 'lucide-react';
+import { resolvePrintBrand } from '@/domain/printBranding';
+import {
+  PrintDocumentFooter,
+  PrintDocumentHeader,
+  buildNamedPrintPageCss,
+} from '@/components/layout/PrintDocumentChrome';
 
 type TeamExportRow = TeamResultExportRow & { id: string };
 
@@ -21,8 +27,11 @@ export default function TeamExportPage() {
   const [notice, setNotice] = useState('');
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const brand = resolvePrintBrand(theme);
+
   useEffect(() => () => {
     if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    document.body.classList.remove('print-team-export');
   }, []);
 
   // Only officially published results and ranks belonging to the signed-in team are exportable.
@@ -93,8 +102,9 @@ export default function TeamExportPage() {
   const handlePDF = () => {
     if (disabled || !team) return;
     TeamExportService.downloadPDF(
-      filteredRows, team.name, team.code, theme.festivalName, theme.institutionName,
-      (team.code || team.name) + '_Team_Results_A4.pdf'
+      filteredRows, team.name, team.code, brand.festivalName, brand.institutionName,
+      (team.code || team.name) + '_Team_Results_A4.pdf',
+      theme
     );
     showNotice('Your team results A4 PDF has been downloaded.');
   };
@@ -136,7 +146,7 @@ export default function TeamExportPage() {
               Download official published grades and prize positions for {team?.name || 'your team'}.
             </p>
           </div>
-          <div className="team-export-actions grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+          <div className="team-export-actions grid grid-cols-1 gap-2 min-[380px]:grid-cols-2 sm:flex sm:flex-wrap">
             <Button variant="outline" size="md" className="w-full !rounded-xl sm:w-auto" leftIcon={<Printer className="h-4 w-4" />} onClick={handlePrint} disabled={disabled}>Print view</Button>
             <Button variant="outline" size="md" className="w-full !rounded-xl sm:w-auto" leftIcon={<FileText className="h-4 w-4 text-red-600" />} onClick={handlePDF} disabled={disabled}>Download PDF</Button>
             <Button variant="outline" size="md" className="w-full !rounded-xl sm:w-auto" leftIcon={<FileSpreadsheet className="h-4 w-4 text-emerald-600" />} onClick={handleXLSX} disabled={disabled}>Export XLSX</Button>
@@ -151,14 +161,14 @@ export default function TeamExportPage() {
         {notice && (
           <div role="status" className="team-export-notice flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800">
             <Award className="h-4 w-4 shrink-0" />
-            <span>{notice}</span>
+            <span className="min-w-0 break-words">{notice}</span>
           </div>
         )}
 
         <div className="team-export-notice flex flex-col gap-3 rounded-2xl border border-blue-100 bg-blue-50/70 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-          <div className="flex items-start gap-2.5 text-xs leading-5 text-blue-950">
+          <div className="flex min-w-0 items-start gap-2.5 text-xs leading-5 text-blue-950">
             <Trophy className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" />
-            <span>
+            <span className="min-w-0 break-words">
               This report includes only officially published entries belonging to <strong>{team?.name} ({team?.code})</strong>. Other teams’ participant information is excluded.
             </span>
           </div>
@@ -167,7 +177,7 @@ export default function TeamExportPage() {
           </span>
         </div>
 
-        <section className="team-export-metrics grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <section className="team-export-metrics grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
           <MetricCard label="Entries in view" value={filteredRows.length} detail="Published placements" tone="blue" />
           <MetricCard label="1st places" value={firstPlaces} detail="First prize awards" tone="amber" />
           <MetricCard label="2nd places" value={secondPlaces} detail="Second prize awards" tone="slate" />
@@ -175,8 +185,8 @@ export default function TeamExportPage() {
         </section>
 
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="team-export-filters flex flex-col gap-3 border-b border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-            <div>
+          <div className="team-export-filters flex flex-col gap-3 border-b border-slate-200 p-4 md:flex-row md:items-center md:justify-between sm:p-5">
+            <div className="min-w-0">
               <h2 className="text-sm font-bold text-slate-950">Published team results</h2>
               <p className="mt-1 text-xs text-slate-500">Export actions use the entries currently shown below.</p>
             </div>
@@ -205,14 +215,18 @@ export default function TeamExportPage() {
           </div>
 
           <div className="team-export-print-heading">
-            <div className="print-kicker">OFFICIAL FESTIVAL RESULTS</div>
-            <h1>{theme.festivalName}</h1>
-            <p>{theme.institutionName}</p>
-            <div className="print-team-meta">
-              <strong>{team?.name} ({team?.code}) — Team Results Register</strong>
-              <span>Generated {new Date().toLocaleDateString('en-GB')}</span>
-              <span>{filteredRows.length} entries</span>
-            </div>
+            <PrintDocumentHeader
+              brand={brand}
+              kicker="OFFICIAL FESTIVAL RESULTS"
+              documentTitle={`${team?.name || 'Team'} (${team?.code || ''}) — Team Results Register`}
+              metaRight={
+                <div>
+                  <div>{filteredRows.length} published entries</div>
+                  <div>Generated {new Date().toLocaleDateString('en-GB')}</div>
+                </div>
+              }
+              compact
+            />
           </div>
 
           {resultsSyncState === 'loading' && teamRows.length === 0 ? (
@@ -283,22 +297,35 @@ export default function TeamExportPage() {
                         <td className="px-4 py-3.5 text-center text-sm font-bold text-blue-800">{row.grade}</td>
                       </tr>
                     ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
-        </section>
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+            <div className="team-export-print-footer">
+              <PrintDocumentFooter brand={brand} rightText={`${team?.name || 'Team'} (${team?.code || ''}) · Published Results`} />
+            </div>
+          </section>
       </div>
 
-      <style jsx global>{`
-        .team-export-print-heading { display: none; }
+      <style
+        dangerouslySetInnerHTML={{
+          __html: `
+        .team-export-print-heading, .team-export-print-footer { display: none; }
+        ${buildNamedPrintPageCss({ pageRuleName: 'team-export-sheet', size: 'A4 landscape', brand })}
         @media print {
-          @page { size: A4 landscape; margin: 8mm; }
-          body.print-team-export, body.print-team-export * { visibility: hidden !important; }
-          body.print-team-export .team-export-page,
-          body.print-team-export .team-export-page * { visibility: visible !important; }
-          body.print-team-export .team-export-page { position: absolute !important; top: 0 !important; left: 0 !important; width: 100% !important; margin: 0 !important; padding: 0 !important; color: #111827 !important; background: #fff !important; font: 7pt Arial, Helvetica, sans-serif !important; }
+          html, body {
+            height: auto !important;
+            min-height: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: #fff !important;
+          }
+          body.print-team-export .festio-app-aside,
+          body.print-team-export .festio-app-header,
+          body.print-team-export aside,
+          body.print-team-export nav,
+          body.print-team-export footer:not(.team-export-print-footer footer),
           body.print-team-export .team-export-screen-header,
           body.print-team-export .team-export-actions,
           body.print-team-export .team-export-notice,
@@ -307,21 +334,51 @@ export default function TeamExportPage() {
           body.print-team-export .team-export-filters,
           body.print-team-export .team-export-empty,
           body.print-team-export .team-export-mobile { display: none !important; }
-          body.print-team-export .team-export-table-wrap { display: block !important; overflow: visible !important; }
-          body.print-team-export .team-export-print-heading { display: block !important; padding-bottom: 8px; border-bottom: 2px solid #2563eb; margin-bottom: 9px; }
-          body.print-team-export .team-export-print-heading .print-kicker { color: #2563eb; font-size: 7pt; font-weight: 800; letter-spacing: 1px; }
-          body.print-team-export .team-export-print-heading h1 { margin: 3px 0 1px; font-size: 16pt; line-height: 1.1; font-weight: 800; text-transform: uppercase; }
-          body.print-team-export .team-export-print-heading p { margin: 0; color: #475569; font-size: 8pt; }
-          body.print-team-export .print-team-meta { display: flex; justify-content: space-between; gap: 10px; margin-top: 7px; font-size: 7pt; }
+          body.print-team-export .festio-workspace-canvas,
+          body.print-team-export .festio-app-main {
+            display: block !important;
+            min-height: 0 !important;
+            height: auto !important;
+            width: 100% !important;
+            max-width: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: #fff !important;
+          }
+          body.print-team-export .team-export-page {
+            page: team-export-sheet;
+            width: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            color: #111827 !important;
+            background: #fff !important;
+            font: 7.5pt Arial, Helvetica, sans-serif !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+          body.print-team-export .team-export-page section { border: 0 !important; box-shadow: none !important; padding: 0 !important; }
+          body.print-team-export .team-export-table-wrap { display: block !important; overflow: visible !important; margin-top: 8px; }
+          body.print-team-export .team-export-print-heading,
+          body.print-team-export .team-export-print-footer { display: block !important; }
           body.print-team-export .team-export-table { display: table !important; width: 100%; border-collapse: collapse; table-layout: fixed; }
           body.print-team-export .team-export-table thead { display: table-header-group; }
           body.print-team-export .team-export-table tr { break-inside: avoid; page-break-inside: avoid; }
-          body.print-team-export .team-export-table th { background: #e2e8f0 !important; color: #334155 !important; font-size: 6pt; text-transform: uppercase; }
-          body.print-team-export .team-export-table th, body.print-team-export .team-export-table td { border: 1px solid #cbd5e1; padding: 4px; vertical-align: top; overflow-wrap: anywhere; }
-          body.print-team-export .team-export-table td { font-size: 6.5pt; line-height: 1.15; }
-          body.print-team-export .team-export-table tbody tr:nth-child(even) { background: #f8fafc !important; }
+          body.print-team-export .team-export-table th {
+            background: ${brand.softTintHex} !important;
+            color: ${brand.surfaceHex} !important;
+            font-size: 6.5pt;
+            font-weight: 800;
+            letter-spacing: 0.3px;
+            text-transform: uppercase;
+            border-bottom: 1.5pt solid ${brand.primaryHex} !important;
+          }
+          body.print-team-export .team-export-table th, body.print-team-export .team-export-table td { border: 1px solid ${brand.borderHex}; padding: 4.5px; vertical-align: top; overflow-wrap: anywhere; }
+          body.print-team-export .team-export-table td { font-size: 6.8pt; line-height: 1.2; font-variant-numeric: tabular-nums; }
+          body.print-team-export .team-export-table tbody tr:nth-child(even) { background: ${brand.surfaceWashHex} !important; }
         }
-      `}</style>
+      `,
+        }}
+      />
     </TeamLayout>
   );
 }

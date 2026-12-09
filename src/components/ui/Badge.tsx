@@ -44,10 +44,10 @@ export const Badge: React.FC<BadgeProps> = ({
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-md border tracking-wide uppercase ${variantStyles[variant]} ${sizeStyles[size]} ${className}`}
+      className={`inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-md border leading-tight tracking-wide uppercase break-words ${variantStyles[variant]} ${sizeStyles[size]} ${className}`}
     >
       {dot && (
-        <span className={`w-1.5 h-1.5 rounded-full ${dotColors[variant]}`} />
+        <span className={`w-1.5 h-1.5 shrink-0 rounded-full ${dotColors[variant]}`} />
       )}
       {children}
     </span>

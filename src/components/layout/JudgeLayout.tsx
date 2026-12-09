@@ -22,10 +22,10 @@ export const JudgeLayout: React.FC<JudgeLayoutProps> = ({
   const { theme, themeSyncState, portalUrls } = useFest();
 
   return (
-    <div className="festio-workspace-canvas min-h-screen flex flex-col">
+    <div className="festio-workspace-canvas min-h-screen flex flex-col print:block print:min-h-0 print:bg-none print:bg-white">
       {/* Top Header */}
-      <header className="sticky top-0 z-30 border-b border-[#DCE4F7] bg-white/90 shadow-xs shadow-indigo-950/[0.03] backdrop-blur-md">
-        <div className="mx-auto flex w-full max-w-5xl flex-col gap-2.5 px-3 py-2.5 sm:min-h-16 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-6 sm:py-2">
+      <header className="festio-app-header print:hidden sticky top-0 z-30 border-b border-[#DCE4F7] bg-white/90 shadow-xs shadow-indigo-950/[0.03] backdrop-blur-md">
+        <div className="mx-auto flex w-full max-w-5xl flex-col gap-2.5 px-3 py-2.5 sm:min-h-16 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:px-6 sm:py-2">
           <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
             <FestivalLogo size={32} />
             <div className="min-w-0 flex-1">
@@ -74,13 +74,13 @@ export const JudgeLayout: React.FC<JudgeLayoutProps> = ({
       </header>
 
       {/* Main Content */}
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6 flex-1 w-full">
+      <main className="festio-app-main max-w-5xl mx-auto px-4 sm:px-6 py-6 flex-1 w-full print:m-0 print:max-w-none print:p-0">
         {children}
       </main>
 
       <footer className="print:hidden border-t border-[#DCE4F7] bg-white/80 backdrop-blur-sm">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6 text-[11px] text-[#475569]">
-          <span className="truncate font-medium">
+          <span className="min-w-0 max-w-full truncate font-medium">
             {theme.festivalName || 'Adjudicator Workspace'} · Secure Jury Session
           </span>
           <FestioPlatformBadge compact />

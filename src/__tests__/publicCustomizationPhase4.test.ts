@@ -15,6 +15,7 @@ import { AuthService } from '@/services/authService';
 import { POST as saveThemeRoute } from '@/app/api/admin/theme/route';
 import { validatePublicThemePatch } from '@/domain/platformConfig';
 import {
+  EDITORIAL_2026_THEME_PATCH,
   PUBLIC_I18N,
   buildThemeCssVariables,
   getLocaleDirection,
@@ -142,7 +143,13 @@ describe('Phase 4: Public Theme Customization, Localization & Sections (Unit)', 
       join(process.cwd(), 'src/components/layout/AdminLayout.tsx'),
       'utf8'
     );
-    expect(adminLayoutSrc).not.toContain('/super-admin');
+    const navGroupsSection = adminLayoutSrc.slice(
+      adminLayoutSrc.indexOf('const navGroups'),
+      adminLayoutSrc.indexOf('useEffect(')
+    );
+    expect(navGroupsSection).not.toContain('/super-admin');
+    expect(adminLayoutSrc).toContain("userRole === 'SUPER_ADMIN'");
+    expect(adminLayoutSrc).toContain('Return to Super Admin');
     expect(adminLayoutSrc).toContain('themeBuilderEnabled');
     expect(adminLayoutSrc).toContain('`${adminBase}/theme-builder`');
   });
@@ -334,7 +341,7 @@ describe('Phase 4: /api/admin/theme Persistence & Cross-Festival Enforcement (Em
     expect(savedA?.defaultLocale).toBe('ml');
     expect(savedA?.publicSections?.schedule).toBe(false);
     expect(savedA?.localizedContent?.ar?.festivalName).toBe('مهرجان ألفا');
-    expect(savedB?.primaryColor).toBe('#2563EB');
+    expect(savedB?.primaryColor).toBe(EDITORIAL_2026_THEME_PATCH.primaryColor);
 
     const superReq = new NextRequest('http://localhost:3000/api/admin/theme', {
       method: 'POST',

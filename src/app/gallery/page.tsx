@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useFest } from '@/context/FestContext';
 import { PublicLayout } from '@/components/layout/PublicLayout';
+import { PublicPageDisabledState } from '@/components/layout/PublicPageDisabledState';
+import { isPublicPageVisible } from '@/domain/publicI18n';
 import { GALLERY_ALBUMS, type PublicGalleryImage } from '@/domain/gallery';
-import { ArrowDown, Camera, ChevronLeft, ChevronRight, Image as ImageIcon, Loader2, X } from 'lucide-react';
+import { ArrowDown, Check, ChevronLeft, ChevronRight, Download, Image as ImageIcon, Loader2, Share2, X } from 'lucide-react';
 
 interface GalleryResponse {
   images: PublicGalleryImage[];
@@ -23,6 +25,7 @@ export default function PublicGalleryPage() {
   const [nextOffset, setNextOffset] = useState(0);
   const [error, setError] = useState('');
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   const fetchGallery = useCallback(async (offset: number, append: boolean) => {
     const params = new URLSearchParams({ offset: String(offset), limit: '12' });
@@ -92,36 +95,51 @@ export default function PublicGalleryPage() {
 
   const activeImage = activeIndex === null ? null : images[activeIndex];
 
+  const handleSharePhoto = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
+
+  if (!isPublicPageVisible(theme, 'gallery')) {
+    return (
+      <PublicLayout>
+        <PublicPageDisabledState
+          title="Festival Photo Gallery Unavailable"
+          description="The public photo gallery page is currently hidden by the festival administrator."
+        />
+      </PublicLayout>
+    );
+  }
+
   return (
     <PublicLayout>
-      <div className="public-page-stack mx-auto w-full max-w-7xl space-y-7 sm:space-y-9">
-        <section className="relative overflow-hidden rounded-2xl border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.35)] bg-gradient-to-b from-[var(--fest-card,#230D0F)] via-[var(--fest-surface,#1B090B)] to-[var(--fest-footer,#120507)] px-5 py-10 text-center shadow-2xl sm:px-10 sm:py-14">
-          <div className="pointer-events-none absolute -top-28 left-1/2 h-72 w-[760px] -translate-x-1/2 rounded-full bg-[rgba(var(--fest-secondary-rgb,186,25,18),0.2)] blur-[110px]" />
-          <div className="pointer-events-none absolute right-8 top-8 h-56 w-56 rounded-full bg-[rgba(var(--fest-accent-rgb,253,191,15),0.1)] blur-[90px]" />
-          <div className="relative z-10 mx-auto flex max-w-3xl flex-col items-center">
-            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[rgba(var(--fest-accent-rgb,253,191,15),0.35)] bg-[rgba(var(--fest-surface-rgb,27,9,11),0.9)] px-4 py-2 text-[10px] font-bold uppercase tracking-[0.22em] text-[var(--fest-accent,#FDBF0F)] sm:text-xs">
-              <Camera className="h-4 w-4" />
-              <span>IN PICTURES</span>
-            </div>
-            <h1 className="text-3xl font-extrabold uppercase tracking-[0.08em] text-[#F2F3E6] sm:text-5xl">Gallery</h1>
-            <p className="mt-4 max-w-2xl text-sm leading-7 text-[#F2F3E6]/70 sm:text-base">
-              Moments, memories and highlights from {theme.festivalName?.trim() || 'the festival'} — captured across the festival.
-            </p>
-            <div className="mt-6 flex items-center gap-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--fest-accent,#FDBF0F)]/75">
-              <span className="h-px w-12 bg-gradient-to-r from-transparent to-[var(--fest-accent,#FDBF0F)]/70" />
-              <span>{theme.tagline?.trim() || theme.festivalName?.trim() || 'Official Gallery'}</span>
-              <span className="h-px w-12 bg-gradient-to-l from-transparent to-[var(--fest-accent,#FDBF0F)]/70" />
-            </div>
-          </div>
-        </section>
+      <div className="public-page-stack mx-auto w-full max-w-6xl space-y-8 py-4 sm:py-8">
+        <header className="space-y-3 border-b border-[rgba(var(--fest-text-rgb,244,239,230),0.12)] pb-7">
+          <span className="fest-kicker block">Gallery</span>
+          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-[var(--fest-section-heading,var(--fest-text,#F4EFE6))]">
+            In Pictures
+          </h1>
+          <p className="max-w-2xl text-sm leading-relaxed text-[var(--fest-text-muted,#BDB4A6)]">
+            Moments, memories and highlights from {theme.festivalName?.trim() || 'the festival'}, straight from the festival floor.
+          </p>
+        </header>
 
-        <section aria-label="Gallery photos" className="space-y-5">
+        <section aria-label="Gallery photos" className="space-y-6">
           <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-2 [scrollbar-width:thin]">
             <button
               type="button"
               onClick={() => setSelectedAlbum('ALL')}
               aria-pressed={selectedAlbum === 'ALL'}
-              className={`shrink-0 rounded-full border px-4 py-2.5 text-xs font-bold transition-colors ${selectedAlbum === 'ALL' ? 'border-[var(--fest-accent,#FDBF0F)] bg-[var(--fest-accent,#FDBF0F)] text-[var(--fest-on-accent,#1A080B)]' : 'border-[rgba(var(--fest-accent-rgb,253,191,15),0.25)] bg-[var(--fest-card,#230D0F)] text-[#F2F3E6]/75 hover:border-[rgba(var(--fest-accent-rgb,253,191,15),0.6)] hover:text-[var(--fest-accent,#FDBF0F)]'}`}
+              className={`shrink-0 rounded-full border px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                selectedAlbum === 'ALL'
+                  ? 'border-[var(--fest-accent,#E6B450)] bg-[var(--fest-accent,#E6B450)] text-[var(--fest-on-accent,#1E1B19)]'
+                  : 'border-[var(--fest-container-border,rgba(255,255,255,0.15))] bg-[var(--fest-card,#272320)] text-[var(--fest-text-muted,#BDB4A6)] hover:border-[var(--fest-accent,#E6B450)] hover:text-[var(--fest-card-text,var(--fest-text,#F4EFE6))]'
+              }`}
             >
               All Photos
             </button>
@@ -131,7 +149,11 @@ export default function PublicGalleryPage() {
                 type="button"
                 onClick={() => setSelectedAlbum(album.id)}
                 aria-pressed={selectedAlbum === album.id}
-                className={`shrink-0 rounded-full border px-4 py-2.5 text-xs font-bold transition-colors ${selectedAlbum === album.id ? 'border-[var(--fest-accent,#FDBF0F)] bg-[var(--fest-accent,#FDBF0F)] text-[var(--fest-on-accent,#1A080B)]' : 'border-[rgba(var(--fest-accent-rgb,253,191,15),0.25)] bg-[var(--fest-card,#230D0F)] text-[#F2F3E6]/75 hover:border-[rgba(var(--fest-accent-rgb,253,191,15),0.6)] hover:text-[var(--fest-accent,#FDBF0F)]'}`}
+                className={`shrink-0 rounded-full border px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                  selectedAlbum === album.id
+                    ? 'border-[var(--fest-accent,#E6B450)] bg-[var(--fest-accent,#E6B450)] text-[var(--fest-on-accent,#1E1B19)]'
+                    : 'border-[var(--fest-container-border,rgba(255,255,255,0.15))] bg-[var(--fest-card,#272320)] text-[var(--fest-text-muted,#BDB4A6)] hover:border-[var(--fest-accent,#E6B450)] hover:text-[var(--fest-card-text,var(--fest-text,#F4EFE6))]'
+                }`}
               >
                 {album.name}
               </button>
@@ -143,33 +165,33 @@ export default function PublicGalleryPage() {
           )}
 
           {loading ? (
-            <div className="flex min-h-56 items-center justify-center gap-3 text-sm text-[#F2F3E6]/60">
-              <Loader2 className="h-5 w-5 animate-spin text-[var(--fest-accent,#FDBF0F)]" /> Loading gallery…
+            <div className="flex min-h-56 items-center justify-center gap-3 text-sm text-[var(--fest-text-muted,#BDB4A6)]">
+              <Loader2 className="h-5 w-5 animate-spin" style={{ color: 'var(--fest-accent, #E6B450)' }} /> Loading gallery…
             </div>
           ) : images.length === 0 ? (
-            <div className="flex min-h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-[rgba(var(--fest-accent-rgb,253,191,15),0.25)] bg-[rgba(var(--fest-surface-rgb,35,13,15),0.55)] px-6 text-center">
-              <ImageIcon className="h-10 w-10 text-[rgba(var(--fest-accent-rgb,253,191,15),0.55)]" />
-              <h2 className="mt-4 text-base font-bold text-[#F2F3E6]">Photos are being added</h2>
-              <p className="mt-2 max-w-md text-sm leading-6 text-[#F2F3E6]/55">
+            <div className="flex min-h-64 flex-col items-center justify-center rounded-xl border border-dashed border-[var(--fest-container-border,rgba(255,255,255,0.15))] bg-[var(--fest-card,#272320)] px-6 text-center">
+              <ImageIcon className="h-10 w-10 opacity-50" style={{ color: 'var(--fest-accent, #E6B450)' }} />
+              <h2 className="mt-4 text-base font-bold text-[var(--fest-card-text,var(--fest-text,#F4EFE6))]">Photos are being added</h2>
+              <p className="mt-2 max-w-md text-sm leading-6 text-[var(--fest-text-muted,#BDB4A6)]">
                 Published festival photographs will appear here. Please check back soon.
               </p>
             </div>
           ) : (
-            <div className="columns-1 gap-4 sm:columns-2 lg:columns-3 xl:columns-4">
+            <div className="columns-2 gap-3 sm:columns-3">
               {images.map((image, index) => (
                 <button
                   key={image.id}
                   type="button"
                   onClick={() => setActiveIndex(index)}
                   aria-label={`Open photo ${index + 1}`}
-                  className="group relative mb-4 block w-full break-inside-avoid overflow-hidden rounded-xl border border-[rgba(var(--fest-accent-rgb,253,191,15),0.1)] bg-[var(--fest-card,#230D0F)] text-left shadow-lg shadow-black/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fest-accent,#FDBF0F)]"
+                  className="group relative mb-3 block w-full break-inside-avoid overflow-hidden rounded-sm border border-[var(--fest-container-border,rgba(255,255,255,0.15))] bg-[var(--fest-card,#272320)] text-left shadow-md hover:border-[var(--fest-accent,#E6B450)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fest-accent,#E6B450)] cursor-pointer"
                 >
                   <img
                     src={image.imageUrl}
                     alt={image.altText || image.title}
                     loading="lazy"
                     decoding="async"
-                    className="block h-auto max-h-[560px] w-full object-cover transition duration-500 group-hover:scale-[1.025]"
+                    className="block h-auto max-h-[560px] w-full object-contain transition duration-500 group-hover:scale-[1.02]"
                   />
                 </button>
               ))}
@@ -182,10 +204,10 @@ export default function PublicGalleryPage() {
                 type="button"
                 onClick={loadMore}
                 disabled={loadingMore}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-[rgba(var(--fest-accent-rgb,253,191,15),0.45)] bg-[var(--fest-card,#230D0F)] px-6 py-3 text-xs font-bold uppercase tracking-widest text-[var(--fest-accent,#FDBF0F)] transition hover:border-[var(--fest-accent,#FDBF0F)] hover:bg-[var(--fest-accent,#FDBF0F)] hover:text-[var(--fest-on-accent,#1A080B)] disabled:cursor-wait disabled:opacity-60"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-[var(--fest-container-border,rgba(255,255,255,0.2))] bg-[var(--fest-card,#272320)] px-6 py-3 text-xs font-bold uppercase tracking-widest text-[var(--fest-card-text,var(--fest-text,#F4EFE6))] transition hover:border-[var(--fest-accent,#E6B450)] hover:text-[var(--fest-accent,#E6B450)] disabled:cursor-wait disabled:opacity-60 cursor-pointer"
               >
-                {loadingMore ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowDownIcon />}
-                {loadingMore ? 'Loading…' : 'Load more photos'}
+                {loadingMore ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowDown className="h-4 w-4" />}
+                {loadingMore ? 'Loading…' : 'Load more'}
               </button>
             </div>
           )}
@@ -197,14 +219,14 @@ export default function PublicGalleryPage() {
           role="dialog"
           aria-modal="true"
           aria-label="Photo viewer"
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-[rgba(var(--fest-surface-rgb,8,3,4),0.95)] p-4 backdrop-blur-sm sm:p-8"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-[#141210]/95 p-4 backdrop-blur-sm sm:p-8"
           onMouseDown={event => { if (event.target === event.currentTarget) setActiveIndex(null); }}
         >
           <button
             type="button"
             onClick={() => setActiveIndex(null)}
             aria-label="Close photo viewer"
-            className="absolute right-4 top-4 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-black/40 text-white hover:bg-white/15"
+            className="absolute right-4 top-4 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-black/40 text-white hover:bg-white/15 cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
@@ -214,7 +236,7 @@ export default function PublicGalleryPage() {
                 type="button"
                 onClick={() => setActiveIndex((activeIndex - 1 + images.length) % images.length)}
                 aria-label="Previous photo"
-                className="absolute left-3 top-1/2 z-10 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black/45 text-white hover:bg-white/15 sm:left-6"
+                className="absolute left-3 top-1/2 z-10 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black/45 text-white hover:bg-white/15 sm:left-6 cursor-pointer"
               >
                 <ChevronLeft className="h-6 w-6" />
               </button>
@@ -222,7 +244,7 @@ export default function PublicGalleryPage() {
                 type="button"
                 onClick={() => setActiveIndex((activeIndex + 1) % images.length)}
                 aria-label="Next photo"
-                className="absolute right-3 top-1/2 z-10 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black/45 text-white hover:bg-white/15 sm:right-6"
+                className="absolute right-3 top-1/2 z-10 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black/45 text-white hover:bg-white/15 sm:right-6 cursor-pointer"
               >
                 <ChevronRight className="h-6 w-6" />
               </button>
@@ -232,16 +254,35 @@ export default function PublicGalleryPage() {
             <img
               src={activeImage.imageUrl}
               alt={activeImage.altText || activeImage.title}
-              className="max-h-[76vh] max-w-full object-contain"
+              className="max-h-[74vh] max-w-full object-contain rounded-sm"
               decoding="async"
             />
+            <div className="flex flex-wrap items-center justify-center gap-3 text-xs">
+              {activeImage.title && (
+                <span className="text-[#BDB4A6] font-medium">{activeImage.title}</span>
+              )}
+              <a
+                href={activeImage.imageUrl}
+                download
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-black/40 px-3 py-1.5 font-bold uppercase tracking-wider text-[#F4EFE6] hover:border-white/40"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => void handleSharePhoto(activeImage.imageUrl)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-black/40 px-3 py-1.5 font-bold uppercase tracking-wider text-[#F4EFE6] hover:border-white/40 cursor-pointer"
+              >
+                {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Share2 className="w-3.5 h-3.5" />}
+                <span>{copiedLink ? 'Copied' : 'Share'}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
     </PublicLayout>
   );
-}
-
-function ArrowDownIcon() {
-  return <ArrowDown className="h-4 w-4" />;
 }

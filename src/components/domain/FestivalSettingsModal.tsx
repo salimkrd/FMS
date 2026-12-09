@@ -22,7 +22,7 @@ import type {
   PublicThemeSettings,
 } from '@/types/fest';
 
-export type FestivalSettingsTab = 'identity' | 'sections' | 'scoring';
+export type FestivalSettingsTab = 'identity' | 'sections' | 'registration' | 'scoring';
 
 interface Props {
   isOpen: boolean;
@@ -57,8 +57,25 @@ export function FestivalSettingsModal({ isOpen, onClose, initialTab }: Props) {
   );
 
   const [saving, setSaving] = useState(false);
+  const [togglingLock, setTogglingLock] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
+  const isRegistrationLocked = Boolean(theme.registrationLocked);
+
+  const handleToggleRegistrationLock = async () => {
+    if (togglingLock || saving || themeSyncState !== 'ready') return;
+    setTogglingLock(true);
+    setError('');
+    setSaved(false);
+    try {
+      await updateTheme({ registrationLocked: !isRegistrationLocked });
+      setSaved(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not update registration lock setting.');
+    } finally {
+      setTogglingLock(false);
+    }
+  };
   const [logoPreviewFailed, setLogoPreviewFailed] = useState(false);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [localPreviewUrl, setLocalPreviewUrl] = useState('');
@@ -217,16 +234,17 @@ export function FestivalSettingsModal({ isOpen, onClose, initialTab }: Props) {
       description="Festival Admin · Identity, Location, Public Sections & Mark & Point Systems"
       maxWidth={activeTab === 'scoring' ? '4xl' : 'xl'}
       footer={
-        <div className="w-full flex justify-end gap-2">
-          <Button variant="outline" size="sm" onClick={onClose} disabled={saving}>
+        <div className="w-full flex flex-col-reverse gap-2 min-[400px]:flex-row min-[400px]:flex-wrap min-[400px]:items-center min-[400px]:justify-end">
+          <Button variant="outline" size="sm" className="w-full min-[400px]:w-auto" onClick={onClose} disabled={saving}>
             Close
           </Button>
-          {activeTab !== 'scoring' && (
+          {activeTab !== 'scoring' && activeTab !== 'registration' && (
             <Button
               variant="primary"
               size="sm"
               type="submit"
               form="festival-settings-form"
+              className="w-full min-[400px]:w-auto"
               isLoading={saving}
               disabled={saving || themeSyncState !== 'ready'}
             >
@@ -242,13 +260,18 @@ export function FestivalSettingsModal({ isOpen, onClose, initialTab }: Props) {
             [
               ['identity', 'Identity & Dates'],
               ['sections', 'Public Sections'],
+              ['registration', 'Registration Lock'],
               ['scoring', 'Mark & Point Systems'],
             ] as const
           ).map(([tabId, tabLabel]) => (
             <button
               key={tabId}
               type="button"
-              onClick={() => setActiveTab(tabId)}
+              onClick={() => {
+                setActiveTab(tabId);
+                setError('');
+                setSaved(false);
+              }}
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
                 activeTab === tabId
                   ? 'bg-slate-900 text-white'
@@ -262,6 +285,73 @@ export function FestivalSettingsModal({ isOpen, onClose, initialTab }: Props) {
 
         {activeTab === 'scoring' ? (
           <ScoringProfileLibrary />
+        ) : activeTab === 'registration' ? (
+          <div className="space-y-4">
+            {themeSyncState === 'loading' && (
+              <p role="status" className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-xs text-blue-800">
+                Loading the latest published festival settings…
+              </p>
+            )}
+            {themeSyncState === 'error' && (
+              <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700">
+                Could not load the latest festival settings. Refresh the page before making changes.
+              </p>
+            )}
+            {error && (
+              <p role="alert" className="rounded-lg bg-red-50 text-red-700 p-3 text-xs font-semibold">
+                {error}
+              </p>
+            )}
+            {saved && (
+              <p role="status" className="rounded-lg bg-emerald-50 text-emerald-700 p-3 text-xs font-semibold">
+                {isRegistrationLocked
+                  ? 'Registration lock enabled. Both Team Managers and Admins are now blocked from adding or modifying entries.'
+                  : 'Registration unlocked. Both Team Managers and Admins can now manage competition registrations.'}
+              </p>
+            )}
+
+            <div className={`rounded-xl border p-4 transition ${
+              isRegistrationLocked
+                ? 'border-red-200 bg-red-50/70'
+                : 'border-[#E1E7EF] bg-[#F8FAFC]'
+            }`}>
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-sm font-bold text-slate-900">Registration Lock</h3>
+                    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                      isRegistrationLocked
+                        ? 'bg-red-100 text-red-700 border border-red-200'
+                        : 'bg-emerald-100 text-emerald-700 border border-emerald-200'
+                    }`}>
+                      {isRegistrationLocked ? 'LOCKED' : 'OPEN'}
+                    </span>
+                  </div>
+                  <p className="text-xs leading-5 text-slate-600">
+                    When turned on, competition registration is closed across this festival. Neither Team Managers nor Admins can add, approve, modify, or cancel competition registrations until you turn this off.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isRegistrationLocked}
+                  aria-label="Toggle Registration Lock"
+                  disabled={togglingLock || themeSyncState !== 'ready'}
+                  onClick={() => void handleToggleRegistrationLock()}
+                  className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 disabled:opacity-50 ${
+                    isRegistrationLocked ? 'bg-red-600' : 'bg-slate-300'
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                      isRegistrationLocked ? 'translate-x-5' : 'translate-x-0.5'
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+          </div>
         ) : (
         <form id="festival-settings-form" onSubmit={submit} className="space-y-5">
         {themeSyncState === 'loading' && (

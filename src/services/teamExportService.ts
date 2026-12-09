@@ -1,5 +1,11 @@
 import ExcelJS from 'exceljs';
 import { jsPDF } from 'jspdf';
+import type { PublicThemeSettings } from '@/types/fest';
+import {
+  drawPdfFestivalBanner,
+  drawPdfFestivalFooter,
+  resolvePrintBrand,
+} from '@/domain/printBranding';
 
 export interface TeamResultExportRow {
   competitionCode: string;
@@ -126,13 +132,14 @@ export class TeamExportService {
     teamCode: string,
     festivalName: string,
     institutionName: string,
-    filename: string
+    filename: string,
+    theme?: Partial<PublicThemeSettings> | null
   ): void {
+    const brand = resolvePrintBrand(theme, festivalName, institutionName);
     const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
     const pageWidth = doc.internal.pageSize.getWidth();
     const pageHeight = doc.internal.pageSize.getHeight();
     const margin = 26;
-    const usableWidth = pageWidth - margin * 2;
     const widths = [60, 140, 160, 55, 90, 85, 80, 70];
     const labels = ['CODE', 'COMPETITION', 'CONTESTANT / GROUP', 'CHEST NO', 'CATEGORY / TYPE', 'STAGE', 'RANK', 'GRADE'];
     const wrap = (value: string, width: number, maxLines = 3): string[] =>
@@ -140,48 +147,57 @@ export class TeamExportService {
     const generatedDate = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 
     const drawHeader = (): number => {
-      doc.setFillColor(15, 23, 42);
-      doc.rect(0, 0, pageWidth, 62, 'F');
-      doc.setFillColor(37, 99, 235);
-      doc.rect(0, 0, 7, 62, 'F');
-      doc.setTextColor(255, 255, 255);
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(15);
-      let titleSize = 15;
-      while (doc.getTextWidth((festivalName || 'FESTIVAL').toUpperCase()) > usableWidth - 190 && titleSize > 9) {
-        titleSize -= 0.5;
-        doc.setFontSize(titleSize);
-      }
-      doc.text((festivalName || 'FESTIVAL').toUpperCase(), margin, 24);
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8);
-      doc.text((institutionName || 'Festival Institution') + ' | TEAM RESULTS REGISTER', margin, 42);
-      doc.text(teamName + ' (' + teamCode + ')', margin, 54);
-      doc.text('Generated: ' + generatedDate, pageWidth - margin, 42, { align: 'right' });
+      drawPdfFestivalBanner(doc, brand, {
+        pageWidth,
+        margin,
+        subtitle: brand.institutionName + ' | TEAM RESULTS REGISTER',
+        extraLine: teamName + ' (' + teamCode + ')',
+        generatedLabel: 'Generated: ' + generatedDate,
+        bannerHeight: 62,
+      });
 
-      doc.setTextColor(17, 24, 39);
+      const firstCount = rows.filter(r => r.rank === 1).length;
+      const secondCount = rows.filter(r => r.rank === 2).length;
+      const thirdCount = rows.filter(r => r.rank === 3).length;
+
+      doc.setTextColor(...brand.surfaceRgb);
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(10.5);
-      doc.text('MY TEAM — PUBLISHED RESULTS', margin, 82);
+      doc.text('MY TEAM — PUBLISHED RESULTS', margin, 83);
       doc.setFont('helvetica', 'normal');
-      doc.setTextColor(82, 96, 112);
+      doc.setTextColor(71, 85, 105);
       doc.setFontSize(7.5);
-      doc.text(rows.length + ' published team result entries', margin, 96);
+      doc.text(rows.length + ' published team result entries', margin, 97);
+
+      // Rounded KPI Summary Pill on right matching FESTIO dashboard chips
+      const kpiText = `1st Place: ${firstCount}   ·   2nd Place: ${secondCount}   ·   3rd Place: ${thirdCount}`;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.4);
+      const kpiWidth = doc.getTextWidth(kpiText) + 22;
+      doc.setFillColor(...brand.softTintRgb);
+      doc.setDrawColor(...brand.borderStrongRgb);
+      doc.roundedRect(pageWidth - margin - kpiWidth, 77, kpiWidth, 21, 4, 4, 'FD');
+      doc.setTextColor(...brand.primaryRgb);
+      doc.text(kpiText, pageWidth - margin - 11, 90, { align: 'right' });
 
       let x = margin;
       const headerY = 106;
       const headerHeight = 22;
       labels.forEach((label, index) => {
-        doc.setFillColor(226, 232, 240);
-        doc.setDrawColor(203, 213, 225);
+        doc.setFillColor(...brand.softTintRgb);
+        doc.setDrawColor(...brand.borderStrongRgb);
         doc.rect(x, headerY, widths[index], headerHeight, 'FD');
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(6.8);
-        doc.setTextColor(51, 65, 85);
+        doc.setTextColor(...brand.surfaceRgb);
         const centered = [0, 3, 6, 7].includes(index);
         doc.text(label, centered ? x + widths[index] / 2 : x + 4, headerY + 14, { align: centered ? 'center' : 'left' });
         x += widths[index];
       });
+      doc.setDrawColor(...brand.primaryRgb);
+      doc.setLineWidth(1.5);
+      doc.line(margin, headerY + headerHeight, pageWidth - margin, headerY + headerHeight);
+      doc.setLineWidth(0.5);
       return headerY + headerHeight;
     };
 
@@ -199,20 +215,22 @@ export class TeamExportService {
       ];
       const maxLines = Math.max(...cells.map(cell => cell.length));
       const rowHeight = Math.max(30, maxLines * 8 + 10);
-      if (y + rowHeight > pageHeight - 32) {
+      if (y + rowHeight > pageHeight - 36) {
         doc.addPage();
         y = drawHeader();
       }
 
       let x = margin;
       cells.forEach((cell, columnIndex) => {
-        doc.setFillColor(...(index % 2 === 0 ? [255, 255, 255] as [number, number, number] : [248, 250, 252] as [number, number, number]));
-        doc.setDrawColor(226, 232, 240);
+        doc.setFillColor(...(index % 2 === 0 ? ([255, 255, 255] as [number, number, number]) : brand.surfaceWashRgb));
+        doc.setDrawColor(...brand.borderRgb);
         doc.rect(x, y, widths[columnIndex], rowHeight, 'FD');
         const centered = [0, 3, 6, 7].includes(columnIndex);
         doc.setFont('helvetica', columnIndex === 0 || columnIndex === 2 ? 'bold' : 'normal');
         doc.setFontSize(columnIndex === 2 ? 7.2 : 6.9);
-        doc.setTextColor(columnIndex === 0 ? 37 : 51, columnIndex === 0 ? 99 : 65, columnIndex === 0 ? 235 : 85);
+        if (columnIndex === 0) doc.setTextColor(...brand.primaryRgb);
+        else if (columnIndex === 2) doc.setTextColor(...brand.surfaceRgb);
+        else doc.setTextColor(51, 65, 85);
         const fontSize = columnIndex === 2 ? 7.2 : 6.9;
         const textY = y + (rowHeight - cell.length * fontSize * 1.12) / 2 + fontSize;
         doc.text(cell, centered ? x + widths[columnIndex] / 2 : x + 4, textY, {
@@ -227,13 +245,14 @@ export class TeamExportService {
     const totalPages = doc.getNumberOfPages();
     for (let page = 1; page <= totalPages; page += 1) {
       doc.setPage(page);
-      doc.setDrawColor(203, 213, 225);
-      doc.line(margin, pageHeight - 24, pageWidth - margin, pageHeight - 24);
-      doc.setFont('helvetica', 'normal');
-      doc.setTextColor(100, 116, 139);
-      doc.setFontSize(7);
-      doc.text(teamName + ' (' + teamCode + ') | Published team results only', margin, pageHeight - 12);
-      doc.text('Page ' + page + ' of ' + totalPages, pageWidth - margin, pageHeight - 12, { align: 'right' });
+      drawPdfFestivalFooter(doc, brand, {
+        page,
+        totalPages,
+        margin,
+        pageWidth,
+        pageHeight,
+        contextLabel: teamName + ' (' + teamCode + ')',
+      });
     }
 
     doc.save(filename.endsWith('.pdf') ? filename : safeFilename(teamCode || teamName) + '_Team_Results_A4.pdf');

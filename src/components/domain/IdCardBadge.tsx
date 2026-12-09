@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import type { Participant } from '@/types/fest';
+import type { Participant, PublicThemeSettings } from '@/types/fest';
+import type { IdCardPalette } from '@/domain/idCardDesign';
 import { extractIdCardData, buildIdCardSvg, type IdCardAssets } from '@/domain/idCardSvg';
 import { getParticipantInitials, isStockPhotoPlaceholder } from '@/components/domain/ParticipantPhoto';
 
@@ -14,6 +15,8 @@ export interface IdCardBadgeProps {
   qrDataUrl?: string;
   loadingQr?: boolean;
   fetchError?: string | null;
+  theme?: Partial<PublicThemeSettings> | null;
+  palette?: IdCardPalette;
   className?: string;
 }
 
@@ -32,6 +35,8 @@ export const IdCardBadge: React.FC<IdCardBadgeProps> = ({
   festivalNameFont,
   registeredCompetitionsCount,
   qrDataUrl,
+  theme,
+  palette,
   className = ''
 }) => {
   const cardData = useMemo(() => {
@@ -39,9 +44,11 @@ export const IdCardBadge: React.FC<IdCardBadgeProps> = ({
       festivalName,
       institutionName,
       festivalNameFont,
+      theme,
+      palette,
       ...(registeredCompetitionsCount !== undefined ? { registeredCompetitionsCount } : {})
     });
-  }, [participant, festivalName, institutionName, festivalNameFont, registeredCompetitionsCount]);
+  }, [participant, festivalName, institutionName, festivalNameFont, theme, palette, registeredCompetitionsCount]);
 
   const assets: IdCardAssets = useMemo(() => {
     const rawPhoto = participant.photoUrl?.trim();

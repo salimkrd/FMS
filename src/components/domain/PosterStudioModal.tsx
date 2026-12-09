@@ -64,9 +64,9 @@ function PosterPreviewContent({ result, onClose }: {
           <Link
             href={`${portalUrls.adminDashboard}/media`}
             onClick={onClose}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#2563EB] px-3 text-xs font-medium text-white hover:bg-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+            className="inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg bg-[#2563EB] px-3 py-1.5 text-center text-xs font-medium leading-snug text-white hover:bg-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
           >
-            Open Poster Studio <ExternalLink className="h-3.5 w-3.5" />
+            <span>Open Poster Studio</span> <ExternalLink className="h-3.5 w-3.5 shrink-0" />
           </Link>
         </div>
       }

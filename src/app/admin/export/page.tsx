@@ -15,6 +15,16 @@ import { jsPDF } from 'jspdf';
 import { ExportService } from '@/services/exportService';
 import { DataBackupMigrationModal } from '@/components/domain/DataBackupMigrationModal';
 import { buildParticipantAchievements, selectParticipantAchievementResults } from '@/domain/participantAchievements';
+import {
+  drawPdfFestivalBanner,
+  drawPdfFestivalFooter,
+  resolvePrintBrand,
+} from '@/domain/printBranding';
+import {
+  PrintDocumentFooter,
+  PrintDocumentHeader,
+  buildNamedPrintPageCss,
+} from '@/components/layout/PrintDocumentChrome';
 
 type ExportNotice = { tone: 'success' | 'error'; message: string };
 
@@ -180,13 +190,27 @@ export default function ExportManagementPage() {
       setIsExportingExcel(false);
     }
   };
+  const brand = resolvePrintBrand(theme);
+
+  useEffect(() => {
+    const clearPrintModes = () => {
+      document.body.classList.remove('print-winners-mode', 'print-participant-awards-mode');
+    };
+    window.addEventListener('afterprint', clearPrintModes);
+    return () => {
+      window.removeEventListener('afterprint', clearPrintModes);
+      clearPrintModes();
+    };
+  }, []);
+
   const handleDownloadWinnersPDF = () => {
     if (!ensureExportReady()) return;
     try {
       const rows = ExportService.getOfficialPublishedWinners(selectedResults);
       ExportService.downloadWinnersPDF(
-        rows, theme.festivalName, theme.institutionName,
-        safeFestivalName + '_Official_Published_Winners.pdf'
+        rows, brand.festivalName, brand.institutionName,
+        safeFestivalName + '_Official_Published_Winners.pdf',
+        theme
       );
       notifyExport('Official Published Winners PDF downloaded successfully.');
     } catch (error) {
@@ -255,35 +279,30 @@ export default function ExportManagementPage() {
       ];
       const tableWidth = columns.reduce((sum, column) => sum + column.width, 0);
       const generatedDate = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-      const title = theme.festivalName || 'Festival';
       const reportTitle = 'Participant Achievement Report' + (excludeGroupCompetitions ? ' - Without Group Competitions' : '');
-      const drawHeader = (pageNumber: number) => {
-        doc.setFillColor(15, 23, 42);
-        doc.rect(0, 0, pageWidth, 66, 'F');
-        doc.setFillColor(37, 99, 235);
-        doc.rect(0, 0, 7, 66, 'F');
-        doc.setTextColor(255, 255, 255);
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(16);
-        doc.text(title.toUpperCase(), margin, 26, { maxWidth: pageWidth - margin * 2 });
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(8);
-        doc.text(theme.institutionName || '', margin, 44, { maxWidth: pageWidth - margin * 2 });
-        doc.setTextColor(17, 24, 39);
+      const drawHeader = () => {
+        drawPdfFestivalBanner(doc, brand, {
+          pageWidth,
+          margin,
+          subtitle: brand.institutionName,
+          generatedLabel: 'GENERATED ' + generatedDate,
+          bannerHeight: 62,
+        });
+        doc.setTextColor(...brand.surfaceRgb);
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(11);
-        doc.text(reportTitle, margin, 88);
+        doc.text(reportTitle, margin, 86);
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(8);
-        doc.setTextColor(82, 96, 112);
-        doc.text(filteredParticipantAchievements.length + ' participants | Generated ' + generatedDate, margin, 102);
-        const summaryY = 115;
-        doc.setFillColor(248, 250, 252);
-        doc.setDrawColor(203, 213, 225);
-        doc.roundedRect(margin, summaryY, tableWidth, 27, 3, 3, 'FD');
-        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(71, 85, 105);
+        doc.text(filteredParticipantAchievements.length + ' participants  ·  Generated ' + generatedDate, margin, 100);
+        const summaryY = 113;
+        doc.setFillColor(...brand.softTintRgb);
+        doc.setDrawColor(...brand.borderStrongRgb);
+        doc.roundedRect(margin, summaryY, tableWidth, 27, 4, 4, 'FD');
+        doc.setFont('helvetica', 'bold');
         doc.setFontSize(8);
-        doc.setTextColor(51, 65, 85);
+        doc.setTextColor(...brand.primaryRgb);
         const summary = [
           '1st Positions: ' + participantAwardTotals.first,
           '2nd Positions: ' + participantAwardTotals.second,
@@ -293,36 +312,49 @@ export default function ExportManagementPage() {
         const summaryGap = tableWidth / summary.length;
         summary.forEach((value, index) => doc.text(value, margin + summaryGap * index + 9, summaryY + 17));
         let x = margin;
-        const tableY = 151;
-        doc.setFillColor(226, 232, 240);
-        doc.setDrawColor(203, 213, 225);
+        const tableY = 149;
+        doc.setFillColor(...brand.softTintRgb);
+        doc.setDrawColor(...brand.borderStrongRgb);
         columns.forEach(column => {
           doc.rect(x, tableY, column.width, 23, 'FD');
           doc.setFont('helvetica', 'bold');
           doc.setFontSize(7);
-          doc.setTextColor(51, 65, 85);
+          doc.setTextColor(...brand.surfaceRgb);
           doc.text(column.label, x + (column.width > 70 ? 5 : column.width / 2), tableY + 15, { align: column.width > 70 ? 'left' : 'center' });
           x += column.width;
         });
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(7);
-        doc.setTextColor(100, 116, 139);
-        doc.text('Page ' + pageNumber, pageWidth - margin, pageHeight - 16, { align: 'right' });
+        doc.setDrawColor(...brand.primaryRgb);
+        doc.setLineWidth(1.5);
+        doc.line(margin, tableY + 23, margin + tableWidth, tableY + 23);
+        doc.setLineWidth(0.5);
         return tableY + 23;
       };
 
-      let y = drawHeader(1);
+      const note = excludeGroupCompetitions
+        ? 'Only officially published solo competition results are included. Group competitions are excluded.'
+        : 'Only officially published results are included. Group competition awards are credited to registered group leaders; legacy group member IDs are credited where available.';
+      const noteLines = doc.splitTextToSize(note, tableWidth) as string[];
+      const noteHeight = noteLines.length * 10 + 18;
+
+      let y = drawHeader();
       const rowLineHeight = 10;
       filteredParticipantAchievements.forEach((entry, index) => {
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8);
         const nameLines = doc.splitTextToSize(entry.participant.name || '-', columns[2].width - 10) as string[];
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.5);
         const teamLines = doc.splitTextToSize(entry.participant.teamName || entry.participant.teamCode || '-', columns[3].width - 10) as string[];
+        doc.setFontSize(6.5);
         const categoryLines = entry.participant.categoryName
           ? doc.splitTextToSize(entry.participant.categoryName, columns[2].width - 10) as string[]
           : [];
         const rowHeight = Math.max(25, (nameLines.length + categoryLines.length) * rowLineHeight + 8, teamLines.length * rowLineHeight + 8);
-        if (y + rowHeight > pageHeight - 32) {
+        const isLastRow = index === filteredParticipantAchievements.length - 1;
+        const bottomLimit = isLastRow ? pageHeight - 32 - noteHeight : pageHeight - 36;
+        if (y + rowHeight > bottomLimit) {
           doc.addPage();
-          y = drawHeader(doc.getNumberOfPages());
+          y = drawHeader();
         }
         const values = [
           String(index + 1), entry.participant.bib || '-', '', '',
@@ -330,12 +362,15 @@ export default function ExportManagementPage() {
         ];
         let x = margin;
         columns.forEach((column, columnIndex) => {
-          doc.setDrawColor(226, 232, 240);
-          doc.setFillColor(index % 2 === 0 ? 255 : 248, index % 2 === 0 ? 255 : 250, index % 2 === 0 ? 255 : 252);
+          const fillRgb = index % 2 === 0 ? ([255, 255, 255] as [number, number, number]) : brand.surfaceWashRgb;
+          doc.setDrawColor(...brand.borderRgb);
+          doc.setFillColor(...fillRgb);
           doc.rect(x, y, column.width, rowHeight, 'FD');
           doc.setFont('helvetica', columnIndex === 2 || columnIndex === 7 ? 'bold' : 'normal');
           doc.setFontSize(columnIndex === 2 ? 8 : 7.5);
-          doc.setTextColor(columnIndex === 7 ? 17 : 51, columnIndex === 7 ? 24 : 65, columnIndex === 7 ? 39 : 85);
+          if (columnIndex === 1) doc.setTextColor(...brand.primaryRgb);
+          else if (columnIndex === 7) doc.setTextColor(...brand.surfaceRgb);
+          else doc.setTextColor(51, 65, 85);
           if (columnIndex === 2) {
             doc.text(nameLines, x + 5, y + 11, { lineHeightFactor: 1.05 });
             if (categoryLines.length) {
@@ -347,26 +382,32 @@ export default function ExportManagementPage() {
           } else if (columnIndex === 3) {
             doc.text(teamLines, x + 5, y + 11, { lineHeightFactor: 1.05 });
           } else {
-            doc.text(values[columnIndex], columnIndex < 2 ? x + column.width / 2 : x + column.width / 2, y + rowHeight / 2 + 2, { align: 'center' });
+            doc.text(values[columnIndex], x + column.width / 2, y + rowHeight / 2 + 2, { align: 'center' });
           }
           x += column.width;
         });
         y += rowHeight;
       });
 
-      const note = excludeGroupCompetitions
-        ? 'Only officially published solo competition results are included. Group competitions are excluded.'
-        : 'Only officially published results are included. Group competition awards are credited to registered group leaders; legacy group member IDs are credited where available.';
-      if (y + 22 > pageHeight - 25) {
-        doc.addPage();
-        y = drawHeader(doc.getNumberOfPages());
-      }
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(7);
       doc.setTextColor(82, 96, 112);
-      doc.text(doc.splitTextToSize(note, tableWidth), margin, y + 14);
+      doc.text(noteLines, margin, y + 14);
 
-      const filename = (theme.festivalName || 'Festival').trim().replace(/\s+/g, '_') + '_Participant_Achievements' + (excludeGroupCompetitions ? '_Without_Groups' : '') + '.pdf';
+      const totalPages = doc.getNumberOfPages();
+      for (let page = 1; page <= totalPages; page += 1) {
+        doc.setPage(page);
+        drawPdfFestivalFooter(doc, brand, {
+          page,
+          totalPages,
+          margin,
+          pageWidth,
+          pageHeight,
+          contextLabel: 'Participant Achievement Report',
+        });
+      }
+
+      const filename = brand.festivalName.replace(/\s+/g, '_') + '_Participant_Achievements' + (excludeGroupCompetitions ? '_Without_Groups' : '') + '.pdf';
       doc.save(filename);
       notifyExport('Participant Achievement PDF downloaded successfully.');
     } catch (error) {
@@ -380,7 +421,7 @@ export default function ExportManagementPage() {
 
   return (
     <AdminLayout>
-      <div className="mx-auto w-full max-w-[1440px] space-y-6 pb-8">
+      <div className="admin-export-screen mx-auto w-full max-w-[1440px] space-y-6 pb-8">
         <header className="flex flex-col gap-4 border-b border-[#E1E7EF] pb-5 xl:flex-row xl:items-start xl:justify-between">
           <div className="min-w-0">
             <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -394,9 +435,9 @@ export default function ExportManagementPage() {
               Prepare accurate records from competitions that have been reviewed and officially published.
             </p>
           </div>
-          <div className="grid w-full grid-cols-2 gap-2 sm:grid-cols-3 xl:w-auto xl:min-w-[560px]">
-            <div className="col-span-2 sm:col-span-1">
-              <Button variant="secondary" size="sm" leftIcon={<Database className="h-4 w-4 text-amber-600" />} onClick={() => setMigrationModalOpen(true)}>
+          <div className="grid w-full grid-cols-1 gap-2 min-[400px]:grid-cols-2 sm:grid-cols-3 xl:w-auto xl:min-w-[560px]">
+            <div className="min-[400px]:col-span-2 sm:col-span-1">
+              <Button variant="secondary" size="sm" className="w-full" leftIcon={<Database className="h-4 w-4 text-amber-600" />} onClick={() => setMigrationModalOpen(true)}>
                 Backup &amp; Migration
               </Button>
             </div>
@@ -558,25 +599,25 @@ export default function ExportManagementPage() {
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
                 <input type="search" placeholder="Search participant name or chest number…" value={participantAwardSearch} onChange={event => setParticipantAwardSearch(event.target.value)} className="h-10 w-full rounded-lg border border-[#DCE3EC] bg-[#F8FAFC] pl-9 pr-3 text-xs text-[#111827] outline-none focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100" />
               </div>
-              <div className="flex w-full flex-col gap-2 sm:flex-row md:w-auto">
+              <div className="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap md:w-auto">
                 <label className="sr-only" htmlFor="participant-award-team-filter">Filter by team</label>
-                <select id="participant-award-team-filter" value={participantAwardTeamFilter} onChange={event => setParticipantAwardTeamFilter(event.target.value)} className="h-10 w-full rounded-lg border border-[#DCE3EC] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#334155] sm:w-auto sm:min-w-[190px]">
+                <select id="participant-award-team-filter" value={participantAwardTeamFilter} onChange={event => setParticipantAwardTeamFilter(event.target.value)} className="min-h-10 w-full rounded-lg border border-[#DCE3EC] bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-[#334155] sm:w-auto sm:min-w-[190px]">
                   <option value="ALL">All teams / houses</option>
                   {participantAwardTeamOptions.map(team => <option key={team} value={team}>{team}</option>)}
                 </select>
-                <button type="button" aria-pressed={excludeGroupCompetitions} onClick={() => setExcludeGroupCompetitions(value => !value)} className={'inline-flex h-10 items-center justify-center rounded-lg border px-3 text-xs font-bold transition-colors ' + (excludeGroupCompetitions ? 'border-blue-300 bg-blue-50 text-blue-700' : 'border-[#DCE3EC] bg-white text-[#475569] hover:bg-[#F8FAFC]')}>Without Group Competitions</button>
-                <button type="button" onClick={() => { setParticipantAwardSearch(''); setParticipantAwardTeamFilter('ALL'); setExcludeGroupCompetitions(false); }} className="inline-flex h-10 items-center justify-center rounded-lg border border-[#DCE3EC] bg-white px-3 text-xs font-bold text-[#475569] hover:bg-[#F8FAFC]">Clear filters</button>
+                <button type="button" aria-pressed={excludeGroupCompetitions} onClick={() => setExcludeGroupCompetitions(value => !value)} className={'inline-flex min-h-10 items-center justify-center rounded-lg border px-3 py-1.5 text-center text-xs font-bold leading-snug transition-colors ' + (excludeGroupCompetitions ? 'border-blue-300 bg-blue-50 text-blue-700' : 'border-[#DCE3EC] bg-white text-[#475569] hover:bg-[#F8FAFC]')}>Without Group Competitions</button>
+                <button type="button" onClick={() => { setParticipantAwardSearch(''); setParticipantAwardTeamFilter('ALL'); setExcludeGroupCompetitions(false); }} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-[#DCE3EC] bg-white px-3 py-1.5 text-center text-xs font-bold leading-snug text-[#475569] hover:bg-[#F8FAFC]">Clear filters</button>
               </div>
             </div>
 
             <div className="overflow-hidden rounded-xl border border-[#E1E7EF] bg-white shadow-sm">
-              <div className="flex items-center justify-between border-b border-[#E1E7EF] px-4 py-3">
-                <div>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E1E7EF] px-4 py-3">
+                <div className="min-w-0">
                   <h3 className="text-xs font-bold text-[#111827]">Participant medal counts</h3>
                   <p className="mt-0.5 text-[10px] text-[#64748B]">Sorted by 1st, then 2nd and 3rd positions; row order can change when filters change</p>
                   <p className="mt-1 text-[10px] font-semibold text-blue-700">{excludeGroupCompetitions ? 'Group competitions excluded · solo results only' : 'All published solo and group results included'}</p>
                 </div>
-                <span className="text-[10px] font-semibold text-[#64748B]">{filteredParticipantAchievements.length} records</span>
+                <span className="shrink-0 text-[10px] font-semibold text-[#64748B]">{filteredParticipantAchievements.length} records</span>
               </div>
               {!participantAwardsSyncReady ? (
                 <div className="px-4 py-12 text-center text-xs text-[#64748B]">Waiting for synchronized participant records…</div>
@@ -642,17 +683,17 @@ export default function ExportManagementPage() {
                   onChange={event => setSearch(event.target.value)}
                   className="h-10 w-full rounded-lg border border-[#DCE3EC] bg-[#F8FAFC] pl-9 pr-3 text-xs text-[#111827] outline-none transition focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100" />
               </div>
-              <div className="flex w-full flex-col gap-2 sm:flex-row md:w-auto">
+              <div className="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap md:w-auto">
                 <label className="sr-only" htmlFor="export-category-filter">Filter by category</label>
                 <select id="export-category-filter" value={categoryFilter} onChange={event => setCategoryFilter(event.target.value)}
-                  className="h-10 w-full min-w-0 rounded-lg border border-[#DCE3EC] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#334155] outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100 sm:w-auto sm:min-w-[180px]">
+                  className="min-h-10 w-full min-w-0 rounded-lg border border-[#DCE3EC] bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-[#334155] outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100 sm:w-auto sm:min-w-[180px]">
                   <option value="ALL">All categories</option>
                   {categories.map(category => <option key={category.id} value={category.name}>{category.name}</option>)}
                 </select>
                 <button type="button" onClick={handleToggleSelectAll} disabled={!syncIsReady || filteredResults.length === 0}
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-[#DCE3EC] bg-white px-3 text-xs font-bold text-[#475569] transition hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:opacity-50">
-                  {allVisibleSelected ? <CheckSquare className="h-4 w-4 text-blue-600" /> : <Square className="h-4 w-4" />}
-                  {allVisibleSelected ? 'Deselect visible' : 'Select visible'}
+                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-[#DCE3EC] bg-white px-3 py-1.5 text-center text-xs font-bold leading-snug text-[#475569] transition hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:opacity-50">
+                  {allVisibleSelected ? <CheckSquare className="h-4 w-4 shrink-0 text-blue-600" /> : <Square className="h-4 w-4 shrink-0" />}
+                  <span>{allVisibleSelected ? 'Deselect visible' : 'Select visible'}</span>
                 </button>
               </div>
             </div>
@@ -850,27 +891,28 @@ export default function ExportManagementPage() {
         <TabulationPrintSheet
           isOpen={printScoreRegisterOpen}
           onClose={() => setPrintScoreRegisterOpen(false)}
-          results={publishedResults}
-          festTitle={theme.festivalName}
-          institutionName={theme.institutionName}
+          results={selectedResults}
+          festTitle={brand.festivalName}
+          institutionName={brand.institutionName}
         />
         <DataBackupMigrationModal isOpen={migrationModalOpen} onClose={() => setMigrationModalOpen(false)} />
       </div>
 
       {/* A dedicated print-only document; the admin interface is hidden on paper. */}
       <div id="official-winners-print" className="official-winners-print">
-        <header className="official-print-header">
-          <div className="official-print-kicker">OFFICIAL FESTIVAL RESULTS</div>
-          <h1>{theme.festivalName}</h1>
-          <p>{theme.institutionName}</p>
-          <div className="official-print-meta">
-            <span>Published Winners Register</span>
-            <span>{selectedResults.length} selected competitions</span>
-            <span>Generated {new Date().toLocaleDateString('en-GB')}</span>
-          </div>
-        </header>
+        <PrintDocumentHeader
+          brand={brand}
+          kicker="OFFICIAL FESTIVAL RESULTS"
+          documentTitle="Published Winners Register"
+          metaRight={
+            <div>
+              <div>{selectedResults.length} selected competitions</div>
+              <div>Generated {new Date().toLocaleDateString('en-GB')}</div>
+            </div>
+          }
+        />
         {selectedResults.length === 0 ? (
-          <p>No competitions selected for printing.</p>
+          <p className="py-4 text-xs text-neutral-600">No competitions selected for printing.</p>
         ) : (
           <table className="official-print-table">
             <thead>
@@ -886,23 +928,29 @@ export default function ExportManagementPage() {
             </thead>
             <tbody>
               {selectedResults.map((res) => {
-                const first = res.ranks.find(rank => rank.rank === 1);
-                const second = res.ranks.find(rank => rank.rank === 2);
-                const third = res.ranks.find(rank => rank.rank === 3);
-                const total = [first, second, third].reduce((sum, rank) =>
-                  sum + (rank ? (rank.officialPoints ?? rank.totalEarnedPoints ?? 0) : 0), 0);
+                const rank1List = res.ranks.filter(rank => rank.rank === 1);
+                const rank2List = res.ranks.filter(rank => rank.rank === 2);
+                const rank3List = res.ranks.filter(rank => rank.rank === 3);
+                const total = [...rank1List, ...rank2List, ...rank3List].reduce(
+                  (sum, rank) => sum + (rank.officialPoints ?? rank.totalEarnedPoints ?? 0),
+                  0
+                );
                 return (
                   <tr key={res.id}>
                     <td className="print-code">{res.competitionCode}</td>
                     <td className="print-competition">{res.competitionName}</td>
                     <td>{res.categoryName} / {res.type}</td>
-                    {[first, second, third].map((winner, index) => (
+                    {[rank1List, rank2List, rank3List].map((winners, index) => (
                       <td key={index}>
-                        {winner ? (
-                          <div className="print-winner">
-                            <strong>{winner.candidateName}</strong>
-                            <span>{winner.teamName} [{winner.teamCode}]</span>
-                            <small>Chest {winner.bib} | Grade {winner.grade} | +{winner.officialPoints ?? winner.totalEarnedPoints ?? 0} pts</small>
+                        {winners.length > 0 ? (
+                          <div className="space-y-1.5">
+                            {winners.map((winner, wIdx) => (
+                              <div key={winner.registrationId || `${index}-${wIdx}`} className="print-winner">
+                                <strong>{winner.candidateName}</strong>
+                                <span>{winner.teamName} [{winner.teamCode}]</span>
+                                <small>Chest {winner.bib} | Grade {winner.grade} | +{winner.officialPoints ?? winner.totalEarnedPoints ?? 0} pts</small>
+                              </div>
+                            ))}
                           </div>
                         ) : <span className="print-empty">-</span>}
                       </td>
@@ -914,24 +962,22 @@ export default function ExportManagementPage() {
             </tbody>
           </table>
         )}
-        <footer className="official-print-footer">
-          <span>{theme.festivalName} | Official published results</span>
-          <span>Generated from the festival management system</span>
-        </footer>
+        <PrintDocumentFooter brand={brand} rightText="Official Published Winners Register" />
       </div>
 
 
       <div id="participant-achievements-print" className="participant-achievements-print">
-        <header className="participant-award-print-header">
-          <div className="participant-award-print-kicker">OFFICIAL FESTIVAL RECORDS</div>
-          <h1>{theme.festivalName || 'Festival'}</h1>
-          <p>{theme.institutionName}</p>
-          <div className="participant-award-print-meta">
-            <span>Participant Achievement Report{excludeGroupCompetitions ? ' — Without Group Competitions' : ''}</span>
-            <span>{filteredParticipantAchievements.length} participants</span>
-            <span>Generated {new Date().toLocaleDateString('en-GB')}</span>
-          </div>
-        </header>
+        <PrintDocumentHeader
+          brand={brand}
+          kicker="OFFICIAL FESTIVAL RECORDS"
+          documentTitle={`Participant Achievement Report${excludeGroupCompetitions ? ' — Without Group Competitions' : ''}`}
+          metaRight={
+            <div>
+              <div>{filteredParticipantAchievements.length} participants</div>
+              <div>Generated {new Date().toLocaleDateString('en-GB')}</div>
+            </div>
+          }
+        />
         <div className="participant-award-print-summary">
           <span>1st Positions: <strong>{participantAwardTotals.first}</strong></span>
           <span>2nd Positions: <strong>{participantAwardTotals.second}</strong></span>
@@ -957,22 +1003,58 @@ export default function ExportManagementPage() {
           <tfoot><tr><th colSpan={4}>Total awards</th><th>{participantAwardTotals.first}</th><th>{participantAwardTotals.second}</th><th>{participantAwardTotals.third}</th><th>{participantAwardTotals.medals}</th></tr></tfoot>
         </table>
         <p className="participant-award-print-note">Only officially published competition results are included.{excludeGroupCompetitions ? ' Group competitions are excluded from this report.' : ' Group competition awards are credited to the registered group leader; stored legacy group member IDs are also credited where available.'}</p>
-        <footer className="participant-award-print-footer"><span>{theme.festivalName} | Participant Achievement Report</span><span>Generated from official published results</span></footer>
+        <PrintDocumentFooter brand={brand} rightText="Official Participant Achievement Report" />
       </div>
 
-      <style jsx global>{`
+      <style
+        dangerouslySetInnerHTML={{
+          __html: `
         .official-winners-print, .participant-achievements-print { display: none; }
+        ${buildNamedPrintPageCss({ pageRuleName: 'admin-export-sheet', size: 'A4 landscape', brand })}
         @media print {
-          @page { size: A4 landscape; margin: 8mm; }
-          body.print-winners-mode, body.print-winners-mode * { visibility: hidden !important; }
-          body.print-winners-mode #official-winners-print,
-          body.print-winners-mode #official-winners-print * { visibility: visible !important; }
-          body.print-winners-mode { background: #fff !important; }
-          body.print-winners-mode #official-winners-print {
+          html, body {
+            height: auto !important;
+            min-height: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: #fff !important;
+          }
+          body.print-winners-mode .festio-app-aside,
+          body.print-winners-mode .festio-app-header,
+          body.print-winners-mode .admin-export-screen,
+          body.print-winners-mode aside,
+          body.print-winners-mode nav,
+          body.print-winners-mode header:not(#official-winners-print header),
+          body.print-winners-mode footer:not(#official-winners-print footer),
+          body.print-participant-awards-mode .festio-app-aside,
+          body.print-participant-awards-mode .festio-app-header,
+          body.print-participant-awards-mode .admin-export-screen,
+          body.print-participant-awards-mode aside,
+          body.print-participant-awards-mode nav,
+          body.print-participant-awards-mode header:not(#participant-achievements-print header),
+          body.print-participant-awards-mode footer:not(#participant-achievements-print footer) {
+            display: none !important;
+          }
+          body.print-winners-mode,
+          body.print-participant-awards-mode,
+          body.print-winners-mode .festio-workspace-canvas,
+          body.print-winners-mode .festio-app-main-col,
+          body.print-winners-mode .festio-app-main,
+          body.print-participant-awards-mode .festio-workspace-canvas,
+          body.print-participant-awards-mode .festio-app-main-col,
+          body.print-participant-awards-mode .festio-app-main {
             display: block !important;
-            position: absolute !important;
-            top: 0 !important;
-            left: 0 !important;
+            min-height: 0 !important;
+            height: auto !important;
+            width: 100% !important;
+            max-width: none !important;
+            background: #fff !important;
+            margin: 0 !important;
+            padding: 0 !important;
+          }
+          body.print-winners-mode #official-winners-print {
+            page: admin-export-sheet;
+            display: block !important;
             width: 100% !important;
             margin: 0 !important;
             padding: 0 !important;
@@ -980,117 +1062,92 @@ export default function ExportManagementPage() {
             color: #111827 !important;
             font-family: Arial, Helvetica, sans-serif !important;
             font-size: 8pt !important;
-            z-index: 999999 !important;
-          }
-          .official-print-header {
-            border-bottom: 2px solid #2563eb;
-            padding: 0 0 10px 0;
-            margin-bottom: 12px;
-          }
-          .official-print-kicker {
-            color: #2563eb;
-            font-size: 7pt;
-            font-weight: 700;
-            letter-spacing: 1.5px;
-          }
-          .official-print-header h1 {
-            margin: 4px 0 2px;
-            font-size: 18pt;
-            line-height: 1.15;
-            font-weight: 800;
-            text-transform: uppercase;
-          }
-          .official-print-header p {
-            margin: 0;
-            color: #475569;
-            font-size: 9pt;
-          }
-          .official-print-meta {
-            display: flex;
-            justify-content: space-between;
-            gap: 12px;
-            margin-top: 8px;
-            color: #475569;
-            font-size: 7pt;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
           }
           .official-print-table {
             width: 100%;
             border-collapse: collapse;
             table-layout: fixed;
+            margin-top: 10px;
           }
           .official-print-table thead { display: table-header-group; }
-          .official-print-table tr {
-            break-inside: avoid;
-            page-break-inside: avoid;
-          }
+          .official-print-table tr { break-inside: avoid; page-break-inside: avoid; }
           .official-print-table th {
-            background: #e2e8f0 !important;
-            color: #334155 !important;
+            background: ${brand.softTintHex} !important;
+            color: ${brand.surfaceHex} !important;
             text-transform: uppercase;
-            font-size: 6.5pt;
+            font-size: 6.6pt;
             font-weight: 800;
-            letter-spacing: .2px;
+            letter-spacing: .4px;
             text-align: left;
+            border-bottom: 1.5pt solid ${brand.primaryHex} !important;
           }
           .official-print-table th,
           .official-print-table td {
-            border: 1px solid #cbd5e1;
-            padding: 5px;
+            border: 1px solid ${brand.borderHex};
+            padding: 5.5px;
             vertical-align: top;
             overflow-wrap: anywhere;
           }
-          .official-print-table td { font-size: 7pt; line-height: 1.25; }
-          .official-print-table tbody tr:nth-child(even) { background: #f8fafc !important; }
+          .official-print-table td { font-size: 7pt; line-height: 1.25; font-variant-numeric: tabular-nums; }
+          .official-print-table tbody tr:nth-child(even) { background: ${brand.surfaceWashHex} !important; }
           .official-print-table .col-code { width: 7%; }
           .official-print-table .col-competition { width: 16%; }
           .official-print-table .col-category { width: 9%; }
           .official-print-table .col-total { width: 8%; text-align: right; }
-          .print-code { color: #2563eb; font-weight: 800; }
-          .print-competition { font-weight: 700; }
+          .print-code { color: ${brand.primaryHex}; font-weight: 800; font-family: monospace; }
+          .print-competition { font-weight: 700; color: ${brand.surfaceHex}; }
           .print-winner strong,
           .print-winner span,
           .print-winner small { display: block; }
-          .print-winner strong { color: #111827; font-size: 7.2pt; }
+          .print-winner strong { color: ${brand.surfaceHex}; font-size: 7.2pt; }
           .print-winner span { color: #475569; margin-top: 2px; }
-          .print-winner small { color: #2563eb; margin-top: 3px; font-size: 6pt; }
+          .print-winner small { color: ${brand.primaryHex}; margin-top: 2px; font-size: 6pt; font-weight: 700; }
           .print-empty { color: #94a3b8; }
-          .print-total { text-align: right; color: #047857; font-weight: 800; }
-          .official-print-footer {
+          .print-total { text-align: right; color: ${brand.secondaryHex}; font-weight: 800; font-variant-numeric: tabular-nums; }
+          body.print-participant-awards-mode #participant-achievements-print {
+            page: admin-export-sheet;
+            display: block !important;
+            width: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: #fff !important;
+            color: ${brand.surfaceHex} !important;
+            font-family: 'Plus Jakarta Sans', 'DM Sans', Arial, Helvetica, sans-serif !important;
+            font-size: 8pt !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+          .participant-award-print-summary {
             display: flex;
             justify-content: space-between;
             gap: 12px;
-            margin-top: 10px;
-            border-top: 1px solid #cbd5e1;
-            padding-top: 5px;
-            color: #64748b;
-            font-size: 6.5pt;
+            padding: 8px 14px;
+            margin: 10px 0;
+            border: 1px solid ${brand.borderStrongHex};
+            border-left: 3pt solid ${brand.primaryHex};
+            border-radius: 8px;
+            background: ${brand.softTintHex} !important;
+            font-size: 7.5pt;
           }
-          body.print-participant-awards-mode,
-          body.print-participant-awards-mode * { visibility: hidden !important; }
-          body.print-participant-awards-mode #participant-achievements-print,
-          body.print-participant-awards-mode #participant-achievements-print * { visibility: visible !important; }
-          body.print-participant-awards-mode { background: #fff !important; }
-          body.print-participant-awards-mode #participant-achievements-print {
-            display: block !important; position: absolute !important; top: 0 !important; left: 0 !important;
-            width: 100% !important; margin: 0 !important; padding: 0 !important;
-            background: #fff !important; color: #111827 !important;
-            font-family: Arial, Helvetica, sans-serif !important; font-size: 8pt !important; z-index: 999999 !important;
-          }
-          .participant-award-print-header { border-bottom: 2px solid #1d4ed8; padding-bottom: 8px; margin-bottom: 10px; }
-          .participant-award-print-kicker { color: #1d4ed8; font-size: 7pt; font-weight: 800; letter-spacing: 1.4px; }
-          .participant-award-print-header h1 { margin: 4px 0 2px; font-size: 18pt; font-weight: 800; text-transform: uppercase; }
-          .participant-award-print-header p { margin: 0; color: #475569; font-size: 9pt; }
-          .participant-award-print-meta { display: flex; justify-content: space-between; gap: 10px; margin-top: 8px; color: #475569; font-size: 7pt; }
-          .participant-award-print-summary { display: flex; justify-content: space-between; gap: 12px; padding: 7px 9px; margin-bottom: 10px; border: 1px solid #cbd5e1; background: #f8fafc !important; font-size: 7.5pt; }
-          .participant-award-print-summary strong { font-size: 9pt; color: #111827; }
+          .participant-award-print-summary strong { font-size: 9pt; color: ${brand.surfaceHex}; font-variant-numeric: tabular-nums; }
           .participant-award-print-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
           .participant-award-print-table thead { display: table-header-group; }
           .participant-award-print-table tr { break-inside: avoid; page-break-inside: avoid; }
-          .participant-award-print-table th { background: #e2e8f0 !important; color: #334155 !important; text-transform: uppercase; font-size: 6.8pt; font-weight: 800; }
+          .participant-award-print-table th {
+            background: ${brand.softTintHex} !important;
+            color: ${brand.surfaceHex} !important;
+            text-transform: uppercase;
+            font-size: 6.8pt;
+            font-weight: 800;
+            letter-spacing: 0.3px;
+            border-bottom: 1.5pt solid ${brand.primaryHex} !important;
+          }
           .participant-award-print-table th,
-          .participant-award-print-table td { border: 1px solid #cbd5e1; padding: 5px 6px; vertical-align: middle; overflow-wrap: anywhere; }
-          .participant-award-print-table td { font-size: 7.5pt; line-height: 1.2; }
-          .participant-award-print-table tbody tr:nth-child(even) { background: #f8fafc !important; }
+          .participant-award-print-table td { border: 1px solid ${brand.borderHex}; padding: 5px 6px; vertical-align: middle; overflow-wrap: anywhere; }
+          .participant-award-print-table td { font-size: 7.5pt; line-height: 1.2; font-variant-numeric: tabular-nums; }
+          .participant-award-print-table tbody tr:nth-child(even) { background: ${brand.surfaceWashHex} !important; }
           .participant-award-print-table th:nth-child(1) { width: 5%; }
           .participant-award-print-table th:nth-child(2) { width: 9%; }
           .participant-award-print-table th:nth-child(3) { width: 28%; }
@@ -1098,14 +1155,15 @@ export default function ExportManagementPage() {
           .participant-award-print-table th:nth-child(n+5) { width: 8.5%; text-align: center; }
           .participant-award-print-table td:nth-child(n+5) { text-align: center; font-weight: 700; }
           .participant-award-print-table td small { display: block; color: #64748b; margin-top: 2px; font-size: 6.5pt; }
-          .award-print-bib { color: #1d4ed8; font-family: monospace; font-weight: 800; }
+          .award-print-bib { color: ${brand.primaryHex}; font-family: monospace; font-weight: 800; }
           .award-print-count { color: #334155; }
-          .award-print-total { color: #111827; font-weight: 900; }
-          .participant-award-print-table tfoot th { border-top: 2px solid #94a3b8; font-size: 7.5pt; }
+          .award-print-total { color: ${brand.surfaceHex}; font-weight: 900; }
+          .participant-award-print-table tfoot th { border-top: 2px solid ${brand.borderStrongHex}; font-size: 7.5pt; }
           .participant-award-print-note { margin-top: 8px; color: #475569; font-size: 6.5pt; line-height: 1.3; }
-          .participant-award-print-footer { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px; border-top: 1px solid #cbd5e1; padding-top: 5px; color: #64748b; font-size: 6.5pt; }
         }
-`}</style>
+`,
+        }}
+      />
 
     </AdminLayout>
   );

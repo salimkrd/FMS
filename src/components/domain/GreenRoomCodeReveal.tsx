@@ -1,11 +1,18 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Printer, Sparkles } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { CheckCircle2, Printer, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { GroupRosterDisplay } from '@/components/domain/GroupRosterDisplay';
 import { useFest } from '@/context/FestContext';
+import {
+  evaluateCubicBezierProgress,
+  playWheelPegTick,
+  playWheelRevealChime,
+  playWheelSpinStart,
+  primeWheelAudio,
+} from '@/lib/wheelSound';
 import type { FirestoreGreenRoomAssignment } from '@/types/firestore';
 
 interface GreenRoomCodeRevealProps {
@@ -108,6 +115,13 @@ export const GreenRoomCodeReveal: React.FC<GreenRoomCodeRevealProps> = ({
   const [phase, setPhase] = useState<RevealPhase>('rolling');
   const [rotation, setRotation] = useState(0);
   const [isSpinning, setIsSpinning] = useState(false);
+  const [soundMuted, setSoundMuted] = useState(false);
+  const soundMutedRef = useRef(false);
+  const revealChimePlayedRef = useRef(false);
+
+  useEffect(() => {
+    soundMutedRef.current = soundMuted;
+  }, [soundMuted]);
 
   const wheel = useMemo(
     () => buildWheelCodes(assignment?.id || assignment?.registrationId || '', assignment?.codeLetter || 'A'),
@@ -120,6 +134,8 @@ export const GreenRoomCodeReveal: React.FC<GreenRoomCodeRevealProps> = ({
   useEffect(() => {
     if (!isOpen || !assignment) return;
 
+    revealChimePlayedRef.current = false;
+
     if (isExisting) {
       setRotation(finalRotation);
       setIsSpinning(false);
@@ -131,10 +147,46 @@ export const GreenRoomCodeReveal: React.FC<GreenRoomCodeRevealProps> = ({
     setIsSpinning(false);
     setRotation(0);
 
+    let rafId = 0;
+
     // Allow the zero-degree state to paint before starting the 5-second transition.
     const startTimer = setTimeout(() => {
       setIsSpinning(true);
       setRotation(finalRotation);
+
+      const audioCtx = soundMutedRef.current ? null : primeWheelAudio();
+      if (audioCtx && !soundMutedRef.current) {
+        playWheelSpinStart(audioCtx);
+      }
+
+      const startTime = performance.now();
+      let lastSegment = -1;
+      let lastTickAt = 0;
+
+      const tickLoop = (now: number) => {
+        const elapsed = now - startTime;
+        const t = Math.min(1, Math.max(0, elapsed / SPIN_DURATION_MS));
+        const eased = evaluateCubicBezierProgress(t, 0.08, 0.72, 0.12, 1);
+        const currentAngle = eased * finalRotation;
+        const segmentIndex = Math.floor(currentAngle / SEGMENT_ANGLE);
+
+        if (segmentIndex > lastSegment) {
+          lastSegment = segmentIndex;
+          if (!soundMutedRef.current && now - lastTickAt >= 26) {
+            const ctx = primeWheelAudio();
+            if (ctx) {
+              playWheelPegTick(ctx, eased);
+              lastTickAt = now;
+            }
+          }
+        }
+
+        if (t < 1) {
+          rafId = requestAnimationFrame(tickLoop);
+        }
+      };
+
+      rafId = requestAnimationFrame(tickLoop);
     }, 50);
 
     // Transition-end is the normal completion signal; this is a defensive fallback.
@@ -145,8 +197,19 @@ export const GreenRoomCodeReveal: React.FC<GreenRoomCodeRevealProps> = ({
     return () => {
       clearTimeout(startTimer);
       clearTimeout(fallbackTimer);
+      if (rafId) cancelAnimationFrame(rafId);
     };
   }, [isOpen, assignment?.id, assignment?.codeLetter, isExisting, finalRotation]);
+
+  useEffect(() => {
+    if (!isOpen || isExisting || phase !== 'complete' || revealChimePlayedRef.current) return;
+    revealChimePlayedRef.current = true;
+    if (soundMutedRef.current) return;
+    const ctx = primeWheelAudio();
+    if (ctx) {
+      playWheelRevealChime(ctx);
+    }
+  }, [isOpen, isExisting, phase]);
 
   if (!assignment) return null;
 
@@ -238,17 +301,47 @@ export const GreenRoomCodeReveal: React.FC<GreenRoomCodeRevealProps> = ({
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-gradient-to-b from-slate-50 to-white px-3 py-5 sm:px-5 sm:py-6">
-          <div className="mb-4 flex items-center justify-center gap-2 text-[10px] font-extrabold uppercase tracking-[0.2em] text-slate-600">
-            {phase === 'complete' ? (
-              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-            ) : (
-              <span className="h-2 w-2 animate-pulse rounded-full bg-orange-500" />
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-1 items-center justify-center gap-2 text-center text-[10px] font-extrabold uppercase tracking-[0.18em] text-slate-600">
+              {phase === 'complete' ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+              ) : (
+                <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-orange-500" />
+              )}
+              <span className="min-w-0 break-words">
+                {isExisting
+                  ? 'Previously Assigned Code'
+                  : phase === 'complete'
+                    ? 'Final Code Letter'
+                    : 'Wheel Spinning · 5 Seconds'}
+              </span>
+            </div>
+            {!isExisting && (
+              <button
+                type="button"
+                onClick={() => {
+                  const nextMuted = !soundMuted;
+                  soundMutedRef.current = nextMuted;
+                  setSoundMuted(nextMuted);
+                  if (!nextMuted) primeWheelAudio();
+                }}
+                aria-label={soundMuted ? 'Unmute spin sound' : 'Mute spin sound'}
+                title={soundMuted ? 'Unmute spin sound' : 'Mute spin sound'}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-bold text-slate-600 shadow-2xs transition hover:border-indigo-300 hover:text-indigo-700"
+              >
+                {soundMuted ? (
+                  <>
+                    <VolumeX className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                    <span className="hidden sm:inline">Muted</span>
+                  </>
+                ) : (
+                  <>
+                    <Volume2 className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
+                    <span className="hidden sm:inline">Sound</span>
+                  </>
+                )}
+              </button>
             )}
-            {isExisting
-              ? 'Previously Assigned Code'
-              : phase === 'complete'
-                ? 'Final Code Letter'
-                : 'Wheel Spinning · 5 Seconds'}
           </div>
 
           <div className="relative mx-auto aspect-square w-full max-w-[340px]">

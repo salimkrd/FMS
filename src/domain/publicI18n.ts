@@ -5,6 +5,7 @@ import {
   resolveGoogleFontFamily,
 } from '@/domain/festivalFonts';
 import {
+  DEFAULT_PUBLIC_PAGES,
   DEFAULT_PUBLIC_SECTIONS,
   SUPPORTED_FESTIVAL_LOCALES,
   isValidFestivalLocale,
@@ -14,6 +15,7 @@ import type {
   BuilderDeviceMode,
   DeviceOverrideMap,
   FestivalLocale,
+  PublicPageKey,
   PublicSectionKey,
   PublicThemeSettings,
   ResponsivePositionOverride,
@@ -46,6 +48,14 @@ export interface ColorThemePreset {
 }
 
 export const CURATED_COLOR_PRESETS: readonly ColorThemePreset[] = [
+  {
+    id: 'editorial-charcoal',
+    name: 'Editorial Charcoal & Gold',
+    primaryColor: '#B93829',
+    secondaryColor: '#C63D2F',
+    accentColor: '#E6B450',
+    surfaceColor: '#1E1B19',
+  },
   {
     id: 'royal-ruby',
     name: 'Royal Ruby & Gold',
@@ -88,42 +98,127 @@ export const CURATED_COLOR_PRESETS: readonly ColorThemePreset[] = [
   },
 ];
 
-export const PUBLIC_SECTION_LABELS: Record<PublicSectionKey, { title: string; description: string }> = {
+export interface PublicSectionMeta {
+  title: string;
+  description: string;
+  scopeKind: 'page-and-section' | 'home-section' | 'feature';
+  scopeBadge: string;
+  targetSummary: string;
+  whenOffText: string;
+}
+
+export interface PublicPageMeta {
+  title: string;
+  routeHint: string;
+  description: string;
+  whenOffText: string;
+}
+
+export const PUBLIC_PAGE_LABELS: Record<PublicPageKey, PublicPageMeta> = {
+  results: {
+    title: 'Results & Scorecards Page',
+    routeHint: '/directory & /competition/[id]',
+    description: 'Published competition results directory and individual scorecards',
+    whenOffText: 'Blocks /directory & /competition/[id] pages and removes Results from Header, Bottom Nav & Footer.',
+  },
+  championship: {
+    title: 'Team Points Page',
+    routeHint: '/championship',
+    description: 'Dedicated team standings, podium and division leaderboard page',
+    whenOffText: 'Blocks /championship page and removes Team Points from Header, Bottom Nav & Footer.',
+  },
+  schedule: {
+    title: 'Schedule & Programme Page',
+    routeHint: '/schedule',
+    description: 'Dedicated 3-tab Stages, Programs and Competitions timetable page',
+    whenOffText: 'Blocks /schedule page and removes Schedule from Header, Bottom Nav & Footer.',
+  },
+  gallery: {
+    title: 'Photo Gallery Page',
+    routeHint: '/gallery',
+    description: 'Full photo albums and lightbox showcase page',
+    whenOffText: 'Blocks /gallery page and removes Gallery from Header, More Drawer & Footer.',
+  },
+  participantLogin: {
+    title: 'Participant Portal Login',
+    routeHint: '/participant/login',
+    description: 'Participant chest-number sign-in page and top-bar CTA button',
+    whenOffText: 'Blocks /participant/login and removes Participant Login buttons from Header, More Drawer & Footer.',
+  },
+};
+
+export const PUBLIC_SECTION_LABELS: Record<PublicSectionKey, PublicSectionMeta> = {
   hero: {
     title: 'Hero Banner',
     description: 'Festival title banner, dates badge, and primary action buttons',
+    scopeKind: 'home-section',
+    scopeBadge: 'Home Section Only',
+    targetSummary: 'Home Page (Top Hero)',
+    whenOffText: 'Hides top Hero banner on Home page only.',
   },
   championship: {
-    title: 'House Championship Standings',
-    description: 'Team leaderboard rankings and points standings across public portals',
+    title: 'Home Standings Section',
+    description: "Who's leading leaderboard section on the Home page",
+    scopeKind: 'home-section',
+    scopeBadge: 'Home Section Only',
+    targetSummary: 'Home Page (Leaderboard Band) — Team Points sub-page is controlled separately above.',
+    whenOffText: 'Hides standings section on Home page only (Team Points page toggle controls /championship).',
   },
   results: {
-    title: 'Results Console & Latest Results',
-    description: 'Quick Competition Result Finder and published result scorecards',
+    title: 'Home Results Console & Latest Results',
+    description: 'Quick Competition Result Finder and Latest Results cards on Home',
+    scopeKind: 'home-section',
+    scopeBadge: 'Home Section Only',
+    targetSummary: 'Home Page (Finder & Latest Results) — Results page is controlled separately above.',
+    whenOffText: 'Hides Quick Finder & Latest Results on Home page only (Results page toggle controls /directory).',
   },
   schedule: {
-    title: 'Live & Upcoming Schedule',
-    description: 'Stage schedule cards synced from the festival timetable',
+    title: 'Home Schedule Preview Section',
+    description: 'Schedule summary band on the Home page',
+    scopeKind: 'home-section',
+    scopeBadge: 'Home Section Only',
+    targetSummary: 'Home Page (Schedule Band) — Schedule sub-page is controlled separately above.',
+    whenOffText: 'Hides Schedule preview band on Home page only (Schedule page toggle controls /schedule).',
   },
   stages: {
-    title: 'Festival Stages Showcase',
+    title: 'Themed Stages Showcase',
     description: 'Numbered editorial stage cards with theme descriptions and subtitles',
+    scopeKind: 'home-section',
+    scopeBadge: 'Home Section Only',
+    targetSummary: 'Home Page (Themed Stages Band)',
+    whenOffText: 'Hides Themed Stages showcase on Home page only.',
   },
   topScorers: {
     title: 'Individual Top Scorers',
     description: 'Top-performing participants ranked across ratified results',
+    scopeKind: 'home-section',
+    scopeBadge: 'Home Section Only',
+    targetSummary: 'Home Page (Top Scorers Band)',
+    whenOffText: 'Hides Top Scorers showcase on Home page only.',
   },
   posters: {
     title: 'Official Result Posters',
-    description: 'Released poster showcase & quick link to poster studio downloads',
+    description: 'Downloadable result poster buttons on published results & scorecards',
+    scopeKind: 'feature',
+    scopeBadge: 'Feature Action',
+    targetSummary: 'Download Poster buttons on Home, Results (/directory) & Scorecards',
+    whenOffText: 'Hides Poster Download buttons across Home, Results & Competition Scorecard.',
   },
   gallery: {
-    title: 'Festival Photo Gallery',
-    description: 'Highlights and published gallery moments preview',
+    title: 'Home Gallery Preview Section',
+    description: 'Photo grid / masonry preview band on the Home page',
+    scopeKind: 'home-section',
+    scopeBadge: 'Home Section Only',
+    targetSummary: 'Home Page (Gallery Preview Band) — Gallery page is controlled separately above.',
+    whenOffText: 'Hides Gallery preview band on Home page only (Gallery page toggle controls /gallery).',
   },
   directory: {
-    title: 'Results Directory Banner',
-    description: 'Full-archive callout banner linking to the complete directory',
+    title: 'Results Directory Callout Banner',
+    description: 'Full-archive callout banner at the bottom of the Home page',
+    scopeKind: 'home-section',
+    scopeBadge: 'Home Section Only',
+    targetSummary: 'Home Page (Bottom Directory Callout Card)',
+    whenOffText: 'Hides only the callout card at the bottom of Home page.',
   },
 };
 
@@ -132,6 +227,8 @@ export interface PublicTranslations {
   navGallery: string;
   navDirectory: string;
   navChampionship: string;
+  navSchedule: string;
+  navMore: string;
   navPosters: string;
   participantLogin: string;
   customizeTheme: string;
@@ -192,8 +289,10 @@ export const PUBLIC_I18N: Record<FestivalLocale, PublicTranslations> = {
   en: {
     navHome: 'HOME',
     navGallery: 'GALLERY',
-    navDirectory: 'RESULTS DIRECTORY',
-    navChampionship: 'TEAM CHAMPIONSHIP',
+    navDirectory: 'RESULTS',
+    navChampionship: 'TEAM POINTS',
+    navSchedule: 'SCHEDULE',
+    navMore: 'MORE',
     navPosters: 'POSTERS',
     participantLogin: 'Participant Login',
     customizeTheme: 'Customize Theme',
@@ -253,7 +352,9 @@ export const PUBLIC_I18N: Record<FestivalLocale, PublicTranslations> = {
     navHome: 'ഹോം',
     navGallery: 'ഗാലറി',
     navDirectory: 'ഫലങ്ങൾ',
-    navChampionship: 'ചാമ്പ്യൻഷിപ്പ്',
+    navChampionship: 'പോയിന്റ് നില',
+    navSchedule: 'ഷെഡ്യൂൾ',
+    navMore: 'കൂടുതൽ',
     navPosters: 'പോസ്റ്ററുകൾ',
     participantLogin: 'പാർട്ടിസിപ്പന്റ് ലോഗിൻ',
     customizeTheme: 'തീം ക്രമീകരിക്കുക',
@@ -312,8 +413,10 @@ export const PUBLIC_I18N: Record<FestivalLocale, PublicTranslations> = {
   ar: {
     navHome: 'الرئيسية',
     navGallery: 'المعرض',
-    navDirectory: 'سجل النتائج',
-    navChampionship: 'بطولة الفرق',
+    navDirectory: 'النتائج',
+    navChampionship: 'نقاط الفرق',
+    navSchedule: 'الجدول',
+    navMore: 'المزيد',
     navPosters: 'الملصقات',
     participantLogin: 'دخول المشاركين',
     customizeTheme: 'تخصيص المظهر',
@@ -443,6 +546,30 @@ export function normalizePublicSections(
   };
 }
 
+export function isPublicPageVisible(
+  theme: Pick<PublicThemeSettings, 'showHouseChampionshipLeaderboard' | 'publicPages'>,
+  page: PublicPageKey
+): boolean {
+  const explicit = theme.publicPages?.[page];
+  if (typeof explicit === 'boolean') return explicit;
+  if (page === 'championship' && theme.showHouseChampionshipLeaderboard === false) {
+    return false;
+  }
+  return DEFAULT_PUBLIC_PAGES[page];
+}
+
+export function normalizePublicPages(
+  theme: Pick<PublicThemeSettings, 'showHouseChampionshipLeaderboard' | 'publicPages'>
+): Record<PublicPageKey, boolean> {
+  return {
+    results: isPublicPageVisible(theme, 'results'),
+    championship: isPublicPageVisible(theme, 'championship'),
+    schedule: isPublicPageVisible(theme, 'schedule'),
+    gallery: isPublicPageVisible(theme, 'gallery'),
+    participantLogin: isPublicPageVisible(theme, 'participantLogin'),
+  };
+}
+
 function parseHexRgb(hex: string, fallback: [number, number, number]): [number, number, number] {
   if (!isValidHexColor(hex)) return fallback;
   let clean = hex.trim().slice(1);
@@ -506,64 +633,109 @@ export interface CanvaThemeTemplate {
     Partial<Omit<PublicThemeSettings, 'publicSections'>>;
 }
 
+export const EDITORIAL_2026_THEME_PATCH: CanvaThemeTemplate['patch'] = {
+  primaryColor: '#B93829',
+  secondaryColor: '#C63D2F',
+  accentColor: '#E6B450',
+  surfaceColor: '#1E1B19',
+  textColor: '#F4EFE6',
+  mutedTextColor: '#BDB4A6',
+  cardBgColor: '#272320',
+  cardTextColor: '#F4EFE6',
+  cardBorderColor: '#3B3530',
+  sectionHeadingColor: '#F4EFE6',
+  sectionBodyColor: '#BDB4A6',
+  navStyle: 'transparent-overlay',
+  navTextColor: '#F4EFE6',
+  navActiveColor: '#E6B450',
+  navCtaBgColor: '#C63D2F',
+  navCtaTextColor: '#FFFDF8',
+  heroTitleColor: '#FFFDF8',
+  heroTaglineColor: '#E6B450',
+  heroBodyColor: '#E5DDD1',
+  heroAccentGradientFrom: '#4D8F63',
+  heroAccentGradientTo: '#E6B450',
+  heroPrimaryCtaBgColor: '#C63D2F',
+  heroPrimaryCtaTextColor: '#FFFDF8',
+  heroSecondaryCtaTextColor: '#F4EFE6',
+  heroSecondaryCtaBorderColor: '#4A433D',
+  heroSecondaryCtaVariant: 'hand-drawn',
+  heroHeightMode: 'fullscreen',
+  heroNoiseTexture: true,
+  heroBackdropStyle: 'gradient',
+  heroOverlayColor: '#1C1917',
+  heroOverlayOpacity: 65,
+  backgroundStyle: 'festive-aurora',
+  cardStyle: 'bordered',
+  containerMode: 'full-bleed',
+  heroLayout: 'split',
+  containerRadius: 'rounded',
+  containerBorderStyle: 'subtle',
+  galleryLayout: 'masonry',
+  footerBgColor: '#141210',
+  footerTextColor: '#EDE6DB',
+  footerAccentColor: '#E6B450',
+  sectionStyles: {
+    championship: {
+      backgroundColor: '#19203A',
+      gradientEndColor: '#101424',
+      cardBgColor: '#161D34',
+      cardBorderColor: '#2E3B63',
+      accentColor: '#E6B450',
+    },
+    results: {
+      backgroundColor: '#1E1B19',
+      gradientEndColor: '#161412',
+      cardBgColor: '#25211E',
+      cardBorderColor: '#3A342F',
+      textColor: '#F4EFE6',
+      mutedTextColor: '#BDB4A6',
+      accentColor: '#E6B450',
+    },
+    stages: {
+      backgroundColor: '#381717',
+      gradientEndColor: '#200D0E',
+      cardBgColor: '#2B1112',
+      cardBorderColor: '#69342B',
+      accentColor: '#E6B450',
+    },
+    schedule: {
+      backgroundColor: '#1B231E',
+      gradientEndColor: '#141A16',
+      cardBgColor: '#212B25',
+      cardBorderColor: '#334239',
+      accentColor: '#E6B450',
+    },
+    topScorers: {
+      backgroundColor: '#1C2029',
+      gradientEndColor: '#13161D',
+      cardBgColor: '#232834',
+      cardBorderColor: '#343C4E',
+      accentColor: '#E6B450',
+    },
+    gallery: {
+      backgroundColor: '#26201A',
+      gradientEndColor: '#1A1714',
+      cardBgColor: '#2B241E',
+      cardBorderColor: '#42382E',
+      accentColor: '#E6B450',
+    },
+    directory: {
+      backgroundColor: '#1E1B19',
+      gradientEndColor: '#141210',
+      cardBgColor: '#26221F',
+      cardBorderColor: '#4A3E33',
+      accentColor: '#E6B450',
+    },
+  },
+};
+
 export const CANVA_THEME_TEMPLATES: readonly CanvaThemeTemplate[] = [
   {
     id: 'editorial-sahityotsav',
-    name: 'Editorial Dark Heritage',
-    description: 'Sahityotsav-style charcoal hero, transparent nav, gold/emerald tones & masonry gallery',
-    patch: {
-      primaryColor: '#B93829',
-      secondaryColor: '#D97706',
-      accentColor: '#FDBC5C',
-      surfaceColor: '#1E1B19',
-      textColor: '#F5EFE6',
-      mutedTextColor: '#C5BBAE',
-      navStyle: 'transparent-overlay',
-      navTextColor: '#EFE7DA',
-      navActiveColor: '#FDBC5C',
-      navCtaBgColor: '#B93829',
-      navCtaTextColor: '#FFF8EE',
-      heroTitleColor: '#FFFDF8',
-      heroTaglineColor: '#FDBC5C',
-      heroBodyColor: '#E5DDD1',
-      heroPrimaryCtaBgColor: '#B93829',
-      heroPrimaryCtaTextColor: '#FFFDF8',
-      heroSecondaryCtaTextColor: '#F5EFE6',
-      heroSecondaryCtaVariant: 'hand-drawn',
-      heroHeightMode: 'fullscreen',
-      heroNoiseTexture: true,
-      heroBackdropStyle: 'gradient',
-      heroOverlayColor: '#1C1917',
-      heroOverlayOpacity: 72,
-      backgroundStyle: 'festive-aurora',
-      cardStyle: 'bordered',
-      containerMode: 'full-bleed',
-      heroLayout: 'split',
-      containerRadius: 'sharp',
-      containerBorderStyle: 'subtle',
-      galleryLayout: 'masonry',
-      footerBgColor: '#141210',
-      footerTextColor: '#EDE6DB',
-      footerAccentColor: '#FDBC5C',
-      sectionStyles: {
-        championship: {
-          backgroundColor: '#1B223C',
-          gradientEndColor: '#111629',
-          cardBgColor: '#161D34',
-          cardBorderColor: '#2E3B63',
-        },
-        stages: {
-          backgroundColor: '#3B1818',
-          gradientEndColor: '#210D0E',
-          cardBgColor: '#2E1213',
-          cardBorderColor: '#69342B',
-        },
-        gallery: {
-          backgroundColor: '#27211B',
-          gradientEndColor: '#1A1714',
-        },
-      },
-    },
+    name: 'Sahityotsav Editorial 2026',
+    description: 'Warm charcoal editorial theme, torn-edge accents, midnight navy standings & crimson stages',
+    patch: EDITORIAL_2026_THEME_PATCH,
   },
   {
     id: 'crisp-light-festival',
@@ -1106,5 +1278,104 @@ export function resolveHeroThemeForDevice(
     textOffsetX: devCfg?.heroTextOffsetX ?? theme.heroTextOffsetX ?? 0,
     textOffsetY: devCfg?.heroTextOffsetY ?? theme.heroTextOffsetY ?? 0,
     textZIndex: devCfg?.heroTextZIndex ?? theme.heroTextZIndex ?? 10,
+  };
+}
+
+export interface ResolvedParticipantCtaAppearance {
+  styleMode: 'solid' | 'outline' | 'glass' | 'soft';
+  shapeMode: 'default' | 'pill' | 'rounded' | 'square';
+  displayMode: 'icon-and-label' | 'icon-only';
+  showDesktopLabel: boolean;
+  shapeClass: string;
+  previewShapeClass: string;
+  defaultFillHex: string;
+  defaultTextHex: string;
+  defaultBorderHex: string;
+  inlineStyle: CSSProperties;
+}
+
+/**
+ * Single source of truth for the Header Participant Login CTA across both live PublicLayout and Theme Builder preview.
+ */
+export function resolveParticipantCtaAppearance(
+  theme: Partial<PublicThemeSettings>
+): ResolvedParticipantCtaAppearance {
+  const secondary = isValidHexColor(theme.secondaryColor) ? theme.secondaryColor.trim() : '#BA1912';
+  const accent = isValidHexColor(theme.accentColor) ? theme.accentColor.trim() : '#FDBF0F';
+  const navText = isValidHexColor(theme.navTextColor) ? theme.navTextColor.trim() : '#F2F3E6';
+
+  const ctaBaseBg = isValidHexColor(theme.navCtaBgColor) ? theme.navCtaBgColor.trim() : secondary;
+  const customText = isValidHexColor(theme.navCtaTextColor) ? theme.navCtaTextColor.trim() : '';
+  const customBorder = isValidHexColor(theme.navCtaBorderColor) ? theme.navCtaBorderColor.trim() : '';
+
+  const styleMode = theme.navCtaStyle || 'solid';
+  const shapeMode = theme.navCtaShape || 'default';
+  const displayMode = theme.navCtaDisplay || 'icon-and-label';
+  const showDesktopLabel = displayMode !== 'icon-only';
+
+  const shapeClass =
+    shapeMode === 'pill'
+      ? 'rounded-full'
+      : shapeMode === 'rounded'
+        ? 'rounded-lg'
+        : shapeMode === 'square'
+          ? 'rounded-sm'
+          : showDesktopLabel
+            ? 'rounded-full lg:rounded-md'
+            : 'rounded-full';
+
+  const previewShapeClass =
+    shapeMode === 'pill'
+      ? 'rounded-full'
+      : shapeMode === 'rounded'
+        ? 'rounded-lg'
+        : shapeMode === 'square'
+          ? 'rounded-sm'
+          : 'rounded-md';
+
+  const bgRgb = hexToRgbChannels(ctaBaseBg, '186, 25, 18');
+
+  let backgroundColor = ctaBaseBg;
+  let color = customText || contrastTextColor(ctaBaseBg);
+  let borderColor = customBorder || 'transparent';
+  let borderWidth = customBorder ? '1px' : '0px';
+  let backdropFilter: string | undefined;
+
+  if (styleMode === 'outline') {
+    backgroundColor = 'transparent';
+    color = customText || customBorder || ctaBaseBg;
+    borderColor = customBorder || ctaBaseBg;
+    borderWidth = '1.5px';
+  } else if (styleMode === 'soft') {
+    backgroundColor = `rgba(${bgRgb}, 0.16)`;
+    color = customText || ctaBaseBg;
+    borderColor = customBorder || `rgba(${bgRgb}, 0.45)`;
+    borderWidth = '1px';
+  } else if (styleMode === 'glass') {
+    backgroundColor = 'rgba(255, 255, 255, 0.12)';
+    color = customText || navText;
+    borderColor = customBorder || 'rgba(255, 255, 255, 0.28)';
+    borderWidth = '1px';
+    backdropFilter = 'blur(10px)';
+  }
+
+  return {
+    styleMode,
+    shapeMode,
+    displayMode,
+    showDesktopLabel,
+    shapeClass,
+    previewShapeClass,
+    defaultFillHex: ctaBaseBg,
+    defaultTextHex: color,
+    defaultBorderHex: isValidHexColor(borderColor) ? borderColor : accent,
+    inlineStyle: {
+      backgroundColor,
+      color,
+      borderColor,
+      borderWidth,
+      borderStyle: borderWidth === '0px' ? 'none' : 'solid',
+      ...(backdropFilter ? { backdropFilter } : {}),
+    },
   };
 }

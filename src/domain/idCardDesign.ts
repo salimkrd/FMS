@@ -1,5 +1,9 @@
+import type { PublicThemeSettings } from '@/types/fest';
+import { isValidHexColor } from '@/domain/platformConfig';
+import { getContrastTextHex, mixHex, normalizeHex6 } from '@/domain/printBranding';
+
 /**
- * Official INSPIRATH Participant ID Card geometry.
+ * Official Participant ID Card geometry.
  * Exact physical size: 74 × 105 mm, portrait.
  */
 export const ID_CARD_DIMENSIONS = {
@@ -24,6 +28,148 @@ export const ID_CARD_COLORS = {
   cardBgWhite: '#FFFFFF',
   footerRed: '#A51F22',
 } as const;
+
+export interface IdCardPalette {
+  headerStart: string;
+  headerEnd: string;
+  starburst: string;
+  nameHighlight: string;
+  headerText: string;
+  footerStrip: string;
+  cardBg: string;
+  detailsText: string;
+  qrBorder: string;
+}
+
+export interface IdCardColorPresetMeta {
+  id: NonNullable<PublicThemeSettings['idCardPreset']>;
+  label: string;
+  headerColor: string;
+  accentColor: string;
+  footerColor: string;
+  cardBgColor: string;
+}
+
+export const ID_CARD_COLOR_PRESETS: readonly IdCardColorPresetMeta[] = [
+  {
+    id: 'crimson',
+    label: 'Classic Crimson',
+    headerColor: '#9E1B1E',
+    accentColor: '#FBBF24',
+    footerColor: '#A51F22',
+    cardBgColor: '#FFFFFF',
+  },
+  {
+    id: 'match-theme',
+    label: 'Match Festival Theme',
+    headerColor: '#86152C',
+    accentColor: '#FDBF0F',
+    footerColor: '#86152C',
+    cardBgColor: '#FFFFFF',
+  },
+  {
+    id: 'emerald',
+    label: 'Emerald & Gold',
+    headerColor: '#065F46',
+    accentColor: '#FBBF24',
+    footerColor: '#064E3B',
+    cardBgColor: '#FFFFFF',
+  },
+  {
+    id: 'sapphire',
+    label: 'Royal Sapphire',
+    headerColor: '#1E3A8A',
+    accentColor: '#F59E0B',
+    footerColor: '#172554',
+    cardBgColor: '#FFFFFF',
+  },
+  {
+    id: 'plum',
+    label: 'Imperial Plum',
+    headerColor: '#581C87',
+    accentColor: '#FB7185',
+    footerColor: '#4C1D95',
+    cardBgColor: '#FFFFFF',
+  },
+  {
+    id: 'obsidian',
+    label: 'Obsidian & Amber',
+    headerColor: '#18181B',
+    accentColor: '#FBBF24',
+    footerColor: '#27272A',
+    cardBgColor: '#FFFFFF',
+  },
+];
+
+/** Resolves the effective SVG/PNG/Print ID Card color palette from festival theme & overrides. */
+export function resolveIdCardPalette(theme?: Partial<PublicThemeSettings> | null): IdCardPalette {
+  const preset = theme?.idCardPreset;
+  const hasCustomHex =
+    isValidHexColor(theme?.idCardHeaderColor) ||
+    isValidHexColor(theme?.idCardAccentColor) ||
+    isValidHexColor(theme?.idCardFooterColor) ||
+    isValidHexColor(theme?.idCardBgColor);
+
+  if ((!preset || preset === 'crimson') && !hasCustomHex) {
+    return {
+      headerStart: ID_CARD_COLORS.headerRedGradientStart,
+      headerEnd: ID_CARD_COLORS.headerRedGradientEnd,
+      starburst: ID_CARD_COLORS.starburstAmber,
+      nameHighlight: ID_CARD_COLORS.nameYellow,
+      headerText: ID_CARD_COLORS.textWhite,
+      footerStrip: ID_CARD_COLORS.footerRed,
+      cardBg: ID_CARD_COLORS.cardBgWhite,
+      detailsText: ID_CARD_COLORS.textBlack,
+      qrBorder: ID_CARD_COLORS.qrBorderBlack,
+    };
+  }
+
+  let baseHeader: string = ID_CARD_COLORS.headerRed;
+  let baseAccent: string = ID_CARD_COLORS.nameYellow;
+  let baseFooter: string = ID_CARD_COLORS.footerRed;
+  let baseCardBg: string = ID_CARD_COLORS.cardBgWhite;
+
+  if (preset === 'match-theme') {
+    baseHeader = normalizeHex6(theme?.primaryColor, '#86152C');
+    baseAccent = normalizeHex6(theme?.accentColor, '#FDBF0F');
+    baseFooter = normalizeHex6(theme?.secondaryColor || theme?.primaryColor, baseHeader);
+  } else if (preset && preset !== 'custom') {
+    const found = ID_CARD_COLOR_PRESETS.find(p => p.id === preset);
+    if (found) {
+      baseHeader = found.headerColor;
+      baseAccent = found.accentColor;
+      baseFooter = found.footerColor;
+      baseCardBg = found.cardBgColor;
+    }
+  }
+
+  const headerColor = isValidHexColor(theme?.idCardHeaderColor)
+    ? normalizeHex6(theme?.idCardHeaderColor, baseHeader)
+    : baseHeader;
+  const accentColor = isValidHexColor(theme?.idCardAccentColor)
+    ? normalizeHex6(theme?.idCardAccentColor, baseAccent)
+    : baseAccent;
+  const footerColor = isValidHexColor(theme?.idCardFooterColor)
+    ? normalizeHex6(theme?.idCardFooterColor, headerColor)
+    : preset === 'custom' || isValidHexColor(theme?.idCardHeaderColor)
+      ? headerColor
+      : baseFooter;
+  const cardBg = isValidHexColor(theme?.idCardBgColor)
+    ? normalizeHex6(theme?.idCardBgColor, baseCardBg)
+    : baseCardBg;
+
+  return {
+    headerStart: mixHex(headerColor, '#FFFFFF', 0.9),
+    headerEnd: mixHex(headerColor, '#000000', 0.86),
+    starburst: accentColor,
+    nameHighlight: accentColor,
+    headerText: getContrastTextHex(headerColor, '#111827', '#FFFFFF'),
+    footerStrip: footerColor,
+    cardBg,
+    detailsText: getContrastTextHex(cardBg, '#111827', '#F8FAFC'),
+    qrBorder: ID_CARD_COLORS.qrBorderBlack,
+  };
+}
 
 /**
  * One canonical coordinate map used by SVG Preview, PNG Download and Print.

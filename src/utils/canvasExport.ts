@@ -7,7 +7,7 @@ import { CompetitionResult, Participant, PublicThemeSettings, PosterConfig } fro
 import QRCode from 'qrcode';
 import { loadPosterFonts } from '@/domain/posterFonts';
 import { getParticipantInitials } from '@/components/domain/ParticipantPhoto';
-import { ID_CARD_DIMENSIONS } from '@/domain/idCardDesign';
+import { ID_CARD_DIMENSIONS, type IdCardPalette } from '@/domain/idCardDesign';
 import { extractIdCardData, buildIdCardSvg, type IdCardAssets } from '@/domain/idCardSvg';
 
 /**
@@ -80,7 +80,7 @@ export async function exportPosterAsPng(
  */
 export async function exportDigitalIdAsPng(
   participant: Participant,
-  festivalName: string = 'SAHITHYOLSAV 2025',
+  festivalName: string = 'Festival',
   options?: {
     token?: string;
     qrPayload?: string;
@@ -89,6 +89,8 @@ export async function exportDigitalIdAsPng(
     festivalNameFont?: string;
     institutionName?: string;
     registeredCompetitionsCount?: number;
+    theme?: Partial<PublicThemeSettings> | null;
+    palette?: IdCardPalette;
   }
 ): Promise<void> {
   if (typeof window === 'undefined') return;
@@ -133,6 +135,8 @@ export async function exportDigitalIdAsPng(
     festivalName,
     institutionName: options?.institutionName,
     festivalNameFont: options?.festivalNameFont,
+    theme: options?.theme,
+    palette: options?.palette,
     ...(options?.registeredCompetitionsCount !== undefined
       ? { registeredCompetitionsCount: options.registeredCompetitionsCount }
       : {})
@@ -147,6 +151,13 @@ export async function exportDigitalIdAsPng(
   const svgMarkup = buildIdCardSvg(cardData, assets);
 
   // 4. Await document fonts if available in browser
+  if (typeof document !== 'undefined' && Boolean(document.head)) {
+    try {
+      await loadPosterFonts(['Sora', options?.festivalNameFont].filter((f): f is string => Boolean(f)));
+    } catch {
+      /* Fallback system fonts if font loading fails */
+    }
+  }
   if (typeof document !== 'undefined' && document.fonts?.ready) {
     try {
       await document.fonts.ready;

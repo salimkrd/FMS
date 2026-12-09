@@ -11,6 +11,7 @@ import { Select } from '@/components/ui/Select';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { Plus, Search, Edit2, Trash2, CalendarDays, Clock, MapPin, CheckCircle2, FileDown, AlertCircle, RefreshCw, X, CalendarClock, Timer, ListFilter } from 'lucide-react';
+import { drawPdfFestivalBanner, drawPdfFestivalFooter, resolvePrintBrand } from '@/domain/printBranding';
 
 const getTimeMinutes = (value: string): number => {
   const match = value.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
@@ -236,11 +237,11 @@ export default function SchedulePage() {
       return;
     }
 
+    const brand = resolvePrintBrand(theme);
     const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
     const pageWidth = doc.internal.pageSize.getWidth();
     const pageHeight = doc.internal.pageSize.getHeight();
     const margin = 26;
-    const tableWidth = pageWidth - margin * 2;
     const generatedDate = new Date().toLocaleDateString('en-GB');
     const columns: {
       label: string;
@@ -259,44 +260,33 @@ export default function SchedulePage() {
     ];
 
     const drawPageHeader = (): number => {
-      doc.setFillColor(37, 99, 235);
-      doc.rect(0, 0, pageWidth, 64, 'F');
+      drawPdfFestivalBanner(doc, brand, {
+        pageWidth,
+        margin,
+        subtitle: brand.institutionName || 'Official Competition Timetable',
+        generatedLabel: 'Generated: ' + generatedDate,
+        bannerHeight: 62,
+      });
 
-      const festivalName = (theme.festivalName || 'Festival').toUpperCase();
-      doc.setFont('helvetica', 'bold');
-      let titleSize = 15;
-      doc.setFontSize(titleSize);
-      while (doc.getTextWidth(festivalName) > tableWidth - 175 && titleSize > 9) {
-        titleSize -= 0.5;
-        doc.setFontSize(titleSize);
-      }
-      doc.setTextColor(255, 255, 255);
-      doc.text(festivalName, margin, 27);
-
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8.5);
-      doc.text(theme.institutionName || 'Official Competition Timetable', margin, 45);
-      doc.text('Generated: ' + generatedDate, pageWidth - margin, 45, { align: 'right' });
-
-      doc.setTextColor(17, 24, 39);
+      doc.setTextColor(...brand.surfaceRgb);
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(11);
       doc.text('COMPETITION SCHEDULE', margin, 86);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8);
-      doc.setTextColor(82, 96, 112);
-      doc.text(String(sortedSchedules.length) + ' schedule entries | Chronological order | Current filters applied', margin, 101);
+      doc.setTextColor(71, 85, 105);
+      doc.text(String(sortedSchedules.length) + ' schedule entries  ·  Chronological order  ·  Active filters applied', margin, 101);
 
       let x = margin;
       const tableTop = 115;
       const headerHeight = 23;
       columns.forEach(column => {
-        doc.setFillColor(241, 245, 249);
-        doc.setDrawColor(203, 213, 225);
+        doc.setFillColor(...brand.softTintRgb);
+        doc.setDrawColor(...brand.borderStrongRgb);
         doc.rect(x, tableTop, column.width, headerHeight, 'FD');
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(7.4);
-        doc.setTextColor(51, 65, 85);
+        doc.setTextColor(...brand.surfaceRgb);
         const textX = column.align === 'center' ? x + column.width / 2 :
           column.align === 'right' ? x + column.width - 5 : x + 5;
         doc.text(column.label, textX, tableTop + 14, {
@@ -304,16 +294,20 @@ export default function SchedulePage() {
         });
         x += column.width;
       });
+      doc.setDrawColor(...brand.primaryRgb);
+      doc.setLineWidth(1.5);
+      doc.line(margin, tableTop + headerHeight, pageWidth - margin, tableTop + headerHeight);
+      doc.setLineWidth(0.5);
       return tableTop + headerHeight;
     };
 
     let y = drawPageHeader();
     sortedSchedules.forEach((slot, index) => {
-      doc.setFont('helvetica', index % 8 === 0 ? 'bold' : 'normal');
       doc.setFontSize(8);
-      const cellLines = columns.map(column =>
-        doc.splitTextToSize(column.value(slot, index), column.width - 10) as string[]
-      );
+      const cellLines = columns.map((column, colIdx) => {
+        doc.setFont('helvetica', colIdx === 1 ? 'bold' : 'normal');
+        return doc.splitTextToSize(column.value(slot, index), column.width - 10) as string[];
+      });
       const maxLines = Math.max(1, ...cellLines.map(lines => lines.length));
       const rowHeight = Math.max(25, maxLines * 10 + 8);
 
@@ -324,12 +318,15 @@ export default function SchedulePage() {
 
       let x = margin;
       columns.forEach((column, columnIndex) => {
-        doc.setFillColor(index % 2 === 0 ? 255 : 248, index % 2 === 0 ? 255 : 250, index % 2 === 0 ? 255 : 252);
-        doc.setDrawColor(226, 232, 240);
+        const fillRgb = index % 2 === 0 ? ([255, 255, 255] as [number, number, number]) : brand.surfaceWashRgb;
+        doc.setFillColor(...fillRgb);
+        doc.setDrawColor(...brand.borderRgb);
         doc.rect(x, y, column.width, rowHeight, 'FD');
         doc.setFont('helvetica', columnIndex === 1 ? 'bold' : 'normal');
         doc.setFontSize(8);
-        doc.setTextColor(columnIndex === 1 ? 17 : 51, columnIndex === 1 ? 24 : 65, columnIndex === 1 ? 39 : 85);
+        if (columnIndex === 1) doc.setTextColor(...brand.surfaceRgb);
+        else if (columnIndex === 0) doc.setTextColor(...brand.primaryRgb);
+        else doc.setTextColor(51, 65, 85);
         const lines = cellLines[columnIndex];
         const textY = y + Math.max(8, (rowHeight - lines.length * 9) / 2 + 7);
         const textX = column.align === 'center' ? x + column.width / 2 :
@@ -343,16 +340,17 @@ export default function SchedulePage() {
     const totalPages = doc.getNumberOfPages();
     for (let page = 1; page <= totalPages; page += 1) {
       doc.setPage(page);
-      doc.setDrawColor(203, 213, 225);
-      doc.line(margin, pageHeight - 27, pageWidth - margin, pageHeight - 27);
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7);
-      doc.setTextColor(100, 116, 139);
-      doc.text('Festival Schedule | A4 Landscape', margin, pageHeight - 13);
-      doc.text('Page ' + page + ' of ' + totalPages, pageWidth - margin, pageHeight - 13, { align: 'right' });
+      drawPdfFestivalFooter(doc, brand, {
+        page,
+        totalPages,
+        margin,
+        pageWidth,
+        pageHeight,
+        contextLabel: 'Festival Schedule',
+      });
     }
 
-    const safeName = (theme.festivalName || 'Festival').trim().replace(/[^\w-]+/g, '_').replace(/^_+|_+$/g, '') || 'Festival';
+    const safeName = brand.festivalName.replace(/[^\w-]+/g, '_').replace(/^_+|_+$/g, '') || 'Festival';
     doc.save(safeName + '_Competition_Schedule_A4.pdf');
   };
 
@@ -449,7 +447,7 @@ export default function SchedulePage() {
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 xl:grid-cols-4">
           {[
             { label: 'Total slots', value: schedules.length, icon: CalendarClock, tone: 'bg-blue-50 text-blue-700' },
             { label: 'Live now', value: liveCount, icon: Timer, tone: 'bg-red-50 text-red-700' },
@@ -475,12 +473,12 @@ export default function SchedulePage() {
 
         <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
           <div className="border-b border-slate-200 p-4 sm:p-5">
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <div>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
                 <h2 className="text-base font-bold text-slate-950">Master timetable</h2>
                 <p className="mt-0.5 text-xs text-slate-500">Search and filter by stage or performance status.</p>
               </div>
-              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold tabular-nums text-slate-600">
+              <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold tabular-nums text-slate-600">
                 {filteredSchedules.length} of {schedules.length}
               </span>
             </div>

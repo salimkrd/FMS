@@ -27,6 +27,9 @@ import {
   buildThemeCssVariables,
   buildWidgetAnimationStyle,
   deriveSurfaceFromPrimary,
+  isPublicPageVisible,
+  isPublicSectionVisible,
+  resolveParticipantCtaAppearance,
   resolveWidgetLocalizedText,
 } from '@/domain/publicI18n';
 import { resolveActiveSocialLinks } from '@/components/layout/SocialMediaIcons';
@@ -220,7 +223,10 @@ describe('Elementor Theme Builder Domain & UI Boundaries', () => {
   it('gates Fest Admin Theme Builder via Super Admin toggle and supports Fest Admin routes directly above Media', () => {
     const root = process.cwd();
     const adminLayout = fs.readFileSync(path.join(root, 'src/components/layout/AdminLayout.tsx'), 'utf8');
-    expect(adminLayout).not.toContain('/super-admin');
+    const navGroupsSection = adminLayout.slice(adminLayout.indexOf('const navGroups'), adminLayout.indexOf('useEffect('));
+    expect(navGroupsSection).not.toContain('/super-admin');
+    expect(adminLayout).toContain("userRole === 'SUPER_ADMIN'");
+    expect(adminLayout).toContain('Return to Super Admin');
     expect(adminLayout).toContain('themeBuilderEnabled');
     const themeBuilderIdx = adminLayout.indexOf('`${adminBase}/theme-builder`');
     const mediaIdx = adminLayout.indexOf('`${adminBase}/media`');
@@ -969,5 +975,158 @@ describe('Header & Footer Festival Name PNG or Text+Font Mode', () => {
     expect(ribbonSrc).toContain('rotate(${angleDeg}deg)');
     expect(builderSrc).toContain('Strip Tilt / Angle');
     expect(publicSrc).toContain('hasCustomRibbonTilt');
+  });
+
+  it('validates independent publicPages switches, Header/Footer custom links, and Footer copyright text', () => {
+    const validated = validatePublicThemePatch({
+      footerCopyrightText: '  © 2026 Crescent Arts Festival. All rights reserved.  ',
+      headerCustomLinks: [
+        { id: 'h-1', label: '  Rules PDF  ', href: 'https://example.com/rules.pdf', openInNewTab: true },
+        { id: 'h-empty', label: '   ', href: '   ' },
+      ],
+      footerCustomLinks: [
+        { id: 'f-1', label: 'Venue Map', href: '/public/schedule', openInNewTab: false },
+        { id: 'f-2', label: 'Stages', href: '#stages' },
+      ],
+      publicPages: {
+        results: false,
+        championship: true,
+        schedule: false,
+        gallery: true,
+        participantLogin: false,
+      },
+      publicSections: {
+        results: true,
+        championship: false,
+        schedule: true,
+      },
+    });
+
+    expect(validated.footerCopyrightText).toBe('© 2026 Crescent Arts Festival. All rights reserved.');
+    expect(validated.headerCustomLinks).toEqual([
+      { id: 'h-1', label: 'Rules PDF', href: 'https://example.com/rules.pdf', openInNewTab: true },
+    ]);
+    expect(validated.footerCustomLinks).toEqual([
+      { id: 'f-1', label: 'Venue Map', href: '/public/schedule' },
+      { id: 'f-2', label: 'Stages', href: '#stages' },
+    ]);
+    expect(validated.publicPages).toEqual({
+      results: false,
+      championship: true,
+      schedule: false,
+      gallery: true,
+      participantLogin: false,
+    });
+
+    expect(() =>
+      validatePublicThemePatch({
+        headerCustomLinks: [{ id: 'missing-label', label: '   ', href: '#schedule' }],
+      })
+    ).toThrow();
+    expect(() =>
+      validatePublicThemePatch({
+        headerCustomLinks: [{ id: 'bad', label: 'XSS', href: 'javascript:alert(1)' }],
+      })
+    ).toThrow();
+    const capped = validatePublicThemePatch({
+      footerCustomLinks: [
+        { id: '1', label: 'A', href: '#1' },
+        { id: '2', label: 'B', href: '#2' },
+        { id: '3', label: 'C', href: '#3' },
+        { id: '4', label: 'D', href: '#4' },
+        { id: '5', label: 'E', href: '#5' },
+        { id: '6', label: 'F', href: '#6' },
+        { id: '7', label: 'G', href: '#7' },
+      ],
+    });
+    expect(capped.footerCustomLinks).toHaveLength(6);
+
+    // Independence check: Home section vs dedicated Sub-Page
+    expect(isPublicSectionVisible(validated, 'results')).toBe(true);
+    expect(isPublicPageVisible(validated, 'results')).toBe(false);
+    expect(isPublicSectionVisible(validated, 'schedule')).toBe(true);
+    expect(isPublicPageVisible(validated, 'schedule')).toBe(false);
+    expect(isPublicSectionVisible(validated, 'championship')).toBe(false);
+    expect(isPublicPageVisible(validated, 'championship')).toBe(true);
+    expect(isPublicPageVisible(validated, 'participantLogin')).toBe(false);
+  });
+
+  it('enforces sub-page ON/OFF states on every route and exposes separate Theme Builder toggles + Header/Footer controls', () => {
+    const root = process.cwd();
+    const builderSrc = fs.readFileSync(path.join(root, 'src/components/domain/ElementorThemeBuilder.tsx'), 'utf8');
+    const layoutSrc = fs.readFileSync(path.join(root, 'src/components/layout/PublicLayout.tsx'), 'utf8');
+    const footerSrc = fs.readFileSync(path.join(root, 'src/components/layout/PublicFooter.tsx'), 'utf8');
+    const disabledStateSrc = fs.readFileSync(path.join(root, 'src/components/layout/PublicPageDisabledState.tsx'), 'utf8');
+
+    expect(builderSrc).toContain('Public Sub-Pages &amp; Navigation (ON/OFF)');
+    expect(builderSrc).toContain('Home Page Sections (ON/OFF)');
+    expect(builderSrc).toContain('Footer-Only PNG Override');
+    expect(builderSrc).toContain('Header Custom Navigation Links');
+    expect(builderSrc).toContain('Footer Custom Links');
+    expect(builderSrc).toContain('Footer Copyright Text');
+
+    expect(layoutSrc).toContain("isPublicPageVisible(theme, 'results')");
+    expect(layoutSrc).toContain("isPublicPageVisible(theme, 'participantLogin')");
+    expect(layoutSrc).toContain('headerCustomLinks');
+
+    expect(footerSrc).toContain("isPublicPageVisible(theme, 'results')");
+    expect(footerSrc).toContain("isPublicPageVisible(theme, 'participantLogin')");
+    expect(footerSrc).toContain('footerCustomLinks');
+    expect(footerSrc).toContain('footerCopyrightText');
+
+    expect(disabledStateSrc).toContain('Back to Festival Home');
+
+    const routeChecks: Array<[string, string]> = [
+      ['src/app/public/directory/page.tsx', "isPublicPageVisible(theme, 'results')"],
+      ['src/app/public/competition/[id]/page.tsx', "isPublicPageVisible(theme, 'results')"],
+      ['src/app/public/championship/page.tsx', "isPublicPageVisible(theme, 'championship')"],
+      ['src/app/public/schedule/page.tsx', "isPublicPageVisible(theme, 'schedule')"],
+      ['src/app/gallery/page.tsx', "isPublicPageVisible(theme, 'gallery')"],
+      ['src/app/participant/login/page.tsx', "isPublicPageVisible(theme, 'participantLogin')"],
+    ];
+
+    for (const [relPath, check] of routeChecks) {
+      const src = fs.readFileSync(path.join(root, relPath), 'utf8');
+      expect(src).toContain(check);
+      expect(src).toContain('PublicPageDisabledState');
+    }
+  });
+
+  it('syncs Participant Login CTA colors and custom styles 1:1 across PublicLayout and Theme Builder', () => {
+    const patch = validatePublicThemePatch({
+      secondaryColor: '#059669',
+      accentColor: '#FBBF24',
+      navCtaStyle: 'outline',
+      navCtaShape: 'pill',
+      navCtaDisplay: 'icon-only',
+      navCtaBorderColor: '#FBBF24',
+    });
+
+    expect(patch.navCtaStyle).toBe('outline');
+    expect(patch.navCtaShape).toBe('pill');
+    expect(patch.navCtaDisplay).toBe('icon-only');
+
+    const outlineAppearance = resolveParticipantCtaAppearance(patch);
+    expect(outlineAppearance.showDesktopLabel).toBe(false);
+    expect(outlineAppearance.shapeClass).toBe('rounded-full');
+    expect(outlineAppearance.inlineStyle.backgroundColor).toBe('transparent');
+    expect(outlineAppearance.inlineStyle.borderColor).toBe('#FBBF24');
+    expect(outlineAppearance.inlineStyle.color).toBe('#FBBF24');
+
+    const autoSolid = resolveParticipantCtaAppearance({ secondaryColor: '#059669', accentColor: '#FBBF24' });
+    expect(autoSolid.defaultFillHex).toBe('#059669');
+    expect(autoSolid.inlineStyle.backgroundColor).toBe('#059669');
+    expect(autoSolid.showDesktopLabel).toBe(true);
+
+    expect(() => validatePublicThemePatch({ navCtaStyle: 'neon' as 'solid' })).toThrow();
+    expect(() => validatePublicThemePatch({ navCtaShape: 'triangle' as 'pill' })).toThrow();
+    expect(() => validatePublicThemePatch({ navCtaDisplay: 'hidden' as 'icon-only' })).toThrow();
+
+    const root = process.cwd();
+    const layoutSrc = fs.readFileSync(path.join(root, 'src/components/layout/PublicLayout.tsx'), 'utf8');
+    const builderSrc = fs.readFileSync(path.join(root, 'src/components/domain/ElementorThemeBuilder.tsx'), 'utf8');
+    expect(layoutSrc).toContain('resolveParticipantCtaAppearance(theme)');
+    expect(builderSrc).toContain('resolveParticipantCtaAppearance(themeState)');
+    expect(builderSrc).toContain('Participant Login Icon &amp; Button Style');
   });
 });

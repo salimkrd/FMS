@@ -156,7 +156,7 @@ function AwardOverviewCard({
         active ? 'border-blue-300 ring-2 ring-blue-100' : 'border-[#E5EAF1] hover:border-blue-200 hover:shadow-md'
       ].join(' ')}
     >
-      <div className="flex items-start gap-3">
+      <div className="flex flex-wrap items-start gap-3">
         <span className={[
           'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl',
           isStage ? 'bg-blue-50 text-blue-700' : 'bg-violet-50 text-violet-700'
@@ -167,7 +167,7 @@ function AwardOverviewCard({
           <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#94A3B8]">{subtitle}</p>
           <h2 className="mt-0.5 text-base font-extrabold text-[#111827]">{title}</h2>
         </div>
-        <span className="rounded-full border border-[#E8EDF3] bg-[#F8FAFC] px-2.5 py-1 text-[10px] font-bold text-[#64748B]">
+        <span className="shrink-0 whitespace-nowrap rounded-full border border-[#E8EDF3] bg-[#F8FAFC] px-2.5 py-1 text-[10px] font-bold text-[#64748B]">
           {rows.length} ranked
         </span>
       </div>

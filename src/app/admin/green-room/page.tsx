@@ -9,6 +9,7 @@ import { query, where, onSnapshot } from 'firebase/firestore';
 import { GreenRoomScanner } from '@/components/domain/GreenRoomScanner';
 import { GreenRoomCodeSlip } from '@/components/domain/GreenRoomCodeSlip';
 import { GreenRoomCodeReveal } from '@/components/domain/GreenRoomCodeReveal';
+import { primeWheelAudio } from '@/lib/wheelSound';
 import { GroupRosterDisplay } from '@/components/domain/GroupRosterDisplay';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -231,6 +232,7 @@ export default function GreenRoomPage() {
   ) => {
     if (!selectedCompetition || !identifier.trim() || checkInInFlightRef.current || codeReveal) return;
 
+    primeWheelAudio();
     checkInInFlightRef.current = true;
     setIsCheckingIn(true);
     setFeedbackMessage(null);
@@ -488,12 +490,12 @@ export default function GreenRoomPage() {
       <div className="mx-auto w-full max-w-[1600px] space-y-5 sm:space-y-6">
         {/* Top Header & Competition Selector */}
         <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 lg:p-6 shadow-sm flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-xl bg-blue-50 text-[#2563EB] border border-blue-200 flex items-center justify-center font-bold">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="w-12 h-12 shrink-0 rounded-xl bg-blue-50 text-[#2563EB] border border-blue-200 flex items-center justify-center font-bold">
               <DoorOpen className="w-6 h-6" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-xl font-black text-[#111111]">Green Room Management</h1>
                 <Badge variant="blue" size="sm">
                   Live Stage Desk
@@ -629,11 +631,11 @@ export default function GreenRoomPage() {
                 <Button
                   variant="outline"
                   size="md"
-                  leftIcon={<AlertTriangle className="h-4 w-4 text-amber-700" />}
+                  leftIcon={<AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" />}
                   onClick={() => setReopenCompetitionModalOpen(true)}
                   disabled={isReopeningCompetition}
                   style={{ color: '#92400E' }}
-                  className="min-h-11 w-full sm:w-auto shrink-0 whitespace-nowrap border-2 border-amber-200 bg-amber-50 px-5 text-sm font-extrabold shadow-md hover:bg-amber-100 focus-visible:ring-2 focus-visible:ring-white"
+                  className="min-h-11 w-full sm:w-auto sm:shrink-0 border-2 border-amber-200 bg-amber-50 px-4 sm:px-5 text-sm font-extrabold shadow-md hover:bg-amber-100 focus-visible:ring-2 focus-visible:ring-white"
                 >
                   <span className="text-sm font-extrabold" style={{ color: '#92400E' }}>Reopen Competition</span>
                 </Button>
@@ -641,11 +643,11 @@ export default function GreenRoomPage() {
                 <Button
                   variant="outline"
                   size="md"
-                  leftIcon={<CheckCircle2 className="h-4 w-4 text-[#16356B]" />}
+                  leftIcon={<CheckCircle2 className="h-4 w-4 shrink-0 text-[#16356B]" />}
                   onClick={() => setCompleteCompetitionModalOpen(true)}
                   disabled={isCompletingCompetition}
                   style={{ color: '#16356B' }}
-                  className="min-h-11 w-full sm:w-auto shrink-0 whitespace-nowrap border-2 border-white bg-white px-5 text-sm font-extrabold shadow-md hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-white"
+                  className="min-h-11 w-full sm:w-auto sm:shrink-0 border-2 border-white bg-white px-4 sm:px-5 text-sm font-extrabold shadow-md hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-white"
                 >
                   <span className="text-sm font-extrabold" style={{ color: '#16356B' }}>Mark Competition Completed</span>
                 </Button>
@@ -924,9 +926,9 @@ export default function GreenRoomPage() {
                       <select value={item.status} onChange={(e) => handleUpdateStatus(item.registrationId, e.target.value as GreenRoomContestantStatus)} className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-100">
                         <option value="CHECKED_IN">Waiting (Checked In)</option><option value="ON_STAGE">On Stage</option><option value="COMPLETED">Completed</option><option value="ABSENT">Absent</option>
                       </select>
-                      <div className="flex gap-2">
-                        <Button variant="outline" size="sm" className="flex-1" leftIcon={<Printer className="h-3.5 w-3.5" />} onClick={() => { setSelectedAssignmentForSlip(item); setSlipModalOpen(true); }}>Print Code Slip</Button>
-                        <Button variant="outline" size="sm" className="flex-1" leftIcon={<Edit2 className="h-3.5 w-3.5" />} onClick={() => { setReassignTarget(item); setNewCodeInput(''); setReassignReason(''); setReassignModalOpen(true); }}>Reassign</Button>
+                      <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2">
+                        <Button variant="outline" size="sm" className="w-full" leftIcon={<Printer className="h-3.5 w-3.5" />} onClick={() => { setSelectedAssignmentForSlip(item); setSlipModalOpen(true); }}>Print Code Slip</Button>
+                        <Button variant="outline" size="sm" className="w-full" leftIcon={<Edit2 className="h-3.5 w-3.5" />} onClick={() => { setReassignTarget(item); setNewCodeInput(''); setReassignReason(''); setReassignModalOpen(true); }}>Reassign</Button>
                       </div>
                     </article>
                   ))}

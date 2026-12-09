@@ -124,7 +124,7 @@ export default function ParticipantDashboard() {
       <div className="bg-white/95 border border-[#DCE4F7] p-7 rounded-2xl max-w-md w-full space-y-4 text-center shadow-xl shadow-indigo-950/10">
         <h1 className="font-extrabold text-xl text-[#1E1B4B]">Participant Portal</h1>
         <p className="text-sm text-rose-700">{error || 'Your session has expired. Please sign in again.'}</p>
-        <div className="flex gap-2 justify-center">
+        <div className="flex flex-wrap justify-center gap-2">
           <button type="button" onClick={() => { setLoading(true); void refresh(); }}
             className="text-sm font-bold rounded-xl border border-[#DCE4F7] bg-white px-4 py-2 text-[#1E1B4B] hover:bg-[#EEF2FF]">Retry</button>
           <Link
@@ -161,7 +161,7 @@ export default function ParticipantDashboard() {
               <span className="block text-[11px] font-bold uppercase tracking-[0.12em] text-[#4F46E5]">Participant Dashboard</span>
             </div>
           </div>
-          <div className="hidden sm:block"><FestivalStatusBadge /></div>
+          <div className="hidden shrink-0 sm:block"><FestivalStatusBadge /></div>
           <button type="button" onClick={() => void logout()} disabled={logoutLoading}
             className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#DCE4F7] bg-white px-2.5 py-2 text-xs font-bold text-[#475569] transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] disabled:cursor-wait disabled:opacity-60 sm:px-3.5">
             {logoutLoading ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}<span>{logoutLoading ? 'Signing out…' : 'Logout'}</span>
@@ -170,7 +170,7 @@ export default function ParticipantDashboard() {
       </header>
       <main className="mx-auto w-full max-w-7xl flex-1 space-y-5 px-3 py-5 sm:space-y-6 sm:px-6 sm:py-7 lg:px-8">
         {error && <div role="alert" className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs leading-5 text-amber-900 sm:px-4"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /><span>Could not refresh the latest portal data. Showing the last successfully loaded information. {error}</span></div>}
-        <section className="flex flex-col gap-4 rounded-2xl border border-[#DCE4F7] bg-white/95 p-4 shadow-sm shadow-indigo-950/5 sm:flex-row sm:items-center sm:gap-5 sm:p-6 lg:p-7">
+        <section className="flex flex-col gap-4 rounded-2xl border border-[#DCE4F7] bg-white/95 p-4 shadow-sm shadow-indigo-950/5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-5 sm:p-6 lg:p-7">
           <ParticipantPhoto
             photoUrl={profile.photoUrl}
             name={profile.name}
@@ -178,24 +178,24 @@ export default function ParticipantDashboard() {
             size="lg"
             className="shrink-0 border border-[#DCE4F7] shadow-xs"
           />
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 basis-56">
             <p className="text-xs font-bold uppercase tracking-widest text-[#4F46E5]">My Participant Profile</p>
             <h1 className="mt-1 break-words text-xl font-extrabold tracking-tight text-[#1E1B4B] sm:text-2xl">{profile.name}</h1>
             <p className="mt-1 break-words text-sm text-[#475569]">{profile.teamName} ({profile.teamCode}) · {profile.categoryName}</p>
             <div className="mt-3 flex flex-wrap gap-2 text-[11px] font-semibold text-[#475569] sm:text-xs">
               <span className="max-w-full break-all rounded-xl border border-[#DCE4F7] bg-[#F8FAFF] px-2.5 py-1.5">ID: {profile.id}</span>
-              <span className="rounded-xl border border-[#DCE4F7] bg-[#F8FAFF] px-2.5 py-1.5">Chest No: {profile.bib}</span>
-              <span className="rounded-xl border border-[#DCE4F7] bg-[#F8FAFF] px-2.5 py-1.5">Place: {profile.place || 'Not added'}</span>
-              <span className="rounded-xl border border-[#DCE4F7] bg-[#F8FAFF] px-2.5 py-1.5">Class: {profile.classGrade || '—'}</span>
+              <span className="max-w-full break-words rounded-xl border border-[#DCE4F7] bg-[#F8FAFF] px-2.5 py-1.5">Chest No: {profile.bib}</span>
+              <span className="max-w-full break-words rounded-xl border border-[#DCE4F7] bg-[#F8FAFF] px-2.5 py-1.5">Place: {profile.place || 'Not added'}</span>
+              <span className="max-w-full break-words rounded-xl border border-[#DCE4F7] bg-[#F8FAFF] px-2.5 py-1.5">Class: {profile.classGrade || '—'}</span>
             </div>
           </div>
-          <div className="grid w-full grid-cols-1 gap-2 sm:ml-auto sm:w-auto sm:min-w-[190px]"><ParticipantProfileEditor participantId={profile.id} profile={profile} onSaved={refresh} /><button type="button" onClick={() => setIdOpen(true)}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#4F46E5] px-4 py-3 text-sm font-bold text-white shadow-sm shadow-indigo-600/20 transition hover:bg-[#4338CA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] focus-visible:ring-offset-2">
-            <IdCard className="h-5 w-5" /> My Digital ID Card
+          <div className="grid w-full grid-cols-1 gap-2 sm:ml-auto sm:w-auto sm:min-w-[190px] sm:shrink-0"><ParticipantProfileEditor participantId={profile.id} profile={profile} onSaved={refresh} /><button type="button" onClick={() => setIdOpen(true)}
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#4F46E5] px-4 py-3 text-center text-sm font-bold text-white shadow-sm shadow-indigo-600/20 transition hover:bg-[#4338CA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] focus-visible:ring-offset-2">
+            <IdCard className="h-5 w-5 shrink-0" /> <span className="min-w-0 break-words leading-snug">My Digital ID Card</span>
           </button></div>
         </section>
 
-        <section aria-label="Participant summary" className="grid grid-cols-2 gap-3 xl:grid-cols-4 sm:gap-4">
+        <section aria-label="Participant summary" className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 xl:grid-cols-4 sm:gap-4">
           {summaryCards.map(({ label, value, icon: Icon }) => (
             <div key={label} className="min-w-0 rounded-2xl border border-[#DCE4F7] bg-white/95 p-3.5 shadow-sm shadow-indigo-950/5 sm:p-5">
               <div className="w-9 h-9 rounded-xl border border-[#C7D2FE] bg-[#EEF2FF] text-[#4F46E5] flex items-center justify-center mb-3"><Icon className="w-5 h-5" /></div>
@@ -216,11 +216,11 @@ export default function ParticipantDashboard() {
 
         <section className="bg-white/95 rounded-2xl border border-[#DCE4F7] shadow-sm shadow-indigo-950/5 overflow-hidden">
           <div className="flex flex-col gap-3 border-b border-[#DCE4F7] bg-[#F8FAFF] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-            <div>
+            <div className="min-w-0">
               <h2 className="text-lg font-extrabold text-[#1E1B4B]">My Competitions &amp; Results</h2>
               <p className="text-xs text-[#475569] mt-1">Events assigned to your participant record; published grades and awarded points are shown here.</p>
             </div>
-            <div className="flex w-full flex-col gap-1.5 sm:w-auto sm:items-end">
+            <div className="flex w-full shrink-0 flex-col gap-1.5 sm:w-auto sm:items-end">
               <button type="button" onClick={() => void refresh()} disabled={refreshing}
                 className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-[#DCE4F7] bg-white px-3.5 py-2 text-xs font-bold text-[#4F46E5] transition hover:bg-[#EEF2FF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] disabled:cursor-wait disabled:opacity-60 sm:w-auto">
                 {refreshing ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
@@ -254,12 +254,12 @@ export default function ParticipantDashboard() {
                         {event.scheduleStatus}
                       </span>
                     </div>
-                    <h3 className="font-bold text-[#1E1B4B] mt-2">{event.name}</h3>
+                    <h3 className="break-words font-bold text-[#1E1B4B] mt-2">{event.name}</h3>
                     {event.groupName && <p className="text-xs text-[#475569] mt-0.5">{event.groupName}</p>}
                     <div className="text-xs text-[#475569] mt-2 flex flex-wrap gap-x-4 gap-y-1">
-                      {event.date && <span className="flex items-center gap-1"><CalendarDays className="w-3.5 h-3.5 text-[#4F46E5]" /> {event.date}</span>}
-                      {event.timeSlot && <span className="flex items-center gap-1"><Clock3 className="w-3.5 h-3.5 text-[#0D9488]" /> {event.timeSlot}</span>}
-                      {event.stageName && <span className="flex items-center gap-1"><DoorOpen className="w-3.5 h-3.5 text-[#F59E0B]" /> {event.stageName}</span>}
+                      {event.date && <span className="flex items-center gap-1"><CalendarDays className="w-3.5 h-3.5 shrink-0 text-[#4F46E5]" /> {event.date}</span>}
+                      {event.timeSlot && <span className="flex items-center gap-1"><Clock3 className="w-3.5 h-3.5 shrink-0 text-[#0D9488]" /> {event.timeSlot}</span>}
+                      {event.stageName && <span className="flex items-center gap-1"><DoorOpen className="w-3.5 h-3.5 shrink-0 text-[#F59E0B]" /> {event.stageName}</span>}
                     </div>
                   </div>
                   <div className="shrink-0 rounded-xl bg-[#F8FAFF] p-3 md:bg-transparent md:p-0 md:text-right">
@@ -274,7 +274,7 @@ export default function ParticipantDashboard() {
                         </p>
                       </>
                     ) : (
-                      <span className="text-xs font-semibold px-3 py-2 bg-amber-50 text-amber-800 rounded-xl border border-amber-200/70">
+                      <span className="inline-flex max-w-full items-center text-xs font-semibold px-3 py-2 bg-amber-50 text-amber-800 rounded-xl border border-amber-200/70">
                         {event.registrationStatus === 'APPROVED' ? 'Result Not Published' : 'Registration Pending'}
                       </span>
                     )}

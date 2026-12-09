@@ -117,9 +117,9 @@ export function ParticipantEditorModal({
             name={fields.name}
             size="md"
             shape="rounded"
-            className="border border-[#E1E7EF]"
+            className="shrink-0 border border-[#E1E7EF]"
           />
-          <div>
+          <div className="min-w-0">
             <p className="text-xs font-bold text-[#111111]">Participant Profile</p>
             <p className="text-xs text-[#526070]">
               {participant ? 'Chest No ' + participant.bib + ' · Existing registrations preserved' :

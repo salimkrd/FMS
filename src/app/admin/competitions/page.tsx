@@ -16,9 +16,10 @@ import {
   normalizeCompetitionCode
 } from '@/domain/competitionCode';
 import { Plus, Search, Edit2, Trash2, Trophy, MapPin, AlertCircle, FileDown } from 'lucide-react';
+import { drawCanvasFestivalFooter, drawCanvasFestivalHeader, mixHex, resolvePrintBrand } from '@/domain/printBranding';
 
 export default function CompetitionsPage() {
-  const { competitions, categories, schedules, registrations, participants, results, markEntries, addCompetition, updateCompetition, deleteCompetition } = useFest();
+  const { competitions, categories, schedules, registrations, participants, results, markEntries, theme, addCompetition, updateCompetition, deleteCompetition } = useFest();
 
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
@@ -35,6 +36,8 @@ export default function CompetitionsPage() {
 
   const handleDownloadParticipants = (competition: Competition) => {
     try {
+      const brand = resolvePrintBrand(theme);
+      const headerTintHex = mixHex(brand.primaryHex, '#FFFFFF', 0.1);
       const entries = getCompetitionRegistrations(competition.id);
       const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
       const pageWidth = 1240;
@@ -45,7 +48,7 @@ export default function CompetitionsPage() {
       const columnLabels = ['No.', 'Chest No.', 'Participant / Group Leader', 'Team', 'Registration ID', 'Status'];
       const lineHeight = 22;
       const participantsById = new Map(participants.map((participant) => [participant.id, participant] as const));
-      let currentPageNumber = 1;
+      const renderedPages: Array<{ canvas: HTMLCanvasElement; context: CanvasRenderingContext2D; isLast: boolean }> = [];
       let currentCanvas = document.createElement('canvas');
       let currentContext = currentCanvas.getContext('2d') as CanvasRenderingContext2D;
       let currentY = 0;
@@ -88,21 +91,27 @@ export default function CompetitionsPage() {
       };
 
       const drawTableHeader = (ctx: CanvasRenderingContext2D, top: number) => {
-        ctx.fillStyle = '#eaf1ff';
+        ctx.fillStyle = headerTintHex;
         ctx.fillRect(margin, top, contentWidth, 48);
-        ctx.strokeStyle = '#94a3b8';
+        ctx.strokeStyle = brand.borderStrongHex;
         ctx.lineWidth = 1.5;
         ctx.font = 'bold 17px Arial, sans-serif';
         let x = margin;
         columnLabels.forEach((label, index) => {
           const lines = wrapText(ctx, label, columnWidths[index] - 14);
           ctx.strokeRect(x, top, columnWidths[index], 48);
-          ctx.fillStyle = '#172554';
+          ctx.fillStyle = brand.surfaceHex;
           lines.slice(0, 2).forEach((line, lineIndex) => {
             ctx.fillText(line, x + 8, top + 8 + lineIndex * 20);
           });
           x += columnWidths[index];
         });
+        ctx.strokeStyle = brand.primaryHex;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(margin, top + 48);
+        ctx.lineTo(margin + contentWidth, top + 48);
+        ctx.stroke();
       };
 
       const createPage = (continued: boolean) => {
@@ -116,81 +125,56 @@ export default function CompetitionsPage() {
         context.textBaseline = 'top';
         context.textAlign = 'left';
 
-        let y = 58;
-        if (continued) {
-          context.fillStyle = '#1e40af';
-          context.font = 'bold 25px Arial, sans-serif';
-          context.fillText('INSPIRATH', margin, y);
-          context.fillStyle = '#475569';
-          context.font = '16px Arial, sans-serif';
-          context.textAlign = 'right';
-          context.fillText('PARTICIPANT LIST - CONTINUED', pageWidth - margin, y + 6);
-          context.textAlign = 'left';
-          y += 54;
-          context.fillStyle = '#0f172a';
-          context.font = 'bold 21px Arial, sans-serif';
-          const titleLines = wrapText(context, competition.name, contentWidth);
-          titleLines.slice(0, 2).forEach((line, index) => context.fillText(line, margin, y + index * 26));
-          y += Math.min(titleLines.length, 2) * 26 + 14;
-        } else {
-          context.fillStyle = '#1e40af';
-          context.font = 'bold 34px Arial, sans-serif';
-          context.textAlign = 'center';
-          context.fillText('INSPIRATH', pageWidth / 2, y);
-          context.fillStyle = '#334155';
-          context.font = 'bold 16px Arial, sans-serif';
-          context.fillText('OFFICIAL COMPETITION PARTICIPANT LIST', pageWidth / 2, y + 42);
-          context.fillStyle = '#0f172a';
-          context.font = 'bold 27px Arial, sans-serif';
-          const titleLines = wrapText(context, competition.name, contentWidth);
-          titleLines.slice(0, 2).forEach((line, index) => context.fillText(line, pageWidth / 2, y + 76 + index * 32));
-          context.textAlign = 'left';
-          y += 76 + Math.min(titleLines.length, 2) * 32 + 18;
+        let y = drawCanvasFestivalHeader(context, brand, {
+          canvasWidth: pageWidth,
+          marginX: margin,
+          documentKicker: 'OFFICIAL COMPETITION PARTICIPANT LIST',
+          stampBadge: competition.code || 'PARTICIPANTS',
+          continued,
+        });
 
-          context.fillStyle = '#334155';
+        if (continued) {
+          context.fillStyle = brand.surfaceHex;
+          context.font = 'bold 21px Arial, sans-serif';
+          const titleLines = wrapText(context, competition.name, contentWidth).slice(0, 2);
+          titleLines.forEach((line, index) => context.fillText(line, margin, y + index * 26));
+          y += titleLines.length * 26 + 12;
+        } else {
+          // Web-app style violet-bordered summary card
+          const titleLines = wrapText(context, competition.name, contentWidth - 40).slice(0, 3);
+          const meta =
+            'Code: ' + competition.code +
+            '    ·    Category: ' + competition.categoryName +
+            '    ·    Type: ' + (competition.type === 'GROUP' ? 'Group' : 'Individual') +
+            '    ·    Date: ' + (competition.date || '-') +
+            '    ·    Total Entries: ' + entries.length;
+          const metaLines = wrapText(context, meta, contentWidth - 40);
+          const cardH = 28 + titleLines.length * 32 + 12 + metaLines.length * 24 + 16;
+
+          context.fillStyle = brand.surfaceWashHex;
+          context.fillRect(margin, y, contentWidth, cardH);
+          context.strokeStyle = brand.borderStrongHex;
+          context.lineWidth = 1.5;
+          context.strokeRect(margin, y, contentWidth, cardH);
+          context.fillStyle = brand.primaryHex;
+          context.fillRect(margin, y, 7, cardH);
+
+          context.fillStyle = brand.surfaceHex;
+          context.font = 'bold 26px Arial, sans-serif';
+          titleLines.forEach((line, index) => context.fillText(line, margin + 22, y + 18 + index * 32));
+          context.fillStyle = '#475569';
           context.font = '17px Arial, sans-serif';
-          const meta = 'Code: ' + competition.code + '    Category: ' + competition.categoryName + '    Type: ' +
-            (competition.type === 'GROUP' ? 'Group' : 'Individual') + '    Date: ' + (competition.date || '-');
-          const metaLines = wrapText(context, meta, contentWidth);
-          metaLines.forEach((line, index) => context.fillText(line, margin, y + index * 24));
-          y += metaLines.length * 24 + 18;
-          context.strokeStyle = '#1d4ed8';
-          context.lineWidth = 3;
-          context.beginPath();
-          context.moveTo(margin, y);
-          context.lineTo(pageWidth - margin, y);
-          context.stroke();
-          y += 22;
+          const metaTop = y + 18 + titleLines.length * 32 + 10;
+          metaLines.forEach((line, index) => context.fillText(line, margin + 22, metaTop + index * 24));
+          y += cardH + 18;
         }
         drawTableHeader(context, y);
         y += 48;
         return { canvas, context, y };
       };
 
-      const saveCurrentPage = (isLastPage: boolean) => {
-        currentContext.strokeStyle = '#cbd5e1';
-        currentContext.lineWidth = 1.5;
-        currentContext.beginPath();
-        currentContext.moveTo(margin, pageHeight - 78);
-        currentContext.lineTo(pageWidth - margin, pageHeight - 78);
-        currentContext.stroke();
-        currentContext.fillStyle = '#475569';
-        currentContext.font = '15px Arial, sans-serif';
-        currentContext.textAlign = 'left';
-        if (isLastPage) {
-          currentContext.font = 'bold 16px Arial, sans-serif';
-          currentContext.fillText('Total registered entries: ' + entries.length, margin, pageHeight - 64);
-        } else {
-          currentContext.fillText('INSPIRATH Fest Management', margin, pageHeight - 64);
-        }
-        currentContext.textAlign = 'right';
-        currentContext.font = '15px Arial, sans-serif';
-        currentContext.fillText('Page ' + currentPageNumber, pageWidth - margin, pageHeight - 64);
-        currentContext.textAlign = 'left';
-
-        const image = currentCanvas.toDataURL('image/jpeg', 0.94);
-        if (currentPageNumber > 1) pdf.addPage();
-        pdf.addImage(image, 'JPEG', 0, 0, 210, 297, 'participant-page-' + currentPageNumber, 'FAST');
+      const pushCurrentPage = (isLastPage: boolean) => {
+        renderedPages.push({ canvas: currentCanvas, context: currentContext, isLast: isLastPage });
       };
 
       const beginPage = (continued: boolean) => {
@@ -220,7 +204,7 @@ export default function CompetitionsPage() {
         currentContext.fillStyle = '#64748b';
         currentContext.font = '18px Arial, sans-serif';
         currentContext.fillText('No participants registered for this competition.', margin + 12, currentY + 18);
-        currentContext.strokeStyle = '#cbd5e1';
+        currentContext.strokeStyle = brand.borderHex;
         currentContext.strokeRect(margin, currentY, contentWidth, emptyHeight);
         currentY += emptyHeight;
       } else {
@@ -231,21 +215,20 @@ export default function CompetitionsPage() {
           );
           const maxLines = Math.max(...cellLines.map((lines) => lines.length));
           const rowHeight = Math.max(42, maxLines * lineHeight + 16);
-          if (currentY + rowHeight > pageHeight - 96) {
-            saveCurrentPage(false);
-            currentPageNumber += 1;
+          if (currentY + rowHeight > pageHeight - 104) {
+            pushCurrentPage(false);
             beginPage(true);
           }
 
-          currentContext.fillStyle = rowIndex % 2 === 0 ? '#ffffff' : '#f8fafc';
+          currentContext.fillStyle = rowIndex % 2 === 0 ? '#ffffff' : brand.surfaceWashHex;
           currentContext.fillRect(margin, currentY, contentWidth, rowHeight);
-          currentContext.strokeStyle = '#cbd5e1';
+          currentContext.strokeStyle = brand.borderHex;
           currentContext.lineWidth = 1;
           let x = margin;
           cellLines.forEach((lines, columnIndex) => {
             currentContext.strokeRect(x, currentY, columnWidths[columnIndex], rowHeight);
-            currentContext.fillStyle = '#0f172a';
-            currentContext.font = columnIndex === 0 ? 'bold 16px Arial, sans-serif' : '16px Arial, sans-serif';
+            currentContext.fillStyle = columnIndex === 1 ? brand.primaryHex : brand.surfaceHex;
+            currentContext.font = columnIndex <= 1 ? 'bold 16px Arial, sans-serif' : '16px Arial, sans-serif';
             lines.forEach((line, lineIndex) => {
               currentContext.fillText(line, x + 8, currentY + 8 + lineIndex * lineHeight);
             });
@@ -255,11 +238,29 @@ export default function CompetitionsPage() {
         });
       }
 
-      saveCurrentPage(true);
+      pushCurrentPage(true);
+      const totalPages = renderedPages.length;
+      renderedPages.forEach((pageItem, idx) => {
+        drawCanvasFestivalFooter(pageItem.context, brand, {
+          page: idx + 1,
+          totalPages,
+          canvasWidth: pageWidth,
+          canvasHeight: pageHeight,
+          marginX: margin,
+          footerY: pageHeight - 44,
+          contextLabel: pageItem.isLast
+            ? `${competition.code} · Total registered entries: ${entries.length}`
+            : `${competition.code} Participant List`,
+        });
+        const image = pageItem.canvas.toDataURL('image/jpeg', 0.94);
+        if (idx > 0) pdf.addPage();
+        pdf.addImage(image, 'JPEG', 0, 0, 210, 297, 'participant-page-' + (idx + 1), 'FAST');
+      });
+
       pdf.setProperties({
         title: competition.name + ' - Participant List',
         subject: 'A4 competition participant list',
-        creator: 'INSPIRATH Fest Management'
+        creator: brand.festivalName
       });
       const safeName = (competition.code + '-' + competition.name + '-participants')
         .replace(/[^\w-]+/g, '-')
@@ -480,11 +481,11 @@ export default function CompetitionsPage() {
         {/* Action Error Banner */}
         {actionError && (
           <div className="flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3.5 text-sm text-red-700">
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
-              <span>{actionError}</span>
+              <span className="min-w-0 break-words">{actionError}</span>
             </div>
-            <button onClick={() => setActionError(null)} className="text-red-500 hover:text-red-700 font-bold ml-4">
+            <button onClick={() => setActionError(null)} className="shrink-0 text-red-500 hover:text-red-700 font-bold ml-2">
               ✕
             </button>
           </div>

@@ -14,6 +14,7 @@ import { Plus, Search, Trash2, ClipboardList, CalendarDays, Users, Lock, AlertTr
 
 export default function TeamRegistrationPage() {
   const {
+    theme,
     currentTeamUser,
     registrations,
     registrationsSyncState,
@@ -29,6 +30,7 @@ export default function TeamRegistrationPage() {
   } = useFest();
 
   const team = currentTeamUser;
+  const isRegistrationLocked = Boolean(theme.registrationLocked);
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'SOLO' | 'GROUP'>('ALL');
   const [modalOpen, setModalOpen] = useState(false);
@@ -88,6 +90,10 @@ export default function TeamRegistrationPage() {
   });
 
   const handleOpenAdd = () => {
+    if (isRegistrationLocked) {
+      setActionError('Registration is closed by festival administration.');
+      return;
+    }
     const initialCategoryId = categories[0]?.id || '';
     const initialCompetitions = competitions.filter(comp => comp.categoryId === initialCategoryId);
     setCategoryId(initialCategoryId);
@@ -119,6 +125,10 @@ export default function TeamRegistrationPage() {
   const handleSave = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (saving) return;
+    if (isRegistrationLocked) {
+      setError('Registration is closed by festival administration. New entries are locked.');
+      return;
+    }
 
     const category = categories.find(item => item.id === categoryId);
     const competition = availableCompetitions.find(item => item.id === competitionId);
@@ -195,6 +205,10 @@ export default function TeamRegistrationPage() {
 
   const handleDelete = async (id: string, name: string) => {
     if (!team || deletingId) return;
+    if (isRegistrationLocked) {
+      setActionError('Registration is closed by festival administration. Existing entries cannot be cancelled.');
+      return;
+    }
     if (lockedRegistrationSet.has(id)) {
       setActionError(`"${name}" is already checked in at the Green Room and cannot be cancelled.`);
       return;
@@ -244,47 +258,59 @@ export default function TeamRegistrationPage() {
             variant="primary"
             size="lg"
             className="w-full shrink-0 !rounded-xl sm:w-auto"
-            leftIcon={<Plus className="h-4 w-4" />}
+            leftIcon={isRegistrationLocked ? <Lock className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
             onClick={handleOpenAdd}
-            disabled={!team || categories.length === 0 || competitions.length === 0}
+            disabled={isRegistrationLocked || !team || categories.length === 0 || competitions.length === 0}
           >
-            Enroll in Competition
+            {isRegistrationLocked ? 'Registration Locked' : 'Enroll in Competition'}
           </Button>
         </header>
 
         <TeamSyncStatus sources={['participants', 'registrations', 'categories', 'competitions']} />
 
-        {actionError && (
-          <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-red-600" />
-              <span>{actionError}</span>
+        {isRegistrationLocked && (
+          <div role="status" className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3.5 text-xs text-amber-950">
+            <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+            <div>
+              <p className="font-bold">Competition Registration is Closed</p>
+              <p className="mt-0.5 leading-5 text-amber-900">
+                Festival administration has locked competition registrations. Adding new entries or cancelling existing entries is currently disabled.
+              </p>
             </div>
-            <button type="button" onClick={() => setActionError('')} className="text-xs underline hover:no-underline">Dismiss</button>
           </div>
         )}
 
-        <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        {actionError && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800">
+            <div className="flex min-w-0 items-center gap-2">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-red-600" />
+              <span className="min-w-0 break-words">{actionError}</span>
+            </div>
+            <button type="button" onClick={() => setActionError('')} className="shrink-0 text-xs underline hover:no-underline">Dismiss</button>
+          </div>
+        )}
+
+        <section className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 sm:gap-4 lg:grid-cols-3">
+          <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-              <ClipboardList className="h-4 w-4 text-blue-700" />
-              Event entries
+              <ClipboardList className="h-4 w-4 shrink-0 text-blue-700" />
+              <span className="min-w-0 break-words">Event entries</span>
             </div>
             <p className="mt-2 text-2xl font-bold tabular-nums text-slate-950">{myRegistrations.length}</p>
             <p className="mt-1 text-xs text-slate-500">For your contingent</p>
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-              <Users className="h-4 w-4 text-emerald-700" />
-              Eligible roster
+              <Users className="h-4 w-4 shrink-0 text-emerald-700" />
+              <span className="min-w-0 break-words">Eligible roster</span>
             </div>
             <p className="mt-2 text-2xl font-bold tabular-nums text-slate-950">{myTeamParticipants.length}</p>
             <p className="mt-1 text-xs text-slate-500">Registered team members</p>
           </div>
-          <div className="col-span-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 lg:col-span-1">
+          <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm min-[400px]:col-span-2 sm:p-5 lg:col-span-1">
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-              <CalendarDays className="h-4 w-4 text-violet-700" />
-              Competitions available
+              <CalendarDays className="h-4 w-4 shrink-0 text-violet-700" />
+              <span className="min-w-0 break-words">Competitions available</span>
             </div>
             <p className="mt-2 text-2xl font-bold tabular-nums text-slate-950">{competitions.length}</p>
             <p className="mt-1 text-xs text-slate-500">Across all categories</p>
@@ -292,8 +318,8 @@ export default function TeamRegistrationPage() {
         </section>
 
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-col gap-3 border-b border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-            <div>
+          <div className="flex flex-col gap-3 border-b border-slate-200 p-4 md:flex-row md:items-center md:justify-between sm:p-5">
+            <div className="min-w-0">
               <h2 className="text-sm font-bold text-slate-950">Your event registrations</h2>
               <p className="mt-1 text-xs text-slate-500">Only entries belonging to your assigned team are shown.</p>
             </div>
@@ -366,27 +392,32 @@ export default function TeamRegistrationPage() {
                         {registration.status}
                       </span>
                     </div>
-                    <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-slate-100 pt-3 text-xs">
-                      <div><span className="text-slate-500">Reg. code</span><p className="mt-0.5 font-mono font-semibold text-slate-800">{registration.code}</p></div>
-                      <div><span className="text-slate-500">Category / type</span><p className="mt-0.5 font-medium text-slate-800">{registration.categoryName} · {registration.type === 'SOLO' ? 'Individual' : 'Group'}</p></div>
-                      <div><span className="text-slate-500">{registration.type === 'GROUP' ? 'Group Ref' : 'Chest No'}</span><p className="mt-0.5 font-mono font-semibold text-slate-800">{registration.chestNumber || '—'}</p></div>
+                    <div className="mt-3 grid grid-cols-1 gap-x-3 gap-y-2 border-t border-slate-100 pt-3 text-xs min-[380px]:grid-cols-2">
+                      <div className="min-w-0"><span className="text-slate-500">Reg. code</span><p className="mt-0.5 break-words font-mono font-semibold text-slate-800">{registration.code}</p></div>
+                      <div className="min-w-0"><span className="text-slate-500">Category / type</span><p className="mt-0.5 break-words font-medium text-slate-800">{registration.categoryName} · {registration.type === 'SOLO' ? 'Individual' : 'Group'}</p></div>
+                      <div className="min-w-0"><span className="text-slate-500">{registration.type === 'GROUP' ? 'Group Ref' : 'Chest No'}</span><p className="mt-0.5 break-words font-mono font-semibold text-slate-800">{registration.chestNumber || '—'}</p></div>
                     </div>
-                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
                       {isLockedInGreenRoom ? (
-                        <span className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-bold text-indigo-800">
-                          <Lock className="h-3.5 w-3.5" />
-                          Green Room Checked In · Locked
+                        <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-bold text-indigo-800">
+                          <Lock className="h-3.5 w-3.5 shrink-0" />
+                          <span className="min-w-0 break-words">Green Room Checked In · Locked</span>
+                        </span>
+                      ) : isRegistrationLocked ? (
+                        <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-100 px-2.5 py-1.5 text-[11px] font-semibold text-slate-600">
+                          <Lock className="h-3.5 w-3.5 shrink-0" />
+                          <span className="min-w-0 break-words">Registration Locked</span>
                         </span>
                       ) : (
                         <>
-                          <span className="text-[11px] text-slate-400">Can cancel before check-in</span>
+                          <span className="min-w-0 text-[11px] text-slate-400">Can cancel before check-in</span>
                           <button
                             type="button"
                             onClick={() => handleDelete(registration.id, registration.participantName)}
                             disabled={!!deletingId}
-                            className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold text-red-700 transition hover:bg-red-50 disabled:opacity-50"
+                            className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg px-3 text-xs font-semibold text-red-700 transition hover:bg-red-50 disabled:opacity-50"
                           >
-                            {deletingId === registration.id ? <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-red-200 border-t-red-700" /> : <Trash2 className="h-3.5 w-3.5" />}
+                            {deletingId === registration.id ? <span className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-red-200 border-t-red-700" /> : <Trash2 className="h-3.5 w-3.5 shrink-0" />}
                             Cancel entry
                           </button>
                         </>
@@ -449,10 +480,10 @@ export default function TeamRegistrationPage() {
                           </div>
                         </td>
                         <td className="px-5 py-4 text-right">
-                          {isLockedInGreenRoom ? (
+                          {isLockedInGreenRoom || isRegistrationLocked ? (
                             <span
                               className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-500 cursor-not-allowed"
-                              title="Checked in at Green Room — cannot cancel"
+                              title={isLockedInGreenRoom ? 'Checked in at Green Room — cannot cancel' : 'Registration is locked by festival administration'}
                             >
                               <Lock className="h-3 w-3" />
                               Locked
@@ -498,7 +529,7 @@ export default function TeamRegistrationPage() {
                 className="w-full sm:w-auto"
                 type="submit"
                 form="team-registration-form"
-                disabled={saving || !selectedCompetition || participantIds.length === 0 || (isGroup && groupMemberIds.length !== Math.max(0, Number(selectedCompetition.groupSize || 0) - 1))}
+                disabled={isRegistrationLocked || saving || !selectedCompetition || participantIds.length === 0 || (isGroup && groupMemberIds.length !== Math.max(0, Number(selectedCompetition.groupSize || 0) - 1))}
                 isLoading={saving}
               >
                 Confirm Entry
@@ -507,6 +538,11 @@ export default function TeamRegistrationPage() {
           }
         >
           <form id="team-registration-form" onSubmit={handleSave} className="space-y-4">
+            {isRegistrationLocked && (
+              <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-3 text-xs font-semibold leading-5 text-amber-900">
+                Registration is closed by festival administration. New entries cannot be submitted.
+              </p>
+            )}
             {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-xs font-medium leading-5 text-red-700">{error}</p>}
 
             <Select

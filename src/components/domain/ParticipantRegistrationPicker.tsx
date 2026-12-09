@@ -85,13 +85,13 @@ export const ParticipantRegistrationPicker: React.FC<ParticipantRegistrationPick
       {isGroup ? (
         <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-              <Users className="h-3.5 w-3.5 text-purple-600" />
-              <span>
+            <div className="flex min-w-0 items-center gap-1.5 text-xs font-bold text-slate-800">
+              <Users className="h-3.5 w-3.5 shrink-0 text-purple-600" />
+              <span className="min-w-0 break-words">
                 Group Roster · {Number(groupSize || 0) > 0 ? `${groupSize} total (1 Leader + ${requiredMembers} Members)` : 'Group size not set'}
               </span>
             </div>
-            <div className="flex items-center gap-1.5 text-[11px] font-bold">
+            <div className="flex flex-wrap shrink-0 items-center gap-1.5 text-[11px] font-bold">
               <span className={`rounded-full px-2 py-0.5 ${leaderParticipant ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
                 Leader: {leaderParticipant ? '1/1' : '0/1'}
               </span>
@@ -107,13 +107,13 @@ export const ParticipantRegistrationPicker: React.FC<ParticipantRegistrationPick
                 <button
                   type="button"
                   onClick={() => onChangeSelectedParticipantIds([])}
-                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100"
+                  className="inline-flex max-w-full items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100"
                   title="Remove leader"
                 >
-                  <Crown className="h-3 w-3 text-emerald-700" />
-                  <span>{leaderParticipant.name}</span>
-                  {leaderParticipant.bib && <span className="font-mono text-[10px] text-emerald-700">{formatBibTag(leaderParticipant.bib)}</span>}
-                  <X className="h-3 w-3 opacity-60" />
+                  <Crown className="h-3 w-3 shrink-0 text-emerald-700" />
+                  <span className="min-w-0 truncate">{leaderParticipant.name}</span>
+                  {leaderParticipant.bib && <span className="shrink-0 font-mono text-[10px] text-emerald-700">{formatBibTag(leaderParticipant.bib)}</span>}
+                  <X className="h-3 w-3 shrink-0 opacity-60" />
                 </button>
               )}
               {selectedMembers.map(member => (
@@ -121,21 +121,21 @@ export const ParticipantRegistrationPicker: React.FC<ParticipantRegistrationPick
                   key={member.id}
                   type="button"
                   onClick={() => handleToggleGroupMember(member.id)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-800 hover:bg-red-50 hover:border-red-200"
+                  className="inline-flex max-w-full items-center gap-1 rounded-lg border border-blue-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-800 hover:bg-red-50 hover:border-red-200"
                   title="Remove member"
                 >
-                  <span>{member.name}</span>
-                  {member.bib && <span className="font-mono text-[10px] text-slate-500">{formatBibTag(member.bib)}</span>}
-                  <X className="h-3 w-3 text-slate-400" />
+                  <span className="min-w-0 truncate">{member.name}</span>
+                  {member.bib && <span className="shrink-0 font-mono text-[10px] text-slate-500">{formatBibTag(member.bib)}</span>}
+                  <X className="h-3 w-3 shrink-0 text-slate-400" />
                 </button>
               ))}
             </div>
           )}
         </div>
       ) : (
-        <div className="flex items-center justify-between gap-2">
-          <label className="text-sm font-semibold text-slate-800">Select Student Contestant(s)</label>
-          <span className="text-xs font-semibold text-blue-700">{selectedParticipantIds.length} selected</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label className="min-w-0 text-sm font-semibold text-slate-800">Select Student Contestant(s)</label>
+          <span className="shrink-0 text-xs font-semibold text-blue-700">{selectedParticipantIds.length} selected</span>
         </div>
       )}
 
@@ -181,14 +181,14 @@ export const ParticipantRegistrationPicker: React.FC<ParticipantRegistrationPick
             return (
               <div
                 key={participant.id}
-                className={`flex items-center justify-between gap-3 px-3 py-2.5 transition-colors ${
+                className={`flex flex-wrap items-center justify-between gap-2.5 px-3 py-2.5 transition-colors ${
                   isSelectedLeader ? 'bg-emerald-50/60' : isSelectedMember ? 'bg-blue-50/50' : 'hover:bg-slate-50'
                 }`}
               >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate text-sm font-medium text-slate-900">{participant.name}</span>
-                    {isSelectedLeader && <Badge variant="success" size="sm">Leader</Badge>}
+                <div className="min-w-0 flex-1 basis-40">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="min-w-0 truncate text-sm font-medium text-slate-900">{participant.name}</span>
+                    {isSelectedLeader && <Badge variant="success" size="sm" className="shrink-0">Leader</Badge>}
                   </div>
                   <span className="block text-xs text-slate-500">
                     {participant.bib ? formatBibTag(participant.bib) : 'No Chest No'}

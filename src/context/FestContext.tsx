@@ -43,6 +43,7 @@ import {
   PointsLedgerEntry
 } from '@/types/fest';
 import {
+  EDITORIAL_2026_THEME_PATCH,
   getLocaleDirection,
   resolveInitialFestivalLocale,
   resolveLocalizedTheme,
@@ -185,19 +186,15 @@ interface FestContextType {
 }
 
 const defaultTheme: PublicThemeSettings = {
+  ...EDITORIAL_2026_THEME_PATCH,
   festivalName: 'Sahithyolsav 2025',
   institutionName: 'Markaz Knowledge City',
   tagline: 'Annual Arts & Cultural Fest',
   year: '2025',
-  primaryColor: '#2563EB',
-  secondaryColor: '#111111',
-  accentColor: '#D97706',
-  headingFont: 'Montserrat',
-  bodyFont: 'Montserrat',
-  fontFamily: 'Montserrat',
-  backgroundStyle: 'clean-white',
-  cardStyle: 'elevated',
-  heroBannerText: 'Celebrating Art, Literature, Eloquence & Cultural Heritage'
+  headingFont: 'Poppins',
+  bodyFont: 'Inter',
+  fontFamily: 'Inter',
+  heroBannerText: 'Celebrating Art, Literature, Eloquence & Cultural Heritage',
 };
 
 const initialBaseTeams: Team[] = [
@@ -2731,6 +2728,9 @@ export function FestProvider({
     groupLeaderIds?: string[];
     groupMemberIds?: string[];
   }) => {
+    if (theme.registrationLocked) {
+      throw new Error('Registration Locked: Competition registration is currently locked by festival administration.');
+    }
     let newRegistrations: Registration[];
     if (!isIsolatedDemoOrTest && db) {
       const user = auth?.currentUser;
@@ -2832,6 +2832,9 @@ export function FestProvider({
   };
 
   const updateRegistrationStatus = async (id: string, status: 'APPROVED' | 'PENDING' | 'REJECTED' | 'CANCELLED') => {
+    if (theme.registrationLocked) {
+      throw new Error('Registration Locked: Competition registration is currently locked by festival administration.');
+    }
     const existingReg = registrations.find(r => r.id === id);
     let targetCompId: string | undefined = existingReg?.competitionId;
     let targetPartId: string | undefined = existingReg?.participantId || existingReg?.groupLeaderId;
@@ -3012,6 +3015,9 @@ export function FestProvider({
   };
 
   const deleteRegistration = async (id: string) => {
+    if (theme.registrationLocked) {
+      throw new Error('Registration Locked: Competition registration is currently locked by festival administration.');
+    }
     const regToDelete = registrations.find(r => r.id === id);
     let targetCompId = regToDelete?.competitionId;
     let targetPartId = regToDelete?.participantId || regToDelete?.groupLeaderId;

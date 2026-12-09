@@ -163,6 +163,7 @@ export function buildFestivalPortalUrls(scope: FestivalScopeTarget): {
   publicCompetition: string;
   publicChampionship: string;
   publicDirectory: string;
+  publicSchedule: string;
   publicPosters: string;
   publicGallery: string;
   login: string;
@@ -182,6 +183,7 @@ export function buildFestivalPortalUrls(scope: FestivalScopeTarget): {
       publicCompetition: '/public/competition',
       publicChampionship: '/public/championship',
       publicDirectory: '/public/directory',
+      publicSchedule: '/public/schedule',
       publicPosters: '/public/posters',
       publicGallery: '/gallery',
       login: '/login',
@@ -203,6 +205,7 @@ export function buildFestivalPortalUrls(scope: FestivalScopeTarget): {
     publicCompetition: `${prefix}/competition`,
     publicChampionship: `${prefix}/championship`,
     publicDirectory: `${prefix}/directory`,
+    publicSchedule: `${prefix}/schedule`,
     publicPosters: `${prefix}/posters`,
     publicGallery: `${prefix}/gallery`,
     login: `${prefix}/login`,

@@ -19,30 +19,32 @@ export default function MediaManagementPage() {
       <div className="mx-auto w-full max-w-[1600px] space-y-5 pb-8 sm:space-y-6">
         <header className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
           <div className="pointer-events-none absolute -right-12 -top-16 h-56 w-56 rounded-full bg-blue-50 blur-3xl" />
-          <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-            <div className="min-w-0">
+          <div className="relative flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
+            <div className="min-w-0 flex-1">
               <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[.16em] text-blue-700">
-                <Sparkles className="h-3.5 w-3.5" /> Festival Media Studio
+                <Sparkles className="h-3.5 w-3.5 shrink-0" /> Festival Media Studio
               </div>
               <h1 className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">Result Poster Templates</h1>
               <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
                 Build a reusable poster design once, then release it for every officially published competition result. Draft changes stay private until you publish them.
               </p>
             </div>
-            <Link
-              href={portalUrls.publicPosters}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-100 sm:w-auto"
-            >
-              <Globe className="h-4 w-4" /> Preview public gallery <ArrowUpRight className="h-4 w-4" />
-            </Link>
-            <Link
-              href={`${portalUrls.adminDashboard}/media/gallery`}
-              className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-200 sm:w-auto"
-            >
-              <ArrowUpRight className="h-4 w-4" /> Open Gallery Manager
-            </Link>
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap xl:shrink-0">
+              <Link
+                href={portalUrls.publicPosters}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-center text-sm font-semibold text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-100 sm:w-auto"
+              >
+                <Globe className="h-4 w-4 shrink-0" /> <span>Preview public gallery</span> <ArrowUpRight className="h-4 w-4 shrink-0" />
+              </Link>
+              <Link
+                href={`${portalUrls.adminDashboard}/media/gallery`}
+                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-center text-sm font-semibold text-white transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-200 sm:w-auto"
+              >
+                <ArrowUpRight className="h-4 w-4 shrink-0" /> <span>Open Gallery Manager</span>
+              </Link>
+            </div>
           </div>
           <div className="relative mt-6 grid grid-cols-1 gap-3 border-t border-slate-100 pt-5 sm:grid-cols-3">
             <div className="flex items-center gap-3 rounded-xl bg-slate-50 p-3.5">

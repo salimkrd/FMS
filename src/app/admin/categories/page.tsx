@@ -189,12 +189,12 @@ export default function CategoriesPage() {
 
         {/* Action Error Banner */}
         {actionError && (
-          <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl flex items-center justify-between text-xs">
-            <div className="flex items-center gap-2">
+          <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl flex items-center justify-between gap-2 text-xs">
+            <div className="flex min-w-0 items-center gap-2">
               <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
-              <span>{actionError}</span>
+              <span className="min-w-0 break-words">{actionError}</span>
             </div>
-            <button onClick={() => setActionError(null)} className="text-red-500 hover:text-red-700 font-bold ml-4">
+            <button onClick={() => setActionError(null)} className="shrink-0 text-red-500 hover:text-red-700 font-bold ml-2">
               ✕
             </button>
           </div>
@@ -372,13 +372,14 @@ export default function CategoriesPage() {
           description="Define eligibility boundaries, grade levels, and code for competition categorization"
           maxWidth="md"
           footer={
-            <div className="flex items-center justify-end gap-2 w-full">
-              <Button variant="outline" size="sm" onClick={() => setModalOpen(false)}>
+            <div className="flex w-full flex-col-reverse gap-2 min-[400px]:flex-row min-[400px]:flex-wrap min-[400px]:items-center min-[400px]:justify-end">
+              <Button variant="outline" size="sm" className="w-full min-[400px]:w-auto" onClick={() => setModalOpen(false)}>
                 Cancel
               </Button>
               <Button
                 variant="primary"
                 size="sm"
+                className="w-full min-[400px]:w-auto"
                 onClick={handleSave}
                 disabled={saving}
                 isLoading={saving}

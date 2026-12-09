@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
+  ArrowLeft,
   LayoutDashboard,
   Users,
   ClipboardCheck,
@@ -211,8 +212,8 @@ export const TeamLayout: React.FC<TeamLayoutProps> = ({ children }) => {
   }
 
   return (
-    <div className="festio-workspace-canvas flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-30 border-b border-[#DCE4F7] bg-white/90 shadow-xs shadow-indigo-950/[0.03] backdrop-blur-md">
+    <div className="festio-workspace-canvas flex min-h-dvh flex-col print:block print:min-h-0 print:bg-none print:bg-white">
+      <header className="festio-app-header print:hidden sticky top-0 z-30 border-b border-[#DCE4F7] bg-white/90 shadow-xs shadow-indigo-950/[0.03] backdrop-blur-md">
         <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
           <div className="flex min-h-[68px] items-center justify-between gap-3 py-3">
             <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
@@ -260,9 +261,21 @@ export const TeamLayout: React.FC<TeamLayoutProps> = ({ children }) => {
                 </div>
               </div>
 
-              <span className="hidden min-[375px]:inline-flex max-w-40 truncate rounded-xl border border-[#DCE4F7] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1E1B4B] sm:px-3 sm:py-2">
+              <span className="hidden sm:inline-block max-w-44 truncate rounded-xl border border-[#DCE4F7] bg-white px-3 py-2 text-xs font-semibold text-[#1E1B4B]">
                 {team.name} ({team.code})
               </span>
+
+              {verifiedRole === 'SUPER_ADMIN' && (
+                <Link
+                  href="/super-admin"
+                  aria-label="Return to Super Admin"
+                  title="Return to Super Admin"
+                  className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#C7D2FE] bg-[#EEF2FF] px-2.5 py-1.5 text-xs font-semibold text-[#4338CA] transition hover:border-[#A5B4FC] hover:bg-[#E0E7FF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] sm:px-3"
+                >
+                  <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="hidden sm:inline">Return to Super Admin</span>
+                </Link>
+              )}
 
               <button
                 type="button"
@@ -310,7 +323,7 @@ export const TeamLayout: React.FC<TeamLayoutProps> = ({ children }) => {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-3 py-5 sm:px-6 sm:py-7 lg:px-8 lg:py-8">
+      <main className="festio-app-main mx-auto w-full max-w-7xl flex-1 px-3 py-5 sm:px-6 sm:py-7 lg:px-8 lg:py-8 print:m-0 print:max-w-none print:p-0">
         {children}
       </main>
       <footer className="print:hidden border-t border-[#DCE4F7] bg-white/80 backdrop-blur-sm">

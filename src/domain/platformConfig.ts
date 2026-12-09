@@ -16,6 +16,7 @@ import type {
   HeroArtworkItem,
   HeroRibbonTrackSetting,
   LocalizedThemeContent,
+  PublicPageKey,
   PublicSectionKey,
   PublicThemeSettings,
   ResponsivePositionOverride,
@@ -26,6 +27,7 @@ import type {
   ThemeBuilderWidget,
   ThemeBuilderWidgetType,
   ThemeExpositionBlock,
+  ThemeNavCustomLink,
   ThemeResponsiveSettings,
   WidgetAnimationConfig,
   WidgetAnimationPreset,
@@ -48,6 +50,14 @@ export const PUBLIC_SECTION_KEYS: readonly PublicSectionKey[] = [
   'posters',
   'gallery',
   'directory',
+] as const;
+
+export const PUBLIC_PAGE_KEYS: readonly PublicPageKey[] = [
+  'results',
+  'championship',
+  'schedule',
+  'gallery',
+  'participantLogin',
 ] as const;
 
 export const RESERVED_FESTIVAL_SLUGS = new Set([
@@ -260,6 +270,14 @@ export const DEFAULT_PUBLIC_SECTIONS: Record<PublicSectionKey, boolean> = {
   directory: true,
 };
 
+export const DEFAULT_PUBLIC_PAGES: Record<PublicPageKey, boolean> = {
+  results: true,
+  championship: true,
+  schedule: true,
+  gallery: true,
+  participantLogin: true,
+};
+
 export function isValidFestivalLocale(value: unknown): value is FestivalLocale {
   return typeof value === 'string' && (SUPPORTED_FESTIVAL_LOCALES as readonly string[]).includes(value);
 }
@@ -313,6 +331,33 @@ export function validateFestivalRecordInput(input: {
     throw new Error('Festival year must be a 4-digit year (e.g. 2019) or span (e.g. 2025-26).');
   }
   return { slug, name, year };
+}
+
+function validateThemeNavCustomLinks(raw: unknown, fieldLabel: string): ThemeNavCustomLink[] {
+  if (!Array.isArray(raw)) {
+    throw new Error(`${fieldLabel} must be an array.`);
+  }
+  const cleanLinks: ThemeNavCustomLink[] = [];
+  for (let i = 0; i < Math.min(raw.length, 6); i += 1) {
+    const entry = raw[i] as Record<string, unknown> | null | undefined;
+    if (!entry || typeof entry !== 'object') continue;
+    const label = String(entry.label || '').trim().slice(0, 40);
+    const href = String(entry.href || '').trim().slice(0, 512);
+    if (!label && !href) continue;
+    if (!label) {
+      throw new Error(`${fieldLabel} item #${i + 1} label is required.`);
+    }
+    if (!href || !isSafeBuilderMediaOrLinkUrl(href, true)) {
+      throw new Error(`${fieldLabel} item "${label}" URL is invalid or unsafe.`);
+    }
+    cleanLinks.push({
+      id: String(entry.id || `lnk-${i + 1}`).trim().slice(0, 48),
+      label,
+      href,
+      ...(entry.openInNewTab ? { openInNewTab: true } : {}),
+    });
+  }
+  return cleanLinks;
 }
 
 export function validatePublicThemePatch(patch: Partial<PublicThemeSettings>): Partial<PublicThemeSettings> {
@@ -815,6 +860,9 @@ export function validatePublicThemePatch(patch: Partial<PublicThemeSettings>): P
   if (patch.showHouseChampionshipLeaderboard !== undefined) {
     validated.showHouseChampionshipLeaderboard = Boolean(patch.showHouseChampionshipLeaderboard);
   }
+  if (patch.registrationLocked !== undefined) {
+    validated.registrationLocked = Boolean(patch.registrationLocked);
+  }
   if (patch.defaultLocale !== undefined) {
     if (!isValidFestivalLocale(patch.defaultLocale)) throw new Error('Unsupported default locale.');
     validated.defaultLocale = patch.defaultLocale;
@@ -841,6 +889,15 @@ export function validatePublicThemePatch(patch: Partial<PublicThemeSettings>): P
     if (sections.championship !== undefined && validated.showHouseChampionshipLeaderboard === undefined) {
       validated.showHouseChampionshipLeaderboard = sections.championship;
     }
+  }
+  if (patch.publicPages !== undefined) {
+    const pages: Partial<Record<PublicPageKey, boolean>> = {};
+    for (const key of PUBLIC_PAGE_KEYS) {
+      if (patch.publicPages[key] !== undefined) {
+        pages[key] = Boolean(patch.publicPages[key]);
+      }
+    }
+    validated.publicPages = pages;
   }
   if (patch.localizedContent !== undefined) {
     const localized: Partial<Record<FestivalLocale, LocalizedThemeContent>> = {};
@@ -964,6 +1021,10 @@ export function validatePublicThemePatch(patch: Partial<PublicThemeSettings>): P
     'footerBgColor',
     'footerTextColor',
     'footerAccentColor',
+    'idCardHeaderColor',
+    'idCardAccentColor',
+    'idCardFooterColor',
+    'idCardBgColor',
   ] as const;
 
   for (const field of optionalColorFields) {
@@ -981,6 +1042,30 @@ export function validatePublicThemePatch(patch: Partial<PublicThemeSettings>): P
       throw new Error('Invalid header navigation style.');
     }
     validated.navStyle = patch.navStyle;
+  }
+  if (patch.navCtaStyle !== undefined) {
+    if (!['solid', 'outline', 'glass', 'soft'].includes(patch.navCtaStyle)) {
+      throw new Error('Invalid participant login button style.');
+    }
+    validated.navCtaStyle = patch.navCtaStyle;
+  }
+  if (patch.navCtaShape !== undefined) {
+    if (!['default', 'pill', 'rounded', 'square'].includes(patch.navCtaShape)) {
+      throw new Error('Invalid participant login button shape.');
+    }
+    validated.navCtaShape = patch.navCtaShape;
+  }
+  if (patch.navCtaDisplay !== undefined) {
+    if (!['icon-and-label', 'icon-only'].includes(patch.navCtaDisplay)) {
+      throw new Error('Invalid participant login display mode.');
+    }
+    validated.navCtaDisplay = patch.navCtaDisplay;
+  }
+  if (patch.idCardPreset !== undefined) {
+    if (!['crimson', 'match-theme', 'emerald', 'sapphire', 'plum', 'obsidian', 'custom'].includes(patch.idCardPreset)) {
+      throw new Error('Invalid ID card color preset.');
+    }
+    validated.idCardPreset = patch.idCardPreset;
   }
   if (patch.heroHeightMode !== undefined) {
     if (!['standard', 'compact', 'fullscreen'].includes(patch.heroHeightMode)) {
@@ -1021,6 +1106,15 @@ export function validatePublicThemePatch(patch: Partial<PublicThemeSettings>): P
   }
   if (patch.footerOrganizerNote !== undefined) {
     validated.footerOrganizerNote = String(patch.footerOrganizerNote || '').trim().slice(0, 240);
+  }
+  if (patch.footerCopyrightText !== undefined) {
+    validated.footerCopyrightText = String(patch.footerCopyrightText || '').trim().slice(0, 160);
+  }
+  if (patch.headerCustomLinks !== undefined) {
+    validated.headerCustomLinks = validateThemeNavCustomLinks(patch.headerCustomLinks, 'Header custom links');
+  }
+  if (patch.footerCustomLinks !== undefined) {
+    validated.footerCustomLinks = validateThemeNavCustomLinks(patch.footerCustomLinks, 'Footer custom links');
   }
   if (patch.galleryLayout !== undefined) {
     if (!['grid', 'masonry'].includes(patch.galleryLayout)) {

@@ -5,8 +5,8 @@ import Link from 'next/link';
 import { useFest } from '@/context/FestContext';
 import { formatPublicFestivalDates } from '@/components/layout/PublicIcon';
 import { SocialPlatformIcon, resolveActiveSocialLinks } from '@/components/layout/SocialMediaIcons';
-import { PUBLIC_I18N, isPublicSectionVisible } from '@/domain/publicI18n';
-import { SmartParticipantLoginLink, SmartStaffLoginLink } from '@/components/auth/SmartLoginLink';
+import { PUBLIC_I18N, isPublicPageVisible } from '@/domain/publicI18n';
+import { SmartParticipantLoginLink } from '@/components/auth/SmartLoginLink';
 
 export const PublicFooter: React.FC = () => {
   const { theme, localizedTheme, activeLocale, portalUrls, festivalScope } = useFest();
@@ -20,24 +20,26 @@ export const PublicFooter: React.FC = () => {
   const showFooterWordmark = Boolean(footerWordmarkUrl && failedFooterWordmarkUrl !== footerWordmarkUrl);
   const footerWordmarkHeightPx = Math.min(56, Math.max(22, Math.round((Number(theme.brandWordmarkHeightPx) || 36) * 0.9)));
 
-  const showDirectory = isPublicSectionVisible(theme, 'directory');
-  const showChampionship = isPublicSectionVisible(theme, 'championship');
-  const showGallery = isPublicSectionVisible(theme, 'gallery');
-  const showPosters = isPublicSectionVisible(theme, 'posters');
+  const showResultsPage = isPublicPageVisible(theme, 'results');
+  const showChampionship = isPublicPageVisible(theme, 'championship');
+  const showSchedule = isPublicPageVisible(theme, 'schedule');
+  const showGallery = isPublicPageVisible(theme, 'gallery');
+  const showParticipantLogin = isPublicPageVisible(theme, 'participantLogin');
+  const footerCustomLinks = theme.footerCustomLinks || [];
   const activeSocialLinks = resolveActiveSocialLinks(theme.socialLinks, festivalScope.isLegacyRoot);
 
   return (
     <footer
       className="public-site-footer mt-auto border-t mb-16 lg:mb-0"
       style={{
-        color: 'var(--fest-footer-text, #F2F3E6)',
-        backgroundColor: 'var(--fest-footer, #120507)',
-        borderColor: 'rgba(var(--fest-secondary-rgb, 186, 25, 18), 0.35)',
+        color: 'var(--fest-footer-text, #EDE6DB)',
+        backgroundColor: 'var(--fest-footer, #141210)',
+        borderColor: 'rgba(255, 255, 255, 0.1)',
       }}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
-        <div className="grid grid-cols-1 md:grid-cols-[1.5fr_1fr_1fr] gap-8">
-          <div className="min-w-0 space-y-2">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12">
+        <div className="grid grid-cols-1 md:grid-cols-[1.6fr_1fr_1fr] gap-10">
+          <div className="min-w-0 space-y-2.5">
             <Link href={portalUrls.publicHome} className="inline-flex items-center gap-2" aria-label={festivalName} title={festivalName}>
               {showFooterWordmark ? (
                 <img
@@ -49,81 +51,83 @@ export const PublicFooter: React.FC = () => {
                 />
               ) : (
                 <span
-                  className="font-brand festival-name text-base font-bold tracking-wider uppercase"
-                  style={{ color: 'var(--fest-footer-accent, var(--fest-accent, #FDBF0F))' }}
+                  className="font-brand festival-name text-lg font-bold tracking-wider uppercase"
+                  style={{ color: 'var(--fest-footer-accent, var(--fest-accent, #E6B450))' }}
                 >
                   {festivalName}
                 </span>
               )}
-              <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: 'var(--fest-footer-accent, var(--fest-accent, #FDBF0F))' }} />
+              <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: 'var(--fest-footer-accent, var(--fest-accent, #E6B450))' }} />
             </Link>
-            {institutionName && (
-              <p className="text-xs opacity-75">{institutionName}</p>
-            )}
-            <p className="text-xs opacity-75">{festivalDates}</p>
+            <p className="text-xs opacity-75 leading-relaxed max-w-sm">
+              {[festivalName, festivalDates, institutionName].filter(Boolean).join(' · ')}
+            </p>
             {theme.footerOrganizerNote?.trim() && (
-              <p className="text-xs opacity-65 max-w-md leading-relaxed pt-1">{theme.footerOrganizerNote.trim()}</p>
+              <p className="text-xs opacity-65 max-w-md leading-relaxed pt-0.5">{theme.footerOrganizerNote.trim()}</p>
             )}
           </div>
 
           <div className="space-y-3">
             <p
-              className="text-[10px] font-bold uppercase tracking-[0.2em]"
-              style={{ color: 'var(--fest-footer-accent, var(--fest-accent, #FDBF0F))' }}
+              className="text-[11px] font-bold uppercase tracking-[0.2em]"
+              style={{ color: 'var(--fest-footer-accent, var(--fest-accent, #E6B450))' }}
             >
               Explore
             </p>
             <nav
               aria-label="Public footer navigation"
-              className="flex flex-col gap-2 text-xs font-medium"
+              className="flex flex-col gap-2.5 text-xs font-semibold uppercase tracking-[0.12em]"
             >
-              <Link href={portalUrls.publicHome} className="opacity-80 hover:opacity-100 hover:text-[var(--fest-footer-accent,#FDBF0F)] transition-colors">
-                {t.navHome}
-              </Link>
-              {showDirectory && (
-                <Link href={portalUrls.publicDirectory} className="opacity-80 hover:opacity-100 hover:text-[var(--fest-footer-accent,#FDBF0F)] transition-colors">
+              {showResultsPage && (
+                <Link href={portalUrls.publicDirectory} className="opacity-75 hover:opacity-100 hover:text-[var(--fest-footer-accent,#E6B450)] transition-colors">
                   {t.navDirectory}
                 </Link>
               )}
               {showChampionship && (
-                <Link href={portalUrls.publicChampionship} className="opacity-80 hover:opacity-100 hover:text-[var(--fest-footer-accent,#FDBF0F)] transition-colors">
+                <Link href={portalUrls.publicChampionship} className="opacity-75 hover:opacity-100 hover:text-[var(--fest-footer-accent,#E6B450)] transition-colors">
                   {t.navChampionship}
                 </Link>
               )}
-              {showPosters && (
-                <Link href={portalUrls.publicPosters} className="opacity-80 hover:opacity-100 hover:text-[var(--fest-footer-accent,#FDBF0F)] transition-colors">
-                  {t.navPosters}
+              {showSchedule && (
+                <Link href={portalUrls.publicSchedule} className="opacity-75 hover:opacity-100 hover:text-[var(--fest-footer-accent,#E6B450)] transition-colors">
+                  {t.navSchedule}
                 </Link>
               )}
               {showGallery && (
-                <Link href={portalUrls.publicGallery} className="opacity-80 hover:opacity-100 hover:text-[var(--fest-footer-accent,#FDBF0F)] transition-colors">
+                <Link href={portalUrls.publicGallery} className="opacity-75 hover:opacity-100 hover:text-[var(--fest-footer-accent,#E6B450)] transition-colors">
                   {t.navGallery}
                 </Link>
               )}
+              {footerCustomLinks.map(item => (
+                <a
+                  key={item.id}
+                  href={item.href}
+                  target={item.openInNewTab ? '_blank' : undefined}
+                  rel={item.openInNewTab ? 'noopener noreferrer' : undefined}
+                  className="opacity-75 hover:opacity-100 hover:text-[var(--fest-footer-accent,#E6B450)] transition-colors"
+                >
+                  {item.label}
+                </a>
+              ))}
             </nav>
           </div>
 
           <div className="space-y-3">
             <p
-              className="text-[10px] font-bold uppercase tracking-[0.2em]"
-              style={{ color: 'var(--fest-footer-accent, var(--fest-accent, #FDBF0F))' }}
+              className="text-[11px] font-bold uppercase tracking-[0.2em]"
+              style={{ color: 'var(--fest-footer-accent, var(--fest-accent, #E6B450))' }}
             >
-              Portals &amp; Connect
+              Participant
             </p>
-            <div className="flex flex-col gap-2 text-xs font-medium">
-              <SmartParticipantLoginLink href={portalUrls.participantLogin} className="opacity-80 hover:opacity-100 hover:text-[var(--fest-footer-accent,#FDBF0F)] transition-colors">
-                {t.participantLogin}
-              </SmartParticipantLoginLink>
-              <SmartStaffLoginLink
-                href={portalUrls.login}
-                expectedFestivalSlug={festivalScope.isLegacyRoot ? undefined : festivalScope.slug}
-                className="opacity-80 hover:opacity-100 hover:text-[var(--fest-footer-accent,#FDBF0F)] transition-colors"
-              >
-                Staff &amp; Admin Portal
-              </SmartStaffLoginLink>
-            </div>
+            {showParticipantLogin && (
+              <div className="flex flex-col gap-2.5 text-xs font-semibold uppercase tracking-[0.12em]">
+                <SmartParticipantLoginLink href={portalUrls.participantLogin} className="opacity-75 hover:opacity-100 hover:text-[var(--fest-footer-accent,#E6B450)] transition-colors">
+                  {t.participantLogin}
+                </SmartParticipantLoginLink>
+              </div>
+            )}
             {activeSocialLinks.length > 0 && (
-              <nav aria-label="Social media links" className="flex flex-wrap items-center gap-2 pt-1 text-xs font-medium">
+              <nav aria-label="Social media links" className="flex flex-wrap items-center gap-2 pt-2 text-xs font-medium">
                 {activeSocialLinks.map(item => (
                   <a
                     key={item.id}
@@ -132,7 +136,7 @@ export const PublicFooter: React.FC = () => {
                     rel="noopener noreferrer"
                     aria-label={`Open ${festivalName} on ${item.label} in a new tab`}
                     title={item.label}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 opacity-90 transition-colors hover:border-[var(--fest-footer-accent,#FDBF0F)] hover:text-[var(--fest-footer-accent,#FDBF0F)]"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 opacity-90 transition-colors hover:border-[var(--fest-footer-accent,#E6B450)] hover:text-[var(--fest-footer-accent,#E6B450)]"
                   >
                     <SocialPlatformIcon platform={item.id} className="w-3.5 h-3.5 shrink-0" />
                     <span>{item.label}</span>
@@ -143,11 +147,10 @@ export const PublicFooter: React.FC = () => {
           </div>
         </div>
 
-        <div
-          className="mt-6 border-t pt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-[10px] opacity-60"
-          style={{ borderColor: 'rgba(var(--fest-secondary-rgb, 186, 25, 18), 0.25)' }}
-        >
-          <span>© {copyrightYear} {festivalName}. {t.allRightsReserved}</span>
+        <div className="mt-8 border-t border-white/10 pt-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-[11px] opacity-60">
+          <span>
+            {theme.footerCopyrightText?.trim() || `© ${copyrightYear} ${festivalName}. ${t.allRightsReserved}`}
+          </span>
           {localizedTheme.tagline?.trim() && (
             <span className="uppercase tracking-[0.16em] font-semibold">{localizedTheme.tagline.trim()}</span>
           )}

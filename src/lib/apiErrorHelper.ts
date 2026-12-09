@@ -37,13 +37,15 @@ export function handleApiError(err: unknown): NextResponse {
     return NextResponse.json({ error: cleanError }, { status: 401 });
   }
 
-  // 2. Authorization failures (Role mismatch, privilege escalation, cross-team access)
+  // 2. Authorization failures (Role mismatch, privilege escalation, cross-team access, or registration lock)
   if (
     lower.includes('requires admin role') ||
     lower.includes('cross-team access denied') ||
     lower.includes('security violation') ||
     lower.includes('unauthorized') ||
-    lower.includes('disabled by fest administration')
+    lower.includes('disabled by fest administration') ||
+    lower.includes('registration locked') ||
+    lower.includes('registration is locked')
   ) {
     return NextResponse.json({ error: rawMessage }, { status: 403 });
   }

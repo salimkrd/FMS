@@ -980,11 +980,11 @@ export default function TeamsPage() {
           }
           maxWidth="lg"
           footer={
-            <div className="flex items-center justify-end gap-2 w-full">
-              <Button variant="outline" size="sm" onClick={() => setModalOpen(false)} disabled={loading}>
+            <div className="flex w-full flex-col-reverse gap-2 min-[420px]:flex-row min-[420px]:flex-wrap min-[420px]:items-center min-[420px]:justify-end">
+              <Button variant="outline" size="sm" className="w-full min-[420px]:w-auto" onClick={() => setModalOpen(false)} disabled={loading}>
                 Cancel
               </Button>
-              <Button variant="primary" size="sm" onClick={handleSaveTeam} isLoading={loading}>
+              <Button variant="primary" size="sm" className="w-full min-[420px]:w-auto" onClick={handleSaveTeam} isLoading={loading}>
                 {editingTeam ? 'Save Changes' : 'Create Team & Generate Invitation'}
               </Button>
             </div>
@@ -1100,11 +1100,11 @@ export default function TeamsPage() {
           description="Assign a new manager account. The previous manager's active sessions will be revoked."
           maxWidth="md"
           footer={
-            <div className="flex items-center justify-end gap-2 w-full">
-              <Button variant="outline" size="sm" onClick={() => setReplaceModalOpen(false)} disabled={loading}>
+            <div className="flex w-full flex-col-reverse gap-2 min-[420px]:flex-row min-[420px]:flex-wrap min-[420px]:items-center min-[420px]:justify-end">
+              <Button variant="outline" size="sm" className="w-full min-[420px]:w-auto" onClick={() => setReplaceModalOpen(false)} disabled={loading}>
                 Cancel
               </Button>
-              <Button variant="primary" size="sm" onClick={handleReplaceManager} isLoading={loading}>
+              <Button variant="primary" size="sm" className="w-full min-[420px]:w-auto" onClick={handleReplaceManager} isLoading={loading}>
                 Confirm Replacement &amp; Provision
               </Button>
             </div>
@@ -1163,11 +1163,11 @@ export default function TeamsPage() {
           description="Send this confidential invitation code to the Team Manager through WhatsApp."
           maxWidth="lg"
           footer={
-            <div className="flex items-center justify-between w-full">
-              <div className="text-xs">
+            <div className="flex w-full flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+              <div className="min-w-0 text-xs">
                 {invitationStatus === 'MANUALLY_SENT' ? (
                   <span className="text-emerald-700 font-bold flex items-center gap-1.5">
-                    <CheckCheck className="w-4 h-4" />
+                    <CheckCheck className="w-4 h-4 shrink-0" />
                     <span>Confirmed as Sent</span>
                   </span>
                 ) : (
@@ -1177,18 +1177,19 @@ export default function TeamsPage() {
                 )}
               </div>
 
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="flex flex-col gap-2 min-[400px]:flex-row min-[400px]:flex-wrap min-[400px]:items-center">
                 {invitationStatus === 'READY_TO_SEND' && (
                   <Button
                     variant="outline"
                     size="sm"
+                    className="w-full min-[400px]:w-auto"
                     onClick={() => handleMarkSent(invitationTeamId)}
                     isLoading={markSentLoading}
                   >
                     Mark as Sent
                   </Button>
                 )}
-                <Button variant="primary" size="sm" onClick={() => setInvitationModalOpen(false)}>
+                <Button variant="primary" size="sm" className="w-full min-[400px]:w-auto" onClick={() => setInvitationModalOpen(false)}>
                   Done
                 </Button>
               </div>
@@ -1198,7 +1199,7 @@ export default function TeamsPage() {
           <div className="space-y-5 text-sm">
             {/* One-Time Code Highlight Card */}
             <div className="space-y-3 rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50 to-indigo-50 p-4 sm:p-5">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[11px] font-bold text-blue-900 uppercase tracking-wider">
                   One-Time Invitation Code
                 </span>

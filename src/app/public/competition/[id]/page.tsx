@@ -4,13 +4,14 @@ import React, { useEffect, useState, useMemo, Suspense } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { PublicLayout } from '@/components/layout/PublicLayout';
+import { PublicPageDisabledState } from '@/components/layout/PublicPageDisabledState';
 import type { ResultRank } from '@/types/fest';
 import { useFest } from '@/context/FestContext';
-import { PublicIcon } from '@/components/layout/PublicIcon';
+import { isPublicPageVisible, isPublicSectionVisible } from '@/domain/publicI18n';
 import { PosterDownloadDialog } from '@/components/domain/PosterDownloadDialog';
 import { getPublishedOfficialPoints } from '@/domain/publicChampionship';
 import { formatPublicPodiumSummary, getPodiumResultRanks } from '@/domain/publicResults';
-import { Loader2 } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Loader2, Share2, Trophy } from 'lucide-react';
 
 interface WinnerPhotoProps {
   rank: ResultRank;
@@ -18,7 +19,6 @@ interface WinnerPhotoProps {
   className: string;
 }
 
-/** Shows the participant's saved photo URL, with initials only if no usable photo exists. */
 function WinnerPhoto({ rank, photoUrl = '', className }: WinnerPhotoProps) {
   const [imageFailed, setImageFailed] = useState(false);
   const initials =
@@ -33,7 +33,6 @@ function WinnerPhoto({ rank, photoUrl = '', className }: WinnerPhotoProps) {
   return (
     <div className={`${className} mx-auto overflow-hidden text-center shrink-0`}>
       {photoUrl && !imageFailed ? (
-        /* eslint-disable-next-line @next/next/no-img-element */
         <img
           src={photoUrl}
           alt={rank.candidateName ? `${rank.candidateName} profile photo` : 'Participant photo'}
@@ -44,7 +43,8 @@ function WinnerPhoto({ rank, photoUrl = '', className }: WinnerPhotoProps) {
         />
       ) : (
         <div
-          className="flex h-full w-full items-center justify-center bg-[var(--fest-surface,#1B090B)] text-sm sm:text-base font-extrabold text-[var(--fest-accent,#FDBF0F)] border border-[rgba(var(--fest-accent-rgb,253,191,15),0.3)]"
+          className="flex h-full w-full items-center justify-center bg-[#1E1B19] text-sm sm:text-base font-extrabold border border-white/10"
+          style={{ color: 'var(--fest-accent, #E6B450)' }}
           aria-label="Participant photo placeholder"
         >
           {initials}
@@ -60,94 +60,81 @@ interface PodiumLaureateCardProps {
   photoUrl?: string;
 }
 
-/** Renders one laureate card. Multiple cards can share the same official position. */
 function PodiumLaureateCard({ rank, position, photoUrl }: PodiumLaureateCardProps) {
   const isGold = position === 1;
   const isSilver = position === 2;
-  const borderClass = isGold
-    ? 'border-2 border-[var(--fest-accent,#FDBF0F)] shadow-[0_0_35px_rgba(253,191,15,0.22)] p-6 sm:p-7'
-    : isSilver
-      ? 'border border-white/10 shadow-xl p-5 sm:p-6'
-      : 'border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.4)] shadow-xl p-5 sm:p-6';
-  const badgeClass = isGold
-    ? 'bg-[var(--fest-accent,#FDBF0F)] text-[var(--fest-on-accent,#1B090B)] font-black px-3 py-1'
-    : isSilver
-      ? 'bg-[#D8C8B7] text-[var(--fest-on-accent,#1B090B)] font-bold px-2.5 py-0.5'
-      : 'bg-[var(--fest-secondary,#BA1912)] text-[#F2F3E6] font-bold px-2.5 py-0.5';
-  const accentClass = isGold ? 'text-[var(--fest-accent,#FDBF0F)]' : isSilver ? 'text-[#D8C8B7]' : 'text-[var(--fest-secondary,#BA1912)]';
-  const photoBorderClass = isGold
-    ? 'border-2 border-[rgba(var(--fest-accent-rgb,253,191,15),0.5)] shadow-xl'
-    : isSilver
-      ? 'border border-white/10 shadow-md'
-      : 'border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.4)] shadow-md';
   const positionTitle = isGold
-    ? 'Rank 01 • Gold Champion'
+    ? 'Rank 01 · First Place'
     : isSilver
-      ? 'Rank 02 • Silver Laureate'
-      : 'Rank 03 • Bronze Laureate';
-  const laureateTitle = isGold
-    ? 'Festival Grand Laureate'
-    : isSilver
-      ? 'First Runner-Up'
-      : 'Second Runner-Up';
+      ? 'Rank 02 · Second Place'
+      : 'Rank 03 · Third Place';
   const points = getPublishedOfficialPoints(rank);
 
   return (
-    <article className={`bg-[var(--fest-card,#230D0F)] rounded-2xl flex flex-col justify-between relative transition-all duration-300 hover:-translate-y-1 ${borderClass}`}>
+    <article
+      className={`rounded-2xl border p-5 sm:p-6 flex flex-col justify-between transition-transform duration-300 hover:-translate-y-1 ${
+        isGold
+          ? 'border-[var(--fest-accent,#E6B450)]/60 shadow-[0_24px_50px_-20px_rgba(var(--fest-accent-rgb,230,180,80),0.28)]'
+          : 'border-[var(--fest-container-border,rgba(255,255,255,0.12))] shadow-xl'
+      }`}
+      style={{
+        backgroundColor: 'var(--fest-card, #272320)',
+        color: 'var(--fest-card-text, var(--fest-text, #F4EFE6))',
+        ...(isGold
+          ? {
+              backgroundImage:
+                'linear-gradient(180deg, rgba(var(--fest-accent-rgb, 230, 180, 80), 0.1) 0%, transparent 100%)',
+            }
+          : {}),
+      }}
+    >
       <div className="space-y-4">
         <div className="flex items-center justify-between gap-2">
-          <span className={`text-[10px] font-mono uppercase tracking-widest rounded flex items-center gap-1 shadow-xs ${badgeClass}`}>
-            <PublicIcon name={isGold ? 'stars' : 'workspace_premium'} className={isGold ? 'text-[15px]' : 'text-[14px]'} />
-            <span>{positionTitle}</span>
+          <span
+            className={`text-[10px] font-bold uppercase tracking-widest rounded px-2.5 py-1 ${
+              isGold ? 'text-[var(--fest-on-accent,#1E1B19)]' : 'bg-[rgba(var(--fest-text-rgb,244,239,230),0.1)] text-[var(--fest-card-text,var(--fest-text,#F4EFE6))]'
+            }`}
+            style={isGold ? { backgroundColor: 'var(--fest-accent, #E6B450)' } : undefined}
+          >
+            {positionTitle}
           </span>
-          <span className={`text-xs font-mono font-bold uppercase tracking-wider shrink-0 ${accentClass}`}>
+          <span className="text-xs font-mono font-bold text-[var(--fest-text-muted,#BDB4A6)]">
             Chest #{rank.bib}
           </span>
         </div>
 
-        <div className={`relative w-full aspect-[4/3] rounded-xl overflow-hidden bg-[var(--fest-surface,#1B090B)] ${photoBorderClass}`}>
+        <div className="relative w-full aspect-[4/3] rounded-xl overflow-hidden bg-[var(--fest-surface,#1E1B19)] border border-[rgba(var(--fest-text-rgb,244,239,230),0.12)]">
           <WinnerPhoto
             key={`${rank.registrationId}:${photoUrl || ''}`}
             rank={rank}
             photoUrl={photoUrl}
             className="w-full h-full"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-[var(--fest-surface,#1B090B)] via-transparent to-transparent pointer-events-none" />
-          {isGold && (
-            <div className="absolute top-2 right-2 bg-[var(--fest-secondary,#BA1912)] text-[#F2F3E6] px-2 py-0.5 rounded font-mono text-[10px] uppercase font-bold shadow-sm">
-              Laurel Victor
-            </div>
-          )}
+          <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent pointer-events-none" />
           <div className="absolute bottom-2.5 left-3">
-            <span className={`text-[10px] font-mono uppercase tracking-wider bg-[rgba(var(--fest-surface-rgb,27,9,11),0.9)] px-2 py-0.5 rounded font-bold border ${accentClass} ${isGold ? 'border-[rgba(var(--fest-accent-rgb,253,191,15),0.4)]' : isSilver ? 'border-white/10' : 'border-[rgba(var(--fest-secondary-rgb,186,25,18),0.4)]'}`}>
+            <span className="text-[10px] font-mono uppercase tracking-wider bg-black/70 px-2.5 py-1 rounded font-bold border border-white/15 text-[#F4EFE6]">
               {rank.teamName} ({rank.teamCode})
             </span>
           </div>
         </div>
 
-        <div className="space-y-1">
-          <span className={`text-[10px] font-mono uppercase tracking-widest font-semibold flex items-center gap-1 ${accentClass}`}>
-            {isGold && <PublicIcon name="military_tech" className="text-[14px]" />}
-            <span>{laureateTitle}</span>
-          </span>
-          <h3 className={`font-bold text-[#F2F3E6] uppercase tracking-wide leading-tight break-words ${isGold ? 'text-xl font-extrabold' : 'text-lg'}`}>
+        <div>
+          <h3 className="text-lg sm:text-xl font-bold text-[var(--fest-card-text,var(--fest-text,#F4EFE6))] leading-snug break-words">
             {rank.candidateName}
           </h3>
-          <p className={`text-xs ${isGold ? 'text-[#F2F3E6]/80 font-semibold' : 'text-[#F2F3E6]/70'}`}>
-            {rank.teamName} Contingent
-          </p>
+          <p className="text-xs text-[var(--fest-text-muted,#BDB4A6)] mt-0.5">{rank.teamName}</p>
         </div>
 
-        <div className={`bg-[var(--fest-surface,#1B090B)] p-3 rounded-xl border flex items-center justify-between font-mono ${isGold ? 'p-3.5 border-[rgba(var(--fest-accent-rgb,253,191,15),0.4)] shadow-inner' : 'border-white/5'}`}>
+        <div className="bg-[rgba(var(--fest-text-rgb,244,239,230),0.06)] p-3 rounded-xl border border-[rgba(var(--fest-text-rgb,244,239,230),0.1)] flex items-center justify-between font-mono">
           <div>
-            <span className={`text-[9px] uppercase tracking-wider block ${isGold ? 'text-[var(--fest-accent,#FDBF0F)] font-bold' : 'text-[#F2F3E6]/60'}`}>Ratified Merit</span>
-            <span className={`font-extrabold ${isGold ? 'text-lg text-[var(--fest-accent,#FDBF0F)]' : `text-base ${isSilver ? 'text-[#D8C8B7]' : 'text-[#F2F3E6]'}`}`}>
-              Grade {rank.grade || (isGold ? 'A+' : 'A')}
+            <span className="text-[10px] uppercase tracking-wider block text-[var(--fest-text-muted,#BDB4A6)]">Grade</span>
+            <span className="text-base font-extrabold text-[var(--fest-card-text,var(--fest-text,#F4EFE6))]">
+              {rank.grade || '—'}
             </span>
           </div>
           <div className="text-right">
-            <span className={`text-[9px] uppercase tracking-wider block ${isGold ? 'text-[var(--fest-accent,#FDBF0F)] font-bold' : 'text-[#F2F3E6]/60'}`}>Accredited Points</span>
-            <span className={`font-black ${isGold ? 'text-lg text-[var(--fest-accent,#FDBF0F)]' : `text-base ${isSilver ? 'text-[#D8C8B7]' : 'text-[var(--fest-accent,#FDBF0F)]'}`}`}>
+            <span className="text-[10px] uppercase tracking-wider block text-[var(--fest-text-muted,#BDB4A6)]">Points</span>
+            <span className="text-base font-extrabold" style={{ color: 'var(--fest-accent, #E6B450)' }}>
               {points === null ? 'Unavailable' : `+${points} PTS`}
             </span>
           </div>
@@ -157,7 +144,6 @@ function PodiumLaureateCard({ rank, position, photoUrl }: PodiumLaureateCardProp
   );
 }
 
-
 function CompetitionDetailContent() {
   const params = useParams<{ id: string }>();
   const compId = params?.id;
@@ -166,7 +152,6 @@ function CompetitionDetailContent() {
   const [copied, setCopied] = useState(false);
   const [shareError, setShareError] = useState<string | null>(null);
 
-  // Find result for this competition
   const result = useMemo(() => {
     return results.find(
       r => (r.competitionId === compId || r.id === compId) && r.resultStatus === 'PUBLISHED'
@@ -227,41 +212,46 @@ function CompetitionDetailContent() {
   const handleWhatsAppShare = () => {
     if (typeof window !== 'undefined') {
       const text = encodeURIComponent(
-        `*${theme.festivalName?.trim() || 'Official Festival'} — Official Ratified Result*\n🏆 *${result?.competitionName}* (${result?.categoryName} Division)\n${formatPublicPodiumSummary(podiumRanks)}\n\nView full official scorecard: ${window.location.href}`
+        `*${theme.festivalName?.trim() || 'Official Festival'} — Official Result*\n🏆 *${result?.competitionName}* (${result?.categoryName})\n${formatPublicPodiumSummary(podiumRanks)}\n\nView scorecard: ${window.location.href}`
       );
       window.open(`https://api.whatsapp.com/send?text=${text}`, '_blank');
     }
   };
 
+  if (!isPublicPageVisible(theme, 'results')) {
+    return (
+      <PublicPageDisabledState
+        title="Competition Scorecards Unavailable"
+        description="Published results and competition scorecards are currently hidden by the festival administrator."
+      />
+    );
+  }
+
   if (resultsSyncState === 'loading' && !result) {
     return (
-      <div className="p-12 text-center rounded-2xl bg-[var(--fest-card,#230D0F)] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)] max-w-xl mx-auto my-8">
-        <Loader2 className="w-8 h-8 text-[var(--fest-accent,#FDBF0F)] animate-spin mx-auto mb-3" />
-        <h3 className="text-sm font-bold text-[#F2F3E6]">Loading Competition Scorecard…</h3>
-        <p className="text-xs text-[#F2F3E6]/60 mt-1">Fetching official ratified adjudication records</p>
+      <div className="p-12 text-center rounded-xl bg-[var(--fest-card,#272320)] border border-[var(--fest-container-border,rgba(255,255,255,0.12))] max-w-xl mx-auto my-8">
+        <Loader2 className="w-7 h-7 animate-spin mx-auto mb-3" style={{ color: 'var(--fest-accent, #E6B450)' }} />
+        <p className="text-sm font-semibold text-[var(--fest-card-text,var(--fest-text,#F4EFE6))]">Loading Competition Scorecard…</p>
       </div>
     );
   }
 
   if (!result) {
     return (
-      <div className="p-10 sm:p-14 text-center rounded-2xl bg-[var(--fest-card,#230D0F)] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)] max-w-2xl mx-auto my-8 shadow-2xl">
-        <PublicIcon name="military_tech" className="text-[48px] text-[rgba(var(--fest-accent-rgb,253,191,15),0.6)] mx-auto mb-3 block" />
-        <h2
-          className="text-lg sm:text-2xl font-bold uppercase text-[#F2F3E6]"
-        >
-          Competition Result Not Found
-        </h2>
-        <p className="text-xs text-[#F2F3E6]/70 mt-2 max-w-md mx-auto leading-relaxed font-sora">
-          This competition result may still be under jury review or tabulation and has not yet been officially ratified and published.
+      <div className="p-10 sm:p-14 text-center rounded-2xl bg-[var(--fest-card,#272320)] border border-[var(--fest-container-border,rgba(255,255,255,0.12))] max-w-2xl mx-auto my-8 space-y-4">
+        <Trophy className="w-10 h-10 mx-auto opacity-70" style={{ color: 'var(--fest-accent, #E6B450)' }} />
+        <h2 className="text-xl sm:text-2xl font-bold text-[var(--fest-card-text,var(--fest-text,#F4EFE6))]">Competition Result Not Found</h2>
+        <p className="text-xs text-[var(--fest-text-muted,#BDB4A6)] max-w-md mx-auto leading-relaxed">
+          This competition result may still be under jury review and has not yet been published.
         </p>
-        <div className="mt-6">
+        <div className="pt-2">
           <Link
             href={portalUrls.publicDirectory}
-            className="px-4 py-2.5 rounded-lg bg-[var(--fest-secondary,#BA1912)] hover:bg-[var(--fest-primary,#A91D3A)] text-[#F2F3E6] text-xs font-mono font-bold uppercase tracking-wider inline-flex items-center gap-2 transition-colors shadow-md"
+            className="px-4 py-2.5 rounded-lg text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2"
+            style={{ backgroundColor: 'var(--fest-secondary, #C63D2F)', color: 'var(--fest-on-secondary, #FFFDF8)' }}
           >
-            <PublicIcon name="arrow_back" className="text-[16px]" />
-            <span>Return to Results Directory</span>
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back to Results</span>
           </Link>
         </div>
       </div>
@@ -269,163 +259,62 @@ function CompetitionDetailContent() {
   }
 
   return (
-    <div className="public-page-stack space-y-6 sm:space-y-8 max-w-7xl mx-auto">
-      {/* ========================================================= */}
-      {/* TOP AUDIT ANCHOR & BREADCRUMB BAR                         */}
-      {/* ========================================================= */}
-      <section className="w-full bg-[rgba(var(--fest-surface-rgb,27,9,11),0.8)] backdrop-blur-md px-3 sm:px-6 py-3 rounded-xl border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.2)]">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          {/* Breadcrumb Hierarchy */}
-          <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-[#F2F3E6]/60 flex-wrap">
-            <Link href={portalUrls.publicHome} className="hover:text-[var(--fest-accent,#FDBF0F)] transition-colors flex items-center gap-1">
-              <PublicIcon name="home" className="text-[14px]" />
-              <span>Home</span>
-            </Link>
-            <span className="text-[rgba(var(--fest-accent-rgb,253,191,15),0.6)]">/</span>
-            <Link href={portalUrls.publicDirectory} className="hover:text-[var(--fest-accent,#FDBF0F)] transition-colors">
-              Results Directory
-            </Link>
-            <span className="text-[rgba(var(--fest-accent-rgb,253,191,15),0.6)]">/</span>
-            <span className="text-[#D8C8B7] font-semibold">{result.categoryName} Division</span>
-            <span className="text-[rgba(var(--fest-accent-rgb,253,191,15),0.6)]">/</span>
-            <span className="text-[var(--fest-accent,#FDBF0F)] font-bold">#{result.competitionCode}</span>
-          </nav>
+    <div className="public-page-stack space-y-8 max-w-6xl mx-auto py-4 sm:py-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link
+          href={portalUrls.publicDirectory}
+          className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-[var(--fest-text-muted,#BDB4A6)] hover:text-[var(--fest-text,#F4EFE6)] transition-colors"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>All Results</span>
+        </Link>
 
-          {/* Ratification & Verification Seal */}
-          <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-[var(--fest-secondary,#BA1912)] shadow-sm">
-              <span className="w-2 h-2 rounded-full bg-[var(--fest-accent,#FDBF0F)] animate-ping" />
-              <span className="text-[10px] font-mono uppercase tracking-widest font-bold text-[#F2F3E6]">
-                Ratified &amp; Sealed by Grand Jury
-              </span>
-            </div>
-            <div className="hidden lg:flex items-center gap-2 text-[11px] font-mono text-[#F2F3E6]/70">
-              <span className="text-[#F2F3E6]/40">Tab Hash:</span>
-              <code className="bg-[var(--fest-card,#230D0F)] px-1.5 py-0.5 rounded text-[var(--fest-accent,#FDBF0F)] border border-white/5">
-                #8F9D-{result.competitionCode}-{theme.year || theme.festivalStartDate?.slice(0, 4) || 'UNSET'}
-              </code>
-            </div>
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {isPublicSectionVisible(theme, 'posters') && <PosterDownloadDialog result={result} theme={theme} />}
+          <button
+            type="button"
+            onClick={handleShare}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--fest-container-border,rgba(255,255,255,0.15))] bg-[var(--fest-card,#272320)] px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-[var(--fest-card-text,var(--fest-text,#F4EFE6))] hover:border-[var(--fest-accent,#E6B450)] cursor-pointer"
+          >
+            {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+            <span>{copied ? 'Copied' : 'Copy Link'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleWhatsAppShare}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--fest-container-border,rgba(255,255,255,0.15))] bg-[var(--fest-card,#272320)] px-3.5 py-2 text-xs font-bold uppercase tracking-wider hover:border-[var(--fest-accent,#E6B450)] cursor-pointer"
+            style={{ color: 'var(--fest-accent, #E6B450)' }}
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            <span>Share</span>
+          </button>
         </div>
-      </section>
-
-      {/* ========================================================= */}
-      {/* EDITORIAL EVENT FRONTISPIECE HEADER                       */}
-      {/* ========================================================= */}
-      <header className="relative bg-[var(--fest-card,#230D0F)] p-5 sm:p-8 rounded-2xl border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)] shadow-2xl overflow-hidden">
-        {/* Ambient Glow */}
-        <div className="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 w-96 h-96 bg-[rgba(var(--fest-secondary-rgb,186,25,18),0.2)] rounded-full blur-3xl" />
-        <div className="pointer-events-none absolute top-10 right-10 w-64 h-64 bg-[rgba(var(--fest-accent-rgb,253,191,15),0.1)] blur-[80px] rounded-full" />
-
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-          <div className="space-y-3 max-w-3xl">
-            {/* Meta Tags */}
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2.5 py-1 rounded bg-[var(--fest-secondary,#BA1912)] text-[#F2F3E6] font-mono text-xs font-bold uppercase shadow-sm">
-                #{result.competitionCode}
-              </span>
-              <span className="px-2.5 py-1 rounded bg-[var(--fest-surface,#1B090B)] text-[var(--fest-accent,#FDBF0F)] font-mono text-xs font-semibold uppercase border border-[rgba(var(--fest-accent-rgb,253,191,15),0.3)]">
-                {result.stageName || 'Main Stage'}
-              </span>
-              <span className="px-2.5 py-1 rounded bg-[var(--fest-surface,#1B090B)] text-[#F2F3E6]/80 text-xs font-medium uppercase border border-white/5 flex items-center gap-1 font-mono">
-                <PublicIcon name="event_available" className="text-[14px] text-[var(--fest-accent,#FDBF0F)]" />
-                <span>Published {result.publishedDate || 'Date unavailable'}</span>
-              </span>
-            </div>
-
-            {/* Event Title */}
-            <h1
-              className="text-2xl sm:text-3xl lg:text-4xl font-extrabold uppercase tracking-wide text-[#F2F3E6]"
-            >
-              {result.competitionName}
-            </h1>
-
-            <p className="text-xs sm:text-sm text-[#F2F3E6]/75 max-w-2xl leading-relaxed font-sora">
-              Rules of Tajweed, Maqamat &amp; Vocal Cadence. Official convocation adjudication and ratified merit scores.
-            </p>
-          </div>
-
-          {/* Quick Folio Dispatches */}
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={handleShare}
-              className="flex items-center gap-1.5 bg-[var(--fest-surface,#1B090B)] hover:bg-[var(--fest-card-hover,#281014)] text-[#F2F3E6] px-3.5 py-2 rounded-lg text-xs font-mono font-bold uppercase tracking-wider transition-colors border border-white/10 shadow-md"
-            >
-              <PublicIcon name={copied ? 'check' : 'content_copy'} className="text-[16px] text-[var(--fest-accent,#FDBF0F)]" />
-              <span>{copied ? 'Link Copied' : 'Copy Link'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleWhatsAppShare}
-              className="flex items-center gap-1.5 bg-[var(--fest-surface,#1B090B)] hover:bg-[var(--fest-card-hover,#281014)] text-[var(--fest-accent,#FDBF0F)] px-3.5 py-2 rounded-lg text-xs font-mono font-bold uppercase tracking-wider transition-colors border border-[rgba(var(--fest-accent-rgb,253,191,15),0.3)] shadow-md"
-            >
-              <PublicIcon name="share" className="text-[16px]" />
-              <span>Circulate</span>
-            </button>
-
-          </div>
-        </div>
-
-        {shareError && (
-          <div role="alert" className="mt-4 p-3 rounded-lg bg-[var(--fest-card-hover,#2D1217)] border border-red-500/40 text-xs text-red-200 font-mono">
-            {shareError}
-          </div>
-        )}
-
-        {/* Scholastic Metadata Ledger Strip */}
-        <div className="relative z-10 grid grid-cols-2 md:grid-cols-4 gap-4 mt-6 pt-5 border-t border-[rgba(var(--fest-secondary-rgb,186,25,18),0.2)] text-xs font-mono">
-          <div className="space-y-1">
-            <span className="text-[10px] text-[#F2F3E6]/60 uppercase tracking-widest block">Cadre &amp; Tier</span>
-            <span className="text-sm text-[#F2F3E6] font-bold flex items-center gap-1.5">
-              <PublicIcon name="school" className="text-[16px] text-[var(--fest-accent,#FDBF0F)]" />
-              <span>{result.categoryName} Division</span>
-            </span>
-          </div>
-
-          <div className="space-y-1">
-            <span className="text-[10px] text-[#F2F3E6]/60 uppercase tracking-widest block">Convocation Sanctum</span>
-            <span className="text-sm text-[#F2F3E6] font-bold flex items-center gap-1.5">
-              <PublicIcon name="temple_buddhist" className="text-[16px] text-[var(--fest-accent,#FDBF0F)]" />
-              <span className="truncate">{result.stageName || 'Stage not specified'}</span>
-            </span>
-          </div>
-
-          <div className="space-y-1">
-            <span className="text-[10px] text-[#F2F3E6]/60 uppercase tracking-widest block">Tribunal Quorum</span>
-            <span className="text-sm text-[#F2F3E6] font-bold flex items-center gap-1.5">
-              <PublicIcon name="balance" className="text-[16px] text-[var(--fest-accent,#FDBF0F)]" />
-              <span>Chief Evaluator + Jury</span>
-            </span>
-          </div>
-
-          <div className="space-y-1">
-            <span className="text-[10px] text-[#F2F3E6]/60 uppercase tracking-widest block">Finalists &amp; Status</span>
-            <span className="text-sm text-[#F2F3E6] font-bold flex items-center gap-1.5">
-              <PublicIcon name="verified" className="text-[16px] text-[var(--fest-accent,#FDBF0F)]" />
-              <span>{result.ranks.length} Evaluated • Ratified</span>
-            </span>
-          </div>
-        </div>
-      </header>
-
-      {/* Section Divider Ornament */}
-      <div className="flex items-center justify-center gap-4 py-1 opacity-80">
-        <span className="h-px bg-gradient-to-r from-transparent to-[var(--fest-accent,#FDBF0F)] flex-1 max-w-xs" />
-        <div className="flex items-center gap-2 text-[var(--fest-accent,#FDBF0F)] text-xs font-mono uppercase tracking-widest">
-          <span>❖</span>
-          <span className="font-bold">Laureate Sanctum</span>
-          <span>◆</span>
-          <span className="text-[#F2F3E6]/70">Tripartite Honor Roll</span>
-          <span>❖</span>
-        </div>
-        <span className="h-px bg-gradient-to-l from-transparent to-[var(--fest-accent,#FDBF0F)] flex-1 max-w-xs" />
       </div>
 
-      {/* ========================================================= */}
-      {/* LAUREATE PODIUM SPOTLIGHT (ALL TIED PODIUM RECIPIENTS)     */}
-      {/* ========================================================= */}
+      {shareError && (
+        <div role="alert" className="p-3 rounded-lg bg-red-950/30 border border-red-500/35 text-xs text-red-200">
+          {shareError}
+        </div>
+      )}
+
+      {/* Editorial Competition Header */}
+      <header className="border-b border-[rgba(var(--fest-text-rgb,244,239,230),0.12)] pb-7 space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="fest-kicker">#{result.competitionCode} · {result.categoryName}</span>
+          <span className="rounded px-2 py-0.5 text-[10px] font-bold uppercase bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">
+            Published
+          </span>
+        </div>
+        <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-[var(--fest-section-heading,var(--fest-text,#F4EFE6))]">
+          {result.competitionName}
+        </h1>
+        <p className="text-xs sm:text-sm text-[var(--fest-text-muted,#BDB4A6)]">
+          {result.stageName || 'Main Stage'} · {result.type === 'GROUP' ? 'Group Competition' : 'Individual Competition'}
+          {result.publishedDate ? ` · Published ${result.publishedDate}` : ''}
+        </p>
+      </header>
+
+      {/* Podium Spotlight */}
       <section className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
         <div className="md:col-span-4 order-2 md:order-1 space-y-5">
           {rank2s.map(rank => (
@@ -438,7 +327,7 @@ function CompetitionDetailContent() {
           ))}
         </div>
 
-        <div className="md:col-span-4 order-1 md:order-2 space-y-5 md:-translate-y-4">
+        <div className="md:col-span-4 order-1 md:order-2 space-y-5 md:-translate-y-3">
           {rank1s.map(rank => (
             <PodiumLaureateCard
               key={rank.registrationId}
@@ -461,204 +350,64 @@ function CompetitionDetailContent() {
         </div>
       </section>
 
-      {/* OFFICIAL RESULT POSTER DOWNLOAD */}
-      <section className="rounded-2xl bg-gradient-to-r from-[var(--fest-card,#230D0F)] via-[var(--fest-card-hover,#2D1217)] to-[var(--fest-card,#230D0F)] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.4)] p-5 sm:p-7 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-5">
-        <div className="space-y-1.5 max-w-xl">
-          <div className="flex items-center gap-2">
-            <PublicIcon name="download" className="text-[18px] text-[var(--fest-accent,#FDBF0F)]" />
-            <span className="text-[10px] uppercase tracking-widest text-[var(--fest-accent,#FDBF0F)] font-bold font-mono">
-              OFFICIAL RESULT POSTER
-            </span>
-          </div>
-          <h3
-            className="text-base sm:text-xl font-bold uppercase text-[#F2F3E6]"
-          >
-            Download Official Result Poster
-          </h3>
-          <p className="text-xs text-[#F2F3E6]/70 leading-relaxed font-sora">
-            Choose from the released poster designs for this published competition and download a high-resolution image.
-          </p>
-        </div>
-
-        <div className="shrink-0">
-          <PosterDownloadDialog result={result} theme={theme} />
-        </div>
-      </section>
-
-      {/* ========================================================= */}
-      {/* COMPLETE TABULATION REGISTER TABLE (FULL ADJUDICATED)     */}
-      {/* ========================================================= */}
-      <section className="w-full rounded-2xl bg-[var(--fest-card,#230D0F)] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)] shadow-xl overflow-hidden">
-        <div className="p-5 sm:p-6 border-b border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      {/* Full Tabulation Register */}
+      <section className="rounded-xl border border-[var(--fest-container-border,rgba(255,255,255,0.12))] bg-[var(--fest-card,#272320)] text-[var(--fest-card-text,var(--fest-text,#F4EFE6))] overflow-hidden shadow-lg">
+        <div className="px-5 py-4 border-b border-[rgba(var(--fest-text-rgb,244,239,230),0.1)] flex flex-wrap items-center justify-between gap-2">
           <div>
-            <div className="flex items-center gap-2 text-[var(--fest-accent,#FDBF0F)] text-[10px] font-bold uppercase tracking-widest font-mono">
-              <span>Full Tabulation Register</span>
-              <span>•</span>
-              <span>Official Convocation Records</span>
-            </div>
-            <h3
-              className="text-lg sm:text-xl font-bold uppercase text-[#F2F3E6] mt-0.5"
-            >
-              Certified Contestant Tabulation Ledger
-            </h3>
+            <span className="fest-kicker block">Tabulation Register</span>
+            <h2 className="text-lg font-bold text-[var(--fest-card-text,var(--fest-text,#F4EFE6))] mt-0.5">All Evaluated Participants</h2>
           </div>
-          <span className="text-xs text-[#F2F3E6]/70 font-mono bg-[var(--fest-surface,#1B090B)] px-3 py-1.5 rounded-lg border border-white/5 self-start sm:self-auto">
-            {result.ranks.length} Evaluated Participants
-          </span>
+          <span className="text-xs font-mono text-[var(--fest-text-muted,#BDB4A6)]">{result.ranks.length} entries</span>
         </div>
 
-        {/* DESKTOP TABLE VIEW */}
-        <div className="hidden md:block overflow-x-auto">
-          <table className="w-full min-w-[760px] text-left text-xs border-collapse">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[600px] text-left text-xs border-collapse">
             <thead>
-              <tr className="border-b border-[rgba(var(--fest-secondary-rgb,186,25,18),0.2)] bg-[rgba(var(--fest-surface-rgb,27,9,11),0.6)] text-[10px] font-mono uppercase font-bold tracking-wider text-[#F2F3E6]/75">
-                <th className="py-3.5 px-4 text-center w-20">Rank</th>
-                <th className="py-3.5 px-4">Candidate / Ensemble</th>
-                <th className="py-3.5 px-4 font-mono">Chest #</th>
-                <th className="py-3.5 px-4">Contingent Delegation</th>
-                <th className="py-3.5 px-4 text-center">Ratified Grade</th>
-                <th className="py-3.5 px-4 text-right">Points Accredited</th>
+              <tr className="border-b border-[rgba(var(--fest-text-rgb,244,239,230),0.1)] bg-[rgba(var(--fest-text-rgb,244,239,230),0.05)] text-[10px] uppercase tracking-[0.16em] text-[var(--fest-text-muted,#BDB4A6)]">
+                <th className="py-3 px-4 w-20 text-center">Rank</th>
+                <th className="py-3 px-4">Participant</th>
+                <th className="py-3 px-4">Chest #</th>
+                <th className="py-3 px-4">Team</th>
+                <th className="py-3 px-4 text-center">Grade</th>
+                <th className="py-3 px-4 text-right">Points</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[rgba(var(--fest-secondary-rgb,186,25,18),0.2)]">
+            <tbody className="divide-y divide-[rgba(var(--fest-text-rgb,244,239,230),0.1)]">
               {result.ranks.map(rk => (
-                <tr key={rk.registrationId} className="hover:bg-[var(--fest-card-hover,#281014)] transition-colors">
-                  {/* Placing Rank */}
+                <tr key={rk.registrationId} className="hover:bg-[rgba(var(--fest-text-rgb,244,239,230),0.03)] transition-colors">
+                  <td className="py-3.5 px-4 text-center font-bold tabular-nums">
+                    {rk.rank ? (
+                      <span
+                        className="inline-flex h-6 min-w-[28px] items-center justify-center rounded px-1.5"
+                        style={
+                          rk.rank === 1
+                            ? { backgroundColor: 'var(--fest-accent, #E6B450)', color: 'var(--fest-on-accent, #1E1B19)' }
+                            : { backgroundColor: 'rgba(var(--fest-text-rgb,244,239,230),0.08)', color: 'var(--fest-card-text, var(--fest-text, #F4EFE6))' }
+                        }
+                      >
+                        {rk.rank}
+                      </span>
+                    ) : (
+                      <span className="text-[var(--fest-text-muted,#BDB4A6)]">—</span>
+                    )}
+                  </td>
+                  <td className="py-3.5 px-4 font-bold text-[var(--fest-card-text,var(--fest-text,#F4EFE6))] text-sm">{rk.candidateName}</td>
+                  <td className="py-3.5 px-4 font-mono text-[var(--fest-text-muted,#BDB4A6)]">#{rk.bib}</td>
+                  <td className="py-3.5 px-4 text-[var(--fest-text-muted,#BDB4A6)]">
+                    {rk.teamName} <span className="font-mono text-[10px]">({rk.teamCode})</span>
+                  </td>
                   <td className="py-3.5 px-4 text-center">
-                    {rk.rank === 1 && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-[var(--fest-accent,#FDBF0F)] text-[var(--fest-on-accent,#1B090B)] font-mono font-black text-xs shadow-xs">
-                        🥇 1st
-                      </span>
-                    )}
-                    {rk.rank === 2 && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-[#D8C8B7] text-[var(--fest-on-accent,#1B090B)] font-mono font-bold text-xs shadow-xs">
-                        🥈 2nd
-                      </span>
-                    )}
-                    {rk.rank === 3 && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-[var(--fest-primary,#86152C)] text-[#FFF8EE] font-mono font-bold text-xs shadow-xs">
-                        🥉 3rd
-                      </span>
-                    )}
-                    {!rk.rank && (
-                      <span className="text-[11px] text-[#F2F3E6]/50 uppercase font-medium font-mono">
-                        Participated
-                      </span>
-                    )}
-                  </td>
-
-                  {/* Candidate */}
-                  <td className="py-3.5 px-4 font-bold text-[#F2F3E6] text-sm">
-                    {rk.candidateName}
-                  </td>
-
-                  {/* Bib */}
-                  <td className="py-3.5 px-4 font-mono text-xs text-[var(--fest-accent,#FDBF0F)] font-bold">
-                    #{rk.bib}
-                  </td>
-
-                  {/* Delegation */}
-                  <td className="py-3.5 px-4">
-                    <span className="font-semibold text-[#F2F3E6]">{rk.teamName}</span>{' '}
-                    <span className="text-[10px] text-[#F2F3E6]/60 font-mono">({rk.teamCode})</span>
-                  </td>
-
-                  {/* Ratified Grade */}
-                  <td className="py-3.5 px-4 text-center">
-                    <span className="px-2.5 py-1 rounded bg-[var(--fest-surface,#1B090B)] text-[var(--fest-accent,#FDBF0F)] border border-[rgba(var(--fest-accent-rgb,253,191,15),0.3)] font-bold text-xs font-mono">
-                      Grade {rk.grade || '—'}
+                    <span className="inline-flex rounded border border-[rgba(var(--fest-text-rgb,244,239,230),0.15)] bg-[rgba(var(--fest-text-rgb,244,239,230),0.06)] px-2 py-0.5 font-mono font-bold text-[var(--fest-card-text,var(--fest-text,#F4EFE6))]">
+                      {rk.grade || '—'}
                     </span>
                   </td>
-
-                  {/* Points Accredited */}
-                  <td className="py-3.5 px-4 text-right font-black text-[var(--fest-accent,#FDBF0F)] text-sm font-mono">
+                  <td className="py-3.5 px-4 text-right font-mono font-bold" style={{ color: 'var(--fest-accent, #E6B450)' }}>
                     {getPublishedOfficialPoints(rk) === null ? 'Unavailable' : `+${getPublishedOfficialPoints(rk)} pts`}
-                    {result.type === 'GROUP' ? ' · Team' : ''}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
-
-        {/* MOBILE CARDS VIEW */}
-        <div className="block md:hidden p-4 space-y-3">
-          {result.ranks.map(rk => (
-            <div
-              key={rk.registrationId}
-              className="p-3.5 rounded-xl bg-[var(--fest-surface,#1B090B)] border border-white/5 space-y-2.5 shadow-sm"
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  {rk.rank === 1 && (
-                    <span className="px-2 py-0.5 rounded bg-[var(--fest-accent,#FDBF0F)] text-[var(--fest-on-accent,#1B090B)] font-mono font-black text-xs">
-                      🥇 Rank 01
-                    </span>
-                  )}
-                  {rk.rank === 2 && (
-                    <span className="px-2 py-0.5 rounded bg-[#D8C8B7] text-[var(--fest-on-accent,#1B090B)] font-mono font-bold text-xs">
-                      🥈 Rank 02
-                    </span>
-                  )}
-                  {rk.rank === 3 && (
-                    <span className="px-2 py-0.5 rounded bg-[var(--fest-primary,#86152C)] text-[#FFF8EE] font-mono font-bold text-xs">
-                      🥉 Rank 03
-                    </span>
-                  )}
-                  {!rk.rank && (
-                    <span className="text-[10px] uppercase font-mono text-[#F2F3E6]/50 bg-[var(--fest-card,#230D0F)] px-2 py-0.5 rounded">
-                      Participated
-                    </span>
-                  )}
-                  <span className="font-mono text-xs font-bold text-[var(--fest-accent,#FDBF0F)]">Chest #{rk.bib}</span>
-                </div>
-
-                <span className="text-xs font-black text-[var(--fest-accent,#FDBF0F)] font-mono">
-                  {getPublishedOfficialPoints(rk) === null ? 'Unavailable' : `+${getPublishedOfficialPoints(rk)} pts`}
-                </span>
-              </div>
-
-              <div>
-                <h4 className="font-bold text-sm text-[#F2F3E6]">{rk.candidateName}</h4>
-                <p className="text-[11px] text-[#F2F3E6]/70 mt-0.5">
-                  {rk.teamName} <span className="font-mono text-[var(--fest-accent,#FDBF0F)]">({rk.teamCode})</span>
-                </p>
-              </div>
-
-              <div className="flex items-center justify-between pt-2 border-t border-white/5 text-xs font-mono">
-                <span className="text-[#F2F3E6]/60">Official Grade:</span>
-                <span className="px-2 py-0.5 rounded bg-[var(--fest-card,#230D0F)] text-[var(--fest-accent,#FDBF0F)] font-bold border border-[rgba(var(--fest-accent-rgb,253,191,15),0.3)]">
-                  Grade {rk.grade || '—'}
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* ========================================================= */}
-      {/* JURY BENCH RATIFICATION & DIGITAL SEAL                    */}
-      {/* ========================================================= */}
-      <section className="rounded-2xl bg-[var(--fest-card,#230D0F)] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)] p-5 sm:p-6 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[var(--fest-surface,#1B090B)] border border-[rgba(var(--fest-accent-rgb,253,191,15),0.3)] flex items-center justify-center shrink-0 text-[var(--fest-accent,#FDBF0F)]">
-            <PublicIcon name="verified_user" className="text-[20px]" />
-          </div>
-          <div>
-            <h4
-              className="text-sm sm:text-base font-bold uppercase text-[#F2F3E6]"
-            >
-              Jury Bench Ratification &amp; Validation
-            </h4>
-            <p className="text-xs text-[#F2F3E6]/70 mt-0.5 leading-relaxed font-sora">
-              Ratified under the authority of the Central Directorate of Examination. Scores and placings are permanent and sealed for official convocation records.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 self-end sm:self-auto text-xs font-mono text-[var(--fest-accent,#FDBF0F)] bg-[var(--fest-surface,#1B090B)] px-3.5 py-2 rounded-xl border border-[rgba(var(--fest-accent-rgb,253,191,15),0.3)]">
-          <PublicIcon name="check_circle" className="text-[16px]" />
-          <span>Verification Pass Confirmed</span>
         </div>
       </section>
     </div>
@@ -670,8 +419,7 @@ export default function PublicCompetitionDetailPage() {
     <PublicLayout>
       <Suspense
         fallback={
-          <div className="p-12 text-center rounded-2xl bg-[var(--fest-card,#230D0F)] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)] max-w-xl mx-auto text-xs text-[#F2F3E6]/70 font-mono">
-            <Loader2 className="w-6 h-6 text-[var(--fest-accent,#FDBF0F)] animate-spin mx-auto mb-2" />
+          <div className="p-12 text-center rounded-xl bg-[var(--fest-card,#272320)] border border-[var(--fest-container-border,rgba(255,255,255,0.12))] max-w-xl mx-auto text-xs text-[var(--fest-text-muted,#BDB4A6)]">
             Loading competition result…
           </div>
         }
