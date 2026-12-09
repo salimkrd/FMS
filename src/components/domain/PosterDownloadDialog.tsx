@@ -343,15 +343,15 @@ export function PosterDownloadDialog({ result, theme }: PosterDownloadDialogProp
             </div>
 
             {/* Dialog Footer */}
-            <footer className="flex items-center justify-between border-t border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)] px-5 py-3 bg-[var(--fest-card,#230D0F)]">
-              <span className="text-[10px] text-[#F2F3E6]/60 font-mono">
+            <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)] px-4 sm:px-5 py-3 bg-[var(--fest-card,#230D0F)]">
+              <span className="text-[10px] text-[#F2F3E6]/60 font-mono min-w-0">
                 Sanctified under Central Directorate • Lossless Export
               </span>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
                 disabled={Boolean(downloadingId)}
-                className="px-4 py-1.5 rounded-lg bg-[var(--fest-surface,#1B090B)] hover:bg-[var(--fest-card-hover,#281014)] text-[#F2F3E6] text-xs font-semibold border border-white/10 transition-colors disabled:opacity-50"
+                className="shrink-0 px-4 py-1.5 rounded-lg bg-[var(--fest-surface,#1B090B)] hover:bg-[var(--fest-card-hover,#281014)] text-[#F2F3E6] text-xs font-semibold border border-white/10 transition-colors disabled:opacity-50"
               >
                 Close
               </button>

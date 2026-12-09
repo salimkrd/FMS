@@ -47,17 +47,17 @@ export function LandingHeader() {
           : 'bg-[#EEF2FF]/85 backdrop-blur-md border-b border-[#DCE4F7]/75'
       }`}
     >
-      <div className="mx-auto max-w-6xl px-5 sm:px-8 h-[70px] flex items-center justify-between gap-6">
+      <div className="mx-auto max-w-6xl px-3.5 sm:px-8 h-[70px] flex items-center justify-between gap-2 sm:gap-6">
         <a
           href="#top"
           onClick={(e) => handleAnchorClick(e, '#top')}
-          className="inline-flex items-center whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] rounded-md"
+          className="inline-flex items-center min-w-0 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] rounded-md"
           aria-label="FESTIO Home"
         >
           <FestioLogo variant="horizontal" size="md" />
         </a>
 
-        <nav aria-label="Primary" className="hidden md:flex items-center gap-7">
+        <nav aria-label="Primary" className="hidden lg:flex items-center gap-6">
           {NAV_ITEMS.map((item) => (
             <a
               key={item.href}
@@ -70,7 +70,7 @@ export function LandingHeader() {
           ))}
         </nav>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           <a
             href="#contact"
             onClick={(e) => {
@@ -84,7 +84,7 @@ export function LandingHeader() {
           <SmartStaffLoginLink
             href="/login"
             onBeforeNavigate={() => trackLoginClick('header')}
-            className="inline-flex items-center justify-center gap-1.5 h-10 px-5 rounded-xl bg-gradient-to-r from-[#4F46E5] to-[#2563EB] text-sm font-semibold text-white hover:from-[#4338CA] hover:to-[#1D4ED8] transition-all shadow-[0_8px_20px_-8px_rgba(79,70,229,0.55)] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] focus-visible:ring-offset-2"
+            className="inline-flex items-center justify-center gap-1.5 h-10 px-3.5 sm:px-5 rounded-xl bg-gradient-to-r from-[#4F46E5] to-[#2563EB] text-xs sm:text-sm font-semibold text-white hover:from-[#4338CA] hover:to-[#1D4ED8] transition-all shadow-[0_8px_20px_-8px_rgba(79,70,229,0.55)] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] focus-visible:ring-offset-2"
           >
             Login
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -95,7 +95,7 @@ export function LandingHeader() {
             aria-expanded={mobileMenuOpen}
             aria-controls="mobile-landing-nav"
             aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            className="md:hidden inline-flex items-center justify-center h-10 w-10 rounded-xl border border-[#C7D2FE] bg-[#F8FAFF] text-[#0F172A] hover:bg-[#E0E7FF] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]"
+            className="lg:hidden inline-flex items-center justify-center h-10 w-10 rounded-xl border border-[#C7D2FE] bg-[#F8FAFF] text-[#0F172A] hover:bg-[#E0E7FF] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]"
           >
             {mobileMenuOpen ? (
               <X className="h-5 w-5" aria-hidden="true" />
@@ -110,7 +110,7 @@ export function LandingHeader() {
         <nav
           id="mobile-landing-nav"
           aria-label="Mobile navigation"
-          className="md:hidden border-t border-[#DCE4F7] bg-[#F8FAFF] px-5 py-4"
+          className="lg:hidden border-t border-[#DCE4F7] bg-[#F8FAFF] px-5 py-4"
         >
           <div className="flex flex-col gap-1">
             {NAV_ITEMS.map((item) => (

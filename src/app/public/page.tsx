@@ -673,7 +673,7 @@ export default function FestivalPublicHomePage() {
                             </div>
 
                             <div
-                              className="inline-flex items-center gap-2 py-2 px-4 rounded-lg border text-xs font-semibold uppercase tracking-wider"
+                              className="inline-flex max-w-full items-center gap-2 py-2 px-4 rounded-lg border text-xs font-semibold uppercase tracking-wider"
                               style={{
                                 backgroundColor: 'rgba(0, 0, 0, 0.25)',
                                 borderColor: 'var(--fest-hero-chip-border, rgba(255, 255, 255, 0.16))',
@@ -681,7 +681,7 @@ export default function FestivalPublicHomePage() {
                               }}
                             >
                               <MapPin className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--fest-accent, #E6B450)' }} aria-hidden="true" />
-                              <span className="truncate max-w-[260px]">
+                              <span className="min-w-0 truncate max-w-[260px]">
                                 {localizedTheme.location?.trim() ? locationTitle : locationTitle}
                               </span>
                             </div>
@@ -712,7 +712,7 @@ export default function FestivalPublicHomePage() {
                               >
                                 {showPrimaryHeroCta && (
                                   <Link
-                                    className="fest-torn-btn px-6 py-3 text-xs sm:text-sm uppercase tracking-[0.14em] font-extrabold shadow-lg inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                                    className="fest-torn-btn max-w-full px-5 sm:px-6 py-3 text-center text-xs sm:text-sm uppercase tracking-[0.1em] sm:tracking-[0.14em] font-extrabold shadow-lg inline-flex items-center justify-center gap-2 cursor-pointer sm:whitespace-nowrap"
                                     style={{
                                       backgroundColor: 'var(--fest-hero-cta-bg, var(--fest-secondary, #C63D2F))',
                                       color: 'var(--fest-hero-cta-text, #FFFDF8)',
@@ -721,13 +721,13 @@ export default function FestivalPublicHomePage() {
                                     href={theme.heroPrimaryCtaHref?.trim() || (showResultsPage ? portalUrls.publicDirectory : '#latest-results')}
                                   >
                                     <span>{theme.heroPrimaryCtaLabel?.trim() || t.exploreResults}</span>
-                                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                                    <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                                   </Link>
                                 )}
 
                                 {showSecondaryHeroCta && (
                                   <Link
-                                    className="px-5 py-3 rounded-lg text-xs sm:text-sm uppercase tracking-[0.14em] font-bold border inline-flex items-center justify-center gap-2 bg-black/20 hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap"
+                                    className="max-w-full px-5 py-3 rounded-lg text-center text-xs sm:text-sm uppercase tracking-[0.1em] sm:tracking-[0.14em] font-bold border inline-flex items-center justify-center gap-2 bg-black/20 hover:bg-white/10 transition-colors cursor-pointer sm:whitespace-nowrap"
                                     style={{
                                       borderColor: 'var(--fest-hero-secondary-cta-border, rgba(255, 255, 255, 0.22))',
                                       color: 'var(--fest-hero-secondary-cta-color, #F4EFE6)',
@@ -949,20 +949,20 @@ export default function FestivalPublicHomePage() {
                                       </p>
                                       <p className="text-xs text-[#BDB4A6]">{formattedDates}</p>
                                     </div>
-                                    <div className="grid grid-cols-3 gap-2 pt-4 border-t border-white/10 text-center">
-                                      <div>
+                                    <div className="grid grid-cols-3 gap-1.5 sm:gap-2 pt-4 border-t border-white/10 text-center">
+                                      <div className="min-w-0">
                                         <p className="text-lg font-extrabold tabular-nums text-[#F4EFE6]">{competitions.length}</p>
-                                        <p className="text-[10px] uppercase tracking-wider text-[#BDB4A6]">Events</p>
+                                        <p className="text-[10px] uppercase tracking-normal sm:tracking-wider text-[#BDB4A6] leading-tight break-words">Events</p>
                                       </div>
-                                      <div>
+                                      <div className="min-w-0">
                                         <p className="text-lg font-extrabold tabular-nums" style={{ color: 'var(--fest-accent, #E6B450)' }}>
                                           {publishedResults.length}
                                         </p>
-                                        <p className="text-[10px] uppercase tracking-wider text-[#BDB4A6]">{t.publishedBadge}</p>
+                                        <p className="text-[10px] uppercase tracking-normal sm:tracking-wider text-[#BDB4A6] leading-tight break-words">{t.publishedBadge}</p>
                                       </div>
-                                      <div>
+                                      <div className="min-w-0">
                                         <p className="text-lg font-extrabold tabular-nums text-[#F4EFE6]">{teams.length}</p>
-                                        <p className="text-[10px] uppercase tracking-wider text-[#BDB4A6]">Teams</p>
+                                        <p className="text-[10px] uppercase tracking-normal sm:tracking-wider text-[#BDB4A6] leading-tight break-words">Teams</p>
                                       </div>
                                     </div>
                                   </div>
@@ -1358,11 +1358,11 @@ export default function FestivalPublicHomePage() {
                           <div className="rounded-md border border-white/10 bg-black/30 p-3.5" id="finder-preview">
                             {matchedRecord ? (
                               <div className="space-y-1.5">
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--fest-accent, #E6B450)' }}>
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="min-w-0 text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--fest-accent, #E6B450)' }}>
                                     {matchedRecord.result.competitionName}
                                   </span>
-                                  <span className="rounded px-2 py-0.5 text-[10px] font-bold bg-white/10 text-[#F4EFE6]">
+                                  <span className="shrink-0 rounded px-2 py-0.5 text-[10px] font-bold bg-white/10 text-[#F4EFE6]">
                                     {matchedRecord.rank.rank ? `${t.rankLabel} ${matchedRecord.rank.rank}` : 'Contestant'} · {t.gradeLabel} {matchedRecord.rank.grade || '—'}
                                   </span>
                                 </div>
@@ -1950,7 +1950,7 @@ export default function FestivalPublicHomePage() {
 
                       {showResultsPage && (
                         <Link
-                          className="fest-torn-btn px-6 py-3 whitespace-nowrap text-xs sm:text-sm uppercase tracking-[0.14em] font-extrabold shadow-lg inline-flex items-center gap-2 shrink-0"
+                          className="fest-torn-btn max-w-full px-5 sm:px-6 py-3 text-center sm:whitespace-nowrap text-xs sm:text-sm uppercase tracking-[0.08em] sm:tracking-[0.14em] font-extrabold shadow-lg inline-flex items-center justify-center gap-2 sm:shrink-0"
                           style={{
                             backgroundColor: 'var(--fest-secondary, #C63D2F)',
                             color: '#FFFDF8',
@@ -1959,7 +1959,7 @@ export default function FestivalPublicHomePage() {
                           href={portalUrls.publicDirectory}
                         >
                           <span>{t.openDirectory}</span>
-                          <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                          <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                         </Link>
                       )}
                     </div>

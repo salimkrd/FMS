@@ -89,7 +89,7 @@ function PodiumLaureateCard({ rank, position, photoUrl }: PodiumLaureateCardProp
       }}
     >
       <div className="space-y-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <span
             className={`text-[10px] font-bold uppercase tracking-widest rounded px-2.5 py-1 ${
               isGold ? 'text-[var(--fest-on-accent,#1E1B19)]' : 'bg-[rgba(var(--fest-text-rgb,244,239,230),0.1)] text-[var(--fest-card-text,var(--fest-text,#F4EFE6))]'
@@ -111,8 +111,8 @@ function PodiumLaureateCard({ rank, position, photoUrl }: PodiumLaureateCardProp
             className="w-full h-full"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent pointer-events-none" />
-          <div className="absolute bottom-2.5 left-3">
-            <span className="text-[10px] font-mono uppercase tracking-wider bg-black/70 px-2.5 py-1 rounded font-bold border border-white/15 text-[#F4EFE6]">
+          <div className="absolute bottom-2.5 left-3 right-3">
+            <span className="inline-block max-w-full truncate text-[10px] font-mono uppercase tracking-wider bg-black/70 px-2.5 py-1 rounded font-bold border border-white/15 text-[#F4EFE6]">
               {rank.teamName} ({rank.teamCode})
             </span>
           </div>
@@ -315,8 +315,8 @@ function CompetitionDetailContent() {
       </header>
 
       {/* Podium Spotlight */}
-      <section className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
-        <div className="md:col-span-4 order-2 md:order-1 space-y-5">
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-5 items-start">
+        <div className="sm:col-span-1 lg:col-span-4 order-2 lg:order-1 space-y-5">
           {rank2s.map(rank => (
             <PodiumLaureateCard
               key={rank.registrationId}
@@ -327,7 +327,7 @@ function CompetitionDetailContent() {
           ))}
         </div>
 
-        <div className="md:col-span-4 order-1 md:order-2 space-y-5 md:-translate-y-3">
+        <div className="sm:col-span-2 lg:col-span-4 order-1 lg:order-2 space-y-5 lg:-translate-y-3">
           {rank1s.map(rank => (
             <PodiumLaureateCard
               key={rank.registrationId}
@@ -338,7 +338,7 @@ function CompetitionDetailContent() {
           ))}
         </div>
 
-        <div className="md:col-span-4 order-3 space-y-5">
+        <div className="sm:col-span-1 lg:col-span-4 order-3 space-y-5">
           {rank3s.map(rank => (
             <PodiumLaureateCard
               key={rank.registrationId}

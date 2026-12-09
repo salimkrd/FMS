@@ -30,7 +30,7 @@ export const PublicFooter: React.FC = () => {
 
   return (
     <footer
-      className="public-site-footer mt-auto border-t mb-16 lg:mb-0"
+      className="public-site-footer mt-auto border-t mb-[calc(4rem+env(safe-area-inset-bottom,0px))] lg:mb-0"
       style={{
         color: 'var(--fest-footer-text, #EDE6DB)',
         backgroundColor: 'var(--fest-footer, #141210)',

@@ -180,16 +180,16 @@ export function PublicPageBuilderShowcase() {
 
               <div className="lg:col-span-6">
                 <div className="rounded-3xl border border-[#C7D2FE] bg-[#FFFFFF] p-4 sm:p-5 shadow-[0_24px_56px_-22px_rgba(79,70,229,0.26)]">
-                  <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#E2E8F0]">
-                    <div className="flex items-center gap-1.5" aria-hidden="true">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E2E8F0]">
+                    <div className="flex items-center gap-1.5 shrink-0" aria-hidden="true">
                       <span className="h-2.5 w-2.5 rounded-full bg-[#FDA4AF]" />
                       <span className="h-2.5 w-2.5 rounded-full bg-[#FCD34D]" />
                       <span className="h-2.5 w-2.5 rounded-full bg-[#6EE7B7]" />
                     </div>
-                    <span className="rounded-full bg-[#F1F5FF] border border-[#DCE4F7] px-3 py-1 text-[11px] font-semibold text-[#475569]">
+                    <span className="min-w-0 max-w-full truncate rounded-full bg-[#F1F5FF] border border-[#DCE4F7] px-3 py-1 text-[11px] font-semibold text-[#475569]">
                       www.festio.site / your-fest
                     </span>
-                    <span className="text-[10px] font-bold text-[#0D9488] bg-[#CCFBF1] px-2 py-0.5 rounded-full">
+                    <span className="shrink-0 whitespace-nowrap text-[10px] font-bold text-[#0D9488] bg-[#CCFBF1] px-2 py-0.5 rounded-full">
                       Theme Builder
                     </span>
                   </div>
@@ -197,7 +197,7 @@ export function PublicPageBuilderShowcase() {
                   <div
                     className={`mt-4 rounded-2xl border bg-gradient-to-br ${activeTheme.bannerClass} p-5 transition-all duration-300`}
                   >
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${activeTheme.pillClass}`}>
                         Official Public Portal
                       </span>

@@ -130,12 +130,12 @@ export default function PublicGalleryPage() {
         </header>
 
         <section aria-label="Gallery photos" className="space-y-6">
-          <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-2 [scrollbar-width:thin]">
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => setSelectedAlbum('ALL')}
               aria-pressed={selectedAlbum === 'ALL'}
-              className={`shrink-0 rounded-full border px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
+              className={`rounded-full border px-3.5 py-1.5 sm:px-4 sm:py-2 text-xs font-bold transition-colors cursor-pointer ${
                 selectedAlbum === 'ALL'
                   ? 'border-[var(--fest-accent,#E6B450)] bg-[var(--fest-accent,#E6B450)] text-[var(--fest-on-accent,#1E1B19)]'
                   : 'border-[var(--fest-container-border,rgba(255,255,255,0.15))] bg-[var(--fest-card,#272320)] text-[var(--fest-text-muted,#BDB4A6)] hover:border-[var(--fest-accent,#E6B450)] hover:text-[var(--fest-card-text,var(--fest-text,#F4EFE6))]'
@@ -149,7 +149,7 @@ export default function PublicGalleryPage() {
                 type="button"
                 onClick={() => setSelectedAlbum(album.id)}
                 aria-pressed={selectedAlbum === album.id}
-                className={`shrink-0 rounded-full border px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                className={`rounded-full border px-3.5 py-1.5 sm:px-4 sm:py-2 text-xs font-bold transition-colors cursor-pointer ${
                   selectedAlbum === album.id
                     ? 'border-[var(--fest-accent,#E6B450)] bg-[var(--fest-accent,#E6B450)] text-[var(--fest-on-accent,#1E1B19)]'
                     : 'border-[var(--fest-container-border,rgba(255,255,255,0.15))] bg-[var(--fest-card,#272320)] text-[var(--fest-text-muted,#BDB4A6)] hover:border-[var(--fest-accent,#E6B450)] hover:text-[var(--fest-card-text,var(--fest-text,#F4EFE6))]'
@@ -236,21 +236,21 @@ export default function PublicGalleryPage() {
                 type="button"
                 onClick={() => setActiveIndex((activeIndex - 1 + images.length) % images.length)}
                 aria-label="Previous photo"
-                className="absolute left-3 top-1/2 z-10 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black/45 text-white hover:bg-white/15 sm:left-6 cursor-pointer"
+                className="absolute left-2 sm:left-6 top-1/2 z-10 inline-flex h-9 w-9 sm:h-11 sm:w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black/55 text-white hover:bg-white/15 cursor-pointer"
               >
-                <ChevronLeft className="h-6 w-6" />
+                <ChevronLeft className="h-5 w-5 sm:h-6 sm:w-6" />
               </button>
               <button
                 type="button"
                 onClick={() => setActiveIndex((activeIndex + 1) % images.length)}
                 aria-label="Next photo"
-                className="absolute right-3 top-1/2 z-10 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black/45 text-white hover:bg-white/15 sm:right-6 cursor-pointer"
+                className="absolute right-2 sm:right-6 top-1/2 z-10 inline-flex h-9 w-9 sm:h-11 sm:w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black/55 text-white hover:bg-white/15 cursor-pointer"
               >
-                <ChevronRight className="h-6 w-6" />
+                <ChevronRight className="h-5 w-5 sm:h-6 sm:w-6" />
               </button>
             </>
           )}
-          <div className="flex max-h-full w-full max-w-6xl flex-col items-center justify-center gap-4">
+          <div className="flex max-h-full w-full max-w-6xl flex-col items-center justify-center gap-4 px-10 sm:px-16">
             <img
               src={activeImage.imageUrl}
               alt={activeImage.altText || activeImage.title}

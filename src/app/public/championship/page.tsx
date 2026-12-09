@@ -137,7 +137,7 @@ export default function PublicChampionshipPage() {
 
         {/* Ranked Standings Table */}
         <section className="space-y-5">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[rgba(var(--fest-text-rgb,244,239,230),0.12)] pb-5">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-[rgba(var(--fest-text-rgb,244,239,230),0.12)] pb-5">
             <div>
               <span className="fest-kicker block mb-1.5">Final Table</span>
               <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--fest-section-heading,var(--fest-text,#F4EFE6))]">
@@ -145,9 +145,9 @@ export default function PublicChampionshipPage() {
               </h2>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 min-w-0">
               {/* Division Filter */}
-              <div className="inline-flex items-center gap-1 rounded-full bg-[var(--fest-card,#272320)] p-1 border border-[var(--fest-container-border,rgba(255,255,255,0.12))] overflow-x-auto">
+              <div className="inline-flex max-w-full items-center gap-1 rounded-full bg-[var(--fest-card,#272320)] p-1 border border-[var(--fest-container-border,rgba(255,255,255,0.12))] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {(
                   [
                     ['ALL', 'All'],
@@ -236,8 +236,13 @@ export default function PublicChampionshipPage() {
                               {team.code}
                             </span>
                           </div>
-                          <p className="text-xs text-[var(--fest-text-muted,#BDB4A6)] mt-0.5 truncate">
-                            Solo {team.pointsComplete ? (team.soloPoints || 0) : '—'} · Group {team.pointsComplete ? (team.groupPoints || 0) : '—'} · 🥇 {team.firstCount || 0} 🥈 {team.secondCount || 0} 🥉 {team.thirdCount || 0}
+                          <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--fest-text-muted,#BDB4A6)] mt-0.5">
+                            <span className="whitespace-nowrap">
+                              Solo {team.pointsComplete ? (team.soloPoints || 0) : '—'} · Group {team.pointsComplete ? (team.groupPoints || 0) : '—'}
+                            </span>
+                            <span className="whitespace-nowrap">
+                              🥇 {team.firstCount || 0} 🥈 {team.secondCount || 0} 🥉 {team.thirdCount || 0}
+                            </span>
                           </p>
                         </div>
                       </div>
