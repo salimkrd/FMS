@@ -344,13 +344,13 @@ export default function GalleryManagerPage() {
         </section>
 
         <section className="space-y-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <div>
+          <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end md:justify-between">
+            <div className="min-w-0">
               <h2 className="text-base font-bold text-slate-950">Photo library <span className="ml-1 text-xs font-medium text-slate-400">({images.length})</span></h2>
               <p className="mt-1 text-xs text-slate-500">Edit individual photos or publish all draft photos across every album at once.</p>
             </div>
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <div className="grid grid-cols-2 gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+              <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2">
                 <select value={filterAlbum} onChange={event => setFilterAlbum(event.target.value)} aria-label="Filter by album" className="min-h-10 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700">
                   <option value="ALL">All albums</option>
                   {GALLERY_ALBUMS.map(album => <option key={album.id} value={album.id}>{album.name}</option>)}
@@ -366,10 +366,10 @@ export default function GalleryManagerPage() {
                 type="button"
                 onClick={publishAllDrafts}
                 disabled={loading || publishingAll || draftCount === 0}
-                className="inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-center text-xs font-bold leading-snug text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {publishingAll ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-                {publishingAll ? 'Publishing…' : `Publish All Drafts (${draftCount})`}
+                {publishingAll ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : <CheckCircle2 className="h-4 w-4 shrink-0" />}
+                <span>{publishingAll ? 'Publishing…' : `Publish All Drafts (${draftCount})`}</span>
               </button>
             </div>
           </div>

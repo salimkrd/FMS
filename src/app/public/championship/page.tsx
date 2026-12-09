@@ -2,17 +2,19 @@
 
 import React, { useState, useMemo } from 'react';
 import { PublicLayout } from '@/components/layout/PublicLayout';
+import { PublicPageDisabledState } from '@/components/layout/PublicPageDisabledState';
 import { useFest } from '@/context/FestContext';
-import { PublicIcon, formatPublicFestivalDates } from '@/components/layout/PublicIcon';
+import { isPublicPageVisible } from '@/domain/publicI18n';
+import { formatPublicFestivalDates } from '@/components/layout/PublicIcon';
 import { ChampionshipPodium } from '@/components/domain/ChampionshipPodium';
 import { buildDivisionTeamStandings } from '@/domain/publicChampionship';
-import { Loader2, AlertCircle } from 'lucide-react';
+import { Loader2, AlertCircle, Search } from 'lucide-react';
 
 export default function PublicChampionshipPage() {
   const { teams, results, theme, teamsSyncState, resultsSyncState } = useFest();
-  const festivalYear = theme.year?.trim() || theme.festivalStartDate?.slice(0, 4) || '';
 
   const [selectedDivision, setSelectedDivision] = useState<'ALL' | 'SENIOR' | 'GENERAL' | 'SUB_JUNIOR'>('ALL');
+  const [teamQuery, setTeamQuery] = useState('');
 
   const sortedTeams = useMemo(() => {
     return [...teams].sort((a, b) => (b.totalPoints || 0) - (a.totalPoints || 0));
@@ -36,430 +38,237 @@ export default function PublicChampionshipPage() {
     return displayedTeams.reduce((acc, team) => acc + (team.totalPoints || 0), 0);
   }, [displayedTeams, divisionRankingUnavailable]);
 
-  if (theme.showHouseChampionshipLeaderboard === false) {
-    return <PublicLayout><div className="max-w-3xl mx-auto py-20 text-center"><h1 className="text-xl font-bold text-[#F2F3E6]">Team Championship Standings Unavailable</h1><p className="text-sm text-[#F2F3E6]/70 mt-2">The public leaderboard is currently hidden by the festival administrator.</p></div></PublicLayout>;
+  const maxPoints = useMemo(
+    () => Math.max(1, ...displayedTeams.map(t => t.totalPoints || 0)),
+    [displayedTeams]
+  );
+
+  const filteredTableTeams = useMemo(() => {
+    const q = teamQuery.trim().toLowerCase();
+    return displayedTeams
+      .map((team, idx) => ({ team, rank: idx + 1 }))
+      .filter(({ team }) => {
+        if (!q) return true;
+        return (
+          team.name.toLowerCase().includes(q) ||
+          (team.code || '').toLowerCase().includes(q) ||
+          (team.zone || '').toLowerCase().includes(q)
+        );
+      });
+  }, [displayedTeams, teamQuery]);
+
+  if (!isPublicPageVisible(theme, 'championship')) {
+    return (
+      <PublicLayout>
+        <PublicPageDisabledState
+          title="Team Championship Standings Unavailable"
+          description="The public leaderboard page is currently hidden by the festival administrator."
+        />
+      </PublicLayout>
+    );
   }
 
   return (
     <PublicLayout>
-      <div className="public-page-stack space-y-8 max-w-7xl mx-auto">
-        {/* ========================================================= */}
-        {/* SECTION 1: EDITORIAL CHAMPIONSHIP HEADER BANNER           */}
-        {/* ========================================================= */}
-        <section className="relative w-full rounded-2xl bg-gradient-to-b from-[var(--fest-card,#230D0F)] via-[var(--fest-surface,#1B090B)] to-[var(--fest-footer,#120507)] p-6 sm:p-10 border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)] shadow-2xl overflow-hidden text-center">
-          {/* Top Ambient Glow Scrim */}
-          <div className="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 w-[750px] h-[300px] bg-gradient-to-b from-[rgba(var(--fest-secondary-rgb,186,25,18),0.25)] via-[rgba(var(--fest-accent-rgb,253,191,15),0.15)] to-transparent blur-3xl" />
-          <div className="pointer-events-none absolute top-10 right-10 w-64 h-64 bg-[rgba(var(--fest-accent-rgb,253,191,15),0.1)] blur-[80px] rounded-full" />
+      <div className="public-page-stack relative max-w-6xl mx-auto space-y-12 py-6 sm:py-12">
+        {/* Ambient Background Glows */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-[560px] h-[260px] rounded-full blur-[120px] opacity-15"
+          style={{ backgroundColor: 'var(--fest-accent, #E6B450)' }}
+        />
 
-          <div className="relative z-10 max-w-4xl mx-auto flex flex-col items-center">
-            {/* Live Status & Eyebrow Pill */}
-            <div className="flex flex-wrap items-center justify-center gap-2 mb-4">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[var(--fest-surface,#1B090B)] border border-[rgba(var(--fest-accent-rgb,253,191,15),0.3)] text-[var(--fest-accent,#FDBF0F)] text-[10px] sm:text-xs font-bold uppercase tracking-[0.18em] shadow-sm">
-                <span className="w-2 h-2 rounded-full bg-[var(--fest-accent,#FDBF0F)] animate-ping" />
-                <span className="w-2 h-2 rounded-full bg-[var(--fest-accent,#FDBF0F)] -ml-3" />
-                <span>OFFICIAL CONVOCATION GUILD TROPHY • LIVE STANDINGS</span>
-              </div>
+        {/* Editorial Oversized Two-Line Header */}
+        <header className="relative z-10 space-y-4">
+          <span className="fest-kicker block">
+            {theme.institutionName?.trim() || 'Official Standings'} · {formatPublicFestivalDates(theme.festivalStartDate, theme.festivalEndDate)}
+          </span>
+          <h1 className="text-5xl sm:text-7xl lg:text-[5.25rem] font-extrabold tracking-[-0.04em] leading-[0.94]">
+            <span className="block text-[var(--fest-section-heading,var(--fest-text,#F4EFE6))]">Team</span>
+            <span
+              className="block bg-clip-text text-transparent"
+              style={{
+                backgroundImage: `linear-gradient(90deg, var(--fest-accent, ${theme.accentColor || '#E6B450'}) 0%, var(--fest-secondary, #DF6B43) 100%)`,
+              }}
+            >
+              points.
+            </span>
+          </h1>
+          <p className="text-xs sm:text-sm text-[var(--fest-text-muted,#BDB4A6)] font-medium">
+            {displayedTeams.length} teams competing ·{' '}
+            <strong className="text-[var(--fest-text,#F4EFE6)] tabular-nums">
+              {totalFestPoints === null ? 'Points unavailable' : `${totalFestPoints.toLocaleString()} total points`}
+            </strong>
+          </p>
+        </header>
 
-              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--fest-card,#230D0F)] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.4)] text-[#F2F3E6]/80 text-[10px] sm:text-xs">
-                <PublicIcon name="verified_user" className="text-[15px] text-[var(--fest-accent,#FDBF0F)]" />
-                <span className="font-mono uppercase tracking-wider">
-                  {teamsSyncState === 'ready'
-                    ? 'Firestore Real-time Synced'
-                    : teamsSyncState === 'loading'
-                    ? 'Synchronizing Ledgers…'
-                    : 'Ratified Festival Ledger'}
-                </span>
-              </div>
-            </div>
-
-            {/* Grand Editorial Title */}
-            <div className="flex items-center justify-center gap-3 w-full my-2">
-              <span className="text-[var(--fest-accent,#FDBF0F)] select-none text-base sm:text-xl">❖</span>
-              <h1
-                className="text-2xl sm:text-4xl lg:text-5xl font-extrabold uppercase tracking-wide text-[#F2F3E6]"
-              >
-                TEAM CHAMPIONSHIP
-              </h1>
-              <span className="text-[var(--fest-accent,#FDBF0F)] select-none text-base sm:text-xl">❖</span>
-            </div>
-
-            {/* Festival & Campus Subtitle */}
-            <div className="flex items-center gap-2 text-[var(--fest-accent,#FDBF0F)] text-[11px] sm:text-xs tracking-[0.25em] uppercase font-semibold my-1 font-mono">
-              {theme.institutionName?.trim() && <span>{theme.institutionName}</span>}
-              {theme.institutionName?.trim() && <span aria-hidden="true">•</span>}
-              <span>FESTIVAL DATES {formatPublicFestivalDates(theme.festivalStartDate, theme.festivalEndDate)}</span>
-            </div>
-
-            {/* Symmetrical Flourish Divider */}
-            <div className="flex items-center justify-center gap-3 w-56 mx-auto my-3 opacity-80">
-              <div className="h-[1px] flex-1 bg-gradient-to-r from-transparent to-[var(--fest-accent,#FDBF0F)]" />
-              <span className="text-[var(--fest-accent,#FDBF0F)] text-xs">❖</span>
-              <div className="h-[1px] flex-1 bg-gradient-to-l from-transparent to-[var(--fest-accent,#FDBF0F)]" />
-            </div>
-
-            <p className="text-xs sm:text-sm text-[#F2F3E6]/75 max-w-2xl leading-relaxed mb-6 font-sora">
-              Grand guild registry, continuous point accumulation, and official house standings across all solo competitions, group ensembles, and scholastic exhibitions.
-            </p>
-
-            {/* Quick Tally Metric Ribbon */}
-            <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-4">
-              <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-[var(--fest-card,#230D0F)] border border-[rgba(var(--fest-accent-rgb,253,191,15),0.4)] shadow-xs">
-                <span className="w-2 h-2 rounded-full bg-[var(--fest-accent,#FDBF0F)] animate-pulse" />
-                <span className="text-xs font-bold uppercase tracking-wider text-[var(--fest-accent,#FDBF0F)] font-mono">
-                  {(selectedDivision === 'ALL' ? teams.length : displayedTeams.length)} Guild Delegations Competing
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-[var(--fest-surface,#1B090B)] border border-white/10 text-xs font-mono text-[#F2F3E6]">
-                <span className="text-[#F2F3E6]/60 uppercase text-[10px]">Total Awarded:</span>
-                <strong className="text-[var(--fest-accent,#FDBF0F)] font-black">{totalFestPoints === null ? 'POINTS UNAVAILABLE' : `${totalFestPoints} PTS`}</strong>
-              </div>
-
-              <div className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[var(--fest-card,#230D0F)] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.4)] text-[#F2F3E6]/80 text-xs font-mono">
-                <PublicIcon name="balance" className="text-[15px] text-[var(--fest-accent,#FDBF0F)]" />
-                <span className="uppercase text-[11px]">Audit Ratified</span>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* FIRESTORE LOADING STATE */}
+        {/* Sync States */}
         {teamsSyncState === 'loading' && sortedTeams.length === 0 && (
-          <div className="p-12 text-center rounded-2xl bg-[var(--fest-card,#230D0F)] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)]">
-            <Loader2 className="w-8 h-8 text-[var(--fest-accent,#FDBF0F)] animate-spin mx-auto mb-3" />
-            <h3 className="text-sm font-bold text-[#F2F3E6]">Loading House Championship Standings…</h3>
-            <p className="text-xs text-[#F2F3E6]/60 mt-1">Calculating real-time team point accumulations</p>
+          <div className="p-12 text-center rounded-xl bg-[var(--fest-card,#272320)] border border-[var(--fest-container-border,rgba(255,255,255,0.12))]">
+            <Loader2 className="w-7 h-7 animate-spin mx-auto mb-3" style={{ color: 'var(--fest-accent, #E6B450)' }} />
+            <p className="text-sm font-semibold text-[var(--fest-card-text,var(--fest-text,#F4EFE6))]">Loading Team Standings…</p>
           </div>
         )}
 
-        {/* FIRESTORE ERROR STATE */}
         {teamsSyncState === 'error' && (
-          <div role="alert" className="p-6 rounded-2xl bg-[var(--fest-card-hover,#2D1217)] border border-red-500/40 text-center">
-            <AlertCircle className="w-7 h-7 text-red-400 mx-auto mb-2" />
-            <h3 className="text-sm font-bold text-red-200">Unable to synchronize team scores live</h3>
-            <p className="text-xs text-[#F2F3E6]/70 mt-1">
-              Displaying ratified festival records. Real-time updates will resume once connected.
-            </p>
+          <div role="alert" className="p-6 rounded-xl bg-red-950/30 border border-red-500/35 text-center">
+            <AlertCircle className="w-6 h-6 text-red-400 mx-auto mb-2" />
+            <p className="text-sm font-semibold text-red-200">Unable to synchronize team scores live.</p>
           </div>
         )}
 
         {selectedDivision !== 'ALL' && resultsSyncState === 'loading' && (
-          <div className="p-6 text-center rounded-2xl bg-[var(--fest-card,#230D0F)] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)]">
-            <Loader2 className="w-6 h-6 text-[var(--fest-accent,#FDBF0F)] animate-spin mx-auto mb-2" />
-            <p className="text-xs text-[#F2F3E6]/75">Loading published results for this division…</p>
+          <div className="p-6 text-center rounded-xl bg-[var(--fest-card,#272320)] border border-[var(--fest-container-border,rgba(255,255,255,0.12))]">
+            <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2" style={{ color: 'var(--fest-accent, #E6B450)' }} />
+            <p className="text-xs text-[var(--fest-text-muted,#BDB4A6)]">Loading published results for this division…</p>
           </div>
         )}
-        {selectedDivision !== 'ALL' && resultsSyncState === 'ready' && displayedTeams.length === 0 && (
-          <div className="p-6 text-center rounded-2xl bg-[var(--fest-card,#230D0F)] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)]">
-            <h3 className="text-sm font-bold text-[#F2F3E6]">No Published Results for This Division</h3>
-            <p className="text-xs text-[#F2F3E6]/65 mt-1">Division standings will appear after results are officially published.</p>
-          </div>
-        )}
-        {selectedDivision !== 'ALL' && resultsSyncState === 'error' && (
-          <div role="alert" className="p-5 rounded-2xl bg-[var(--fest-card-hover,#2D1217)] border border-red-500/40">
-            <p className="text-xs text-red-200">Published division results could not be synchronized. Division totals are unavailable until synchronization succeeds.</p>
-          </div>
-        )}
+
         {divisionPointsIncomplete && (
-          <div role="alert" className="p-5 rounded-2xl bg-[var(--fest-card-hover,#2D1217)] border border-amber-500/40">
-            <p className="text-xs text-[#F2F3E6] font-semibold">Some published result records do not contain official point values.</p>
-            <p className="text-xs text-[#F2F3E6]/70 mt-1">Affected team totals are marked unavailable. No points are estimated from rank, and division ranking/share calculations are withheld.</p>
+          <div role="alert" className="p-4 rounded-xl bg-amber-950/30 border border-amber-500/35 text-xs text-amber-100">
+            Some published result records do not contain official point values; division rankings are withheld until complete. No points are estimated from rank.
           </div>
         )}
 
-        {/* ========================================================= */}
-        {/* SECTION 2: TOP 3 WINNERS PODIUM (Podium of Eminence)      */}
-        {/* ========================================================= */}
-        {displayedTeams.length > 0 && !divisionRankingUnavailable && <ChampionshipPodium teams={displayedTeams} />}
+        {/* Top 3 Elevated Podium */}
+        {displayedTeams.length > 0 && !divisionRankingUnavailable && (
+          <ChampionshipPodium teams={displayedTeams} />
+        )}
 
-        {/* ========================================================= */}
-        {/* SECTION 3: OVERALL GUILD LEADERBOARD & RATIFICATION TABLE */}
-        {/* ========================================================= */}
-        <section className="w-full rounded-2xl bg-[var(--fest-card,#230D0F)] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)] shadow-xl overflow-hidden">
-          {/* Table Header & Division Filter Tabs */}
-          <div className="p-5 sm:p-6 border-b border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)] flex flex-col md:flex-row md:items-end justify-between gap-4">
+        {/* Ranked Standings Table */}
+        <section className="space-y-5">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[rgba(var(--fest-text-rgb,244,239,230),0.12)] pb-5">
             <div>
-              <div className="flex items-center gap-2 text-[var(--fest-accent,#FDBF0F)] text-[10px] font-bold uppercase tracking-widest mb-1 font-mono">
-                <span>AUDITED TABULATION LEDGER</span>
-                <span>—</span>
-                <span>RECORD NO. PUBLIC-{festivalYear || 'UNSET'}-CH</span>
-              </div>
-              <h2
-                className="text-lg sm:text-2xl font-bold uppercase text-[#F2F3E6]"
-              >
-                OFFICIAL GUILD RATIFICATION TABLE
+              <span className="fest-kicker block mb-1.5">Final Table</span>
+              <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--fest-section-heading,var(--fest-text,#F4EFE6))]">
+                {displayedTeams.length} teams ranked
               </h2>
-              <p className="text-xs text-[#F2F3E6]/70 max-w-2xl mt-1 leading-relaxed">
-                Point allocation audited under Central Tabulation Committee standards: individual competition recitals, memorization trials, dialectical debates, and choir cantatas.
-              </p>
             </div>
 
-            {/* Division Filter Buttons Strip */}
-            <div className="flex items-center gap-1.5 self-start md:self-auto bg-[var(--fest-surface,#1B090B)] p-1 rounded-lg border border-white/5 overflow-x-auto no-scrollbar">
-              <button
-                type="button"
-                onClick={() => setSelectedDivision('ALL')}
-                className={`px-3 py-1.5 rounded text-[11px] font-mono font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${
-                  selectedDivision === 'ALL'
-                    ? 'bg-[var(--fest-secondary,#BA1912)] text-[#F2F3E6] shadow-xs'
-                    : 'text-[#F2F3E6]/70 hover:text-[#F2F3E6]'
-                }`}
-              >
-                All Sessions
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedDivision('SENIOR')}
-                className={`px-3 py-1.5 rounded text-[11px] font-mono font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${
-                  selectedDivision === 'SENIOR'
-                    ? 'bg-[var(--fest-secondary,#BA1912)] text-[#F2F3E6] shadow-xs'
-                    : 'text-[#F2F3E6]/70 hover:text-[#F2F3E6]'
-                }`}
-              >
-                Senior Div
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedDivision('GENERAL')}
-                className={`px-3 py-1.5 rounded text-[11px] font-mono font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${
-                  selectedDivision === 'GENERAL'
-                    ? 'bg-[var(--fest-secondary,#BA1912)] text-[#F2F3E6] shadow-xs'
-                    : 'text-[#F2F3E6]/70 hover:text-[#F2F3E6]'
-                }`}
-              >
-                General Div
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedDivision('SUB_JUNIOR')}
-                className={`px-3 py-1.5 rounded text-[11px] font-mono font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${
-                  selectedDivision === 'SUB_JUNIOR'
-                    ? 'bg-[var(--fest-secondary,#BA1912)] text-[#F2F3E6] shadow-xs'
-                    : 'text-[#F2F3E6]/70 hover:text-[#F2F3E6]'
-                }`}
-              >
-                Sub-Junior
-              </button>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              {/* Division Filter */}
+              <div className="inline-flex items-center gap-1 rounded-full bg-[var(--fest-card,#272320)] p-1 border border-[var(--fest-container-border,rgba(255,255,255,0.12))] overflow-x-auto">
+                {(
+                  [
+                    ['ALL', 'All'],
+                    ['SENIOR', 'Senior'],
+                    ['GENERAL', 'General'],
+                    ['SUB_JUNIOR', 'Sub-Junior'],
+                  ] as const
+                ).map(([divKey, label]) => (
+                  <button
+                    key={divKey}
+                    type="button"
+                    onClick={() => setSelectedDivision(divKey)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                      selectedDivision === divKey
+                        ? 'text-[var(--fest-on-accent,#1E1B19)]'
+                        : 'text-[var(--fest-text-muted,#BDB4A6)] hover:text-[var(--fest-text,#F4EFE6)]'
+                    }`}
+                    style={
+                      selectedDivision === divKey
+                        ? { backgroundColor: 'var(--fest-accent, #E6B450)' }
+                        : undefined
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Pill Team Search */}
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5"
+                  style={{ color: 'var(--fest-accent, #E6B450)' }}
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  placeholder="Find a team…"
+                  value={teamQuery}
+                  onChange={e => setTeamQuery(e.target.value)}
+                  className="w-full sm:w-52 rounded-full border border-[var(--fest-container-border,rgba(255,255,255,0.15))] bg-[var(--fest-card,#272320)] pl-9 pr-4 py-2 text-xs text-[var(--fest-card-text,var(--fest-text,#F4EFE6))] placeholder:text-[var(--fest-text-muted,#BDB4A6)]/60 focus:border-[var(--fest-accent,#E6B450)] focus:outline-none"
+                />
+              </div>
             </div>
           </div>
 
-          {/* DESKTOP TABLE VIEW (hidden on mobile) */}
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-left border-collapse min-w-[900px] text-xs">
-              <thead>
-                <tr className="bg-[rgba(var(--fest-surface-rgb,27,9,11),0.8)] border-b border-[rgba(var(--fest-secondary-rgb,186,25,18),0.2)] text-[#F2F3E6]/75 font-mono text-[10px] uppercase tracking-widest">
-                  <th className="py-3.5 px-4 w-16 text-center">Rank</th>
-                  <th className="py-3.5 px-4">Academic Guild &amp; Faculty Adviser</th>
-                  <th className="py-3.5 px-4 text-center">Solo Events</th>
-                  <th className="py-3.5 px-4 text-center">Group Events</th>
-                  <th className="py-3.5 px-4 text-center">Medal Laurels (G/S/B)</th>
-                  <th className="py-3.5 px-4 text-center font-bold">Cumulative Aggregate</th>
-                  <th className="py-3.5 px-4 w-44">Share of Total Tally</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[rgba(var(--fest-secondary-rgb,186,25,18),0.2)]">
-                {displayedTeams.map((team, idx) => {
-                  const sharePercent = totalFestPoints === null ? null : totalFestPoints > 0 ? ((team.totalPoints || 0) / totalFestPoints * 100).toFixed(1) : '0';
+          {filteredTableTeams.length === 0 ? (
+            <div className="rounded-xl border border-[var(--fest-container-border,rgba(255,255,255,0.12))] bg-[var(--fest-card,#272320)] p-10 text-center text-sm text-[var(--fest-text-muted,#BDB4A6)]">
+              {selectedDivision !== 'ALL' && resultsSyncState === 'ready' && !teamQuery.trim()
+                ? 'No Published Results for This Division'
+                : 'No matching teams found.'}
+            </div>
+          ) : (
+            <div className="rounded-xl border border-[var(--fest-container-border,rgba(255,255,255,0.12))] bg-[var(--fest-card,#272320)] text-[var(--fest-card-text,var(--fest-text,#F4EFE6))] divide-y divide-[rgba(var(--fest-text-rgb,244,239,230),0.1)] overflow-hidden shadow-lg">
+              {filteredTableTeams.map(({ team, rank }) => {
+                const pct =
+                  !divisionRankingUnavailable && team.pointsComplete
+                    ? Math.max(4, Math.round(((team.totalPoints || 0) / maxPoints) * 100))
+                    : 0;
 
-                  return (
-                    <tr
-                      key={team.id}
-                      className="transition-colors hover:bg-[var(--fest-card-hover,#281014)]"
-                    >
-                      {/* Rank */}
-                      <td className="py-4 px-4 text-center">
+                return (
+                  <div key={team.id} className="relative px-4 sm:px-6 py-4">
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
                         <span
-                          className={`w-7 h-7 mx-auto rounded flex items-center justify-center font-mono font-black text-xs shadow-xs ${
-                            idx === 0
-                              ? 'bg-[var(--fest-accent,#FDBF0F)] text-[var(--fest-on-accent,#1B090B)]'
-                              : idx === 1
-                              ? 'bg-[#D8C8B7] text-[var(--fest-on-accent,#1B090B)]'
-                              : idx === 2
-                              ? 'bg-[var(--fest-primary,#86152C)] text-[#FFF8EE]'
-                              : 'bg-[var(--fest-surface,#1B090B)] text-[#F2F3E6]/70 border border-white/5'
+                          className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-extrabold tabular-nums ${
+                            rank <= 3
+                              ? 'text-[var(--fest-on-accent,#1E1B19)]'
+                              : 'bg-[rgba(var(--fest-text-rgb,244,239,230),0.08)] text-[var(--fest-text-muted,#BDB4A6)]'
                           }`}
+                          style={
+                            rank <= 3
+                              ? { backgroundColor: 'var(--fest-accent, #E6B450)' }
+                              : undefined
+                          }
                         >
-                          {divisionRankingUnavailable ? '—' : String(idx + 1).padStart(2, '0')}
+                          {divisionRankingUnavailable ? '—' : String(rank).padStart(2, '0')}
                         </span>
-                      </td>
 
-                      {/* Guild & Insignia */}
-                      <td className="py-4 px-4">
-                        <div className="flex items-center gap-3">
-                          <div
-                            className="w-10 h-10 rounded-lg flex items-center justify-center text-white font-mono font-black text-xs shrink-0 shadow-sm border border-white/10"
-                            style={{ backgroundColor: team.color || 'var(--fest-primary, #86152C)' }}
-                          >
-                            {team.code}
-                          </div>
-                          <div>
-                            <span className="font-bold text-sm text-[#F2F3E6] block uppercase tracking-wide">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <h3 className="text-sm sm:text-base font-bold text-[var(--fest-card-text,var(--fest-text,#F4EFE6))] truncate">
                               {team.name}
-                            </span>
-                            <span className="text-[10px] text-[#F2F3E6]/60">
-                              {team.managerName || team.zone || 'Academic Faculty Delegation'}
+                            </h3>
+                            <span className="hidden sm:inline-block rounded px-1.5 py-0.5 text-[10px] font-mono font-bold bg-[rgba(var(--fest-text-rgb,244,239,230),0.08)] text-[var(--fest-text-muted,#BDB4A6)]">
+                              {team.code}
                             </span>
                           </div>
+                          <p className="text-xs text-[var(--fest-text-muted,#BDB4A6)] mt-0.5 truncate">
+                            Solo {team.pointsComplete ? (team.soloPoints || 0) : '—'} · Group {team.pointsComplete ? (team.groupPoints || 0) : '—'} · 🥇 {team.firstCount || 0} 🥈 {team.secondCount || 0} 🥉 {team.thirdCount || 0}
+                          </p>
                         </div>
-                      </td>
+                      </div>
 
-                      {/* Solo Events */}
-                      <td className="py-4 px-4 text-center font-mono text-sm font-semibold text-[#F2F3E6]">
-                        {team.pointsComplete ? (team.soloPoints || 0) : '—'}
-                      </td>
-
-                      {/* Group Events */}
-                      <td className="py-4 px-4 text-center font-mono text-sm font-semibold text-[#F2F3E6]">
-                        {team.pointsComplete ? (team.groupPoints || 0) : '—'}
-                      </td>
-
-                      {/* Medals */}
-                      <td className="py-4 px-4 text-center">
-                        <div className="flex items-center justify-center gap-2 font-mono text-xs">
-                          <span className="text-[var(--fest-accent,#FDBF0F)] font-bold" title="Gold Medals">
-                            🥇 {team.firstCount || 0}
-                          </span>
-                          <span className="text-[#D8C8B7] font-bold" title="Silver Medals">
-                            🥈 {team.secondCount || 0}
-                          </span>
-                          <span className="text-[var(--fest-secondary,#BA1912)] font-bold" title="Bronze Medals">
-                            🥉 {team.thirdCount || 0}
-                          </span>
-                        </div>
-                      </td>
-
-                      {/* Cumulative Aggregate */}
-                      <td className="py-4 px-4 text-center">
-                        <span
-                          className="text-lg font-black text-[var(--fest-accent,#FDBF0F)] font-mono block leading-none"
-                        >
+                      <div className="text-right shrink-0 tabular-nums">
+                        <span className="text-lg sm:text-xl font-extrabold text-[var(--fest-card-text,var(--fest-text,#F4EFE6))]">
                           {team.pointsComplete ? (team.totalPoints || 0) : '—'}
                         </span>
-                        <span className="text-[9px] uppercase tracking-wider text-[#F2F3E6]/60 font-mono">
+                        <span className="ml-1 text-[10px] uppercase tracking-wider text-[var(--fest-text-muted,#BDB4A6)] font-semibold">
                           PTS
                         </span>
-                      </td>
-
-                      {/* Share % with Bar */}
-                      <td className="py-4 px-4">
-                        <div className="space-y-1">
-                          <div className="flex justify-between text-[10px] font-mono text-[#F2F3E6]/75">
-                            <span className="font-bold">{sharePercent === null ? 'Unavailable' : `${sharePercent}%`}</span>
-                            <span className="text-[9px] text-[#F2F3E6]/50">of tally</span>
-                          </div>
-                          <div className="w-full bg-[var(--fest-surface,#1B090B)] h-2 rounded-full overflow-hidden border border-white/5">
-                            {sharePercent !== null && (
-                              <div
-                                className="h-full rounded-full transition-all duration-500 shadow-xs"
-                                style={{
-                                  width: `${Math.max(Number(sharePercent), 4)}%`,
-                                  backgroundColor: team.color || 'var(--fest-secondary, #BA1912)'
-                                }}
-                              />
-                            )}
-                          </div>
-                        </div>
-                      </td>
-
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          {/* ========================================================= */}
-          {/* MOBILE GUILD LEDGER CARDS (Matching Stitch Mobile)        */}
-          {/* ========================================================= */}
-          <div className="block md:hidden p-4 space-y-3">
-            {displayedTeams.map((team, idx) => {
-              const sharePercent = totalFestPoints === null ? null : totalFestPoints > 0 ? ((team.totalPoints || 0) / totalFestPoints * 100).toFixed(1) : '0';
-
-              return (
-                <div
-                  key={team.id}
-                  className="rounded-xl p-4 bg-[var(--fest-surface,#1B090B)] border border-[rgba(var(--fest-secondary-rgb,186,25,18),0.3)] shadow-md space-y-3"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div
-                        className="w-10 h-10 rounded-lg flex items-center justify-center text-white font-mono font-black text-xs shrink-0 shadow-sm border border-white/10"
-                        style={{ backgroundColor: team.color || 'var(--fest-primary, #86152C)' }}
-                      >
-                        {team.code}
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className={`w-5 h-5 rounded flex items-center justify-center font-mono font-black text-[10px] ${
-                              idx === 0
-                                ? 'bg-[var(--fest-accent,#FDBF0F)] text-[var(--fest-on-accent,#1B090B)]'
-                                : idx === 1
-                                ? 'bg-[#D8C8B7] text-[var(--fest-on-accent,#1B090B)]'
-                                : idx === 2
-                                ? 'bg-[var(--fest-primary,#86152C)] text-[#FFF8EE]'
-                                : 'bg-[var(--fest-card,#230D0F)] text-[#F2F3E6]/70'
-                            }`}
-                          >
-                            {divisionRankingUnavailable ? '—' : idx + 1}
-                          </span>
-                          <h4 className="font-bold text-sm text-[#F2F3E6] uppercase">{team.name}</h4>
-                        </div>
-                        <p className="text-[10px] text-[#F2F3E6]/60 mt-0.5">{team.managerName || team.zone || 'Guild Contingent'}</p>
                       </div>
                     </div>
 
-                    <div className="text-right shrink-0">
-                      <span className="text-xl font-black text-[var(--fest-accent,#FDBF0F)] font-mono leading-none block">
-                        {team.pointsComplete ? (team.totalPoints || 0) : '—'}
-                      </span>
-                      <span className="text-[9px] uppercase tracking-wider text-[#F2F3E6]/60 block font-mono">
-                        {team.pointsComplete ? 'TOTAL PTS' : 'POINTS INCOMPLETE'}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Points breakdown strip */}
-                  <div className="grid grid-cols-2 gap-2 text-xs font-mono bg-[var(--fest-card,#230D0F)] p-2 rounded-lg border border-white/5">
-                    <div>
-                      <span className="text-[9px] text-[#F2F3E6]/60 uppercase block">Solo Events</span>
-                      <span className="font-bold text-[#F2F3E6] text-xs">{team.pointsComplete ? `${team.soloPoints || 0} pts` : '—'}</span>
-                    </div>
-                    <div className="text-right">
-                      <span className="text-[9px] text-[#F2F3E6]/60 uppercase block">Group Ensembles</span>
-                      <span className="font-bold text-[#F2F3E6] text-xs">{team.pointsComplete ? `${team.groupPoints || 0} pts` : '—'}</span>
-                    </div>
-                  </div>
-
-                  {/* Medals & Share row */}
-                  <div className="flex items-center justify-between text-xs font-mono pt-1">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[var(--fest-accent,#FDBF0F)] font-bold">🥇 {team.firstCount || 0}</span>
-                      <span className="text-[#D8C8B7] font-bold">🥈 {team.secondCount || 0}</span>
-                      <span className="text-[var(--fest-secondary,#BA1912)] font-bold">🥉 {team.thirdCount || 0}</span>
-                    </div>
-                    <span className="text-[11px] text-[var(--fest-accent,#FDBF0F)] font-bold">{sharePercent === null ? 'Share unavailable' : `${sharePercent}% Share`}</span>
-                  </div>
-
-                  {/* Share progress bar */}
-                  <div className="w-full bg-[var(--fest-card,#230D0F)] h-1.5 rounded-full overflow-hidden border border-white/5">
-                    {sharePercent !== null && (
-                      <div
-                        className="h-full rounded-full transition-all duration-500"
-                        style={{
-                          width: `${Math.max(Number(sharePercent), 4)}%`,
-                          backgroundColor: team.color || 'var(--fest-secondary, #BA1912)'
-                        }}
-                      />
+                    {pct > 0 && (
+                      <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-[rgba(var(--fest-text-rgb,244,239,230),0.08)]">
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{
+                            width: `${pct}%`,
+                            backgroundColor: 'var(--fest-secondary, #C63D2F)',
+                          }}
+                        />
+                      </div>
                     )}
                   </div>
-
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </section>
-
       </div>
     </PublicLayout>
   );

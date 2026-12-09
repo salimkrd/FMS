@@ -8,6 +8,16 @@ service cloud.firestore {
         get(/databases/$(database)/documents/settings/bootstrapLock).data.maintenanceMode == true;
     }
 
+    function isRegistrationLocked() {
+      return exists(/databases/$(database)/documents/settings/publicTheme) &&
+        get(/databases/$(database)/documents/settings/publicTheme).data.get('registrationLocked', false) == true;
+    }
+
+    function isFestivalRegistrationLocked(festivalId) {
+      return exists(/databases/$(database)/documents/festivals/$(festivalId)/settings/publicTheme) &&
+        get(/databases/$(database)/documents/festivals/$(festivalId)/settings/publicTheme).data.get('registrationLocked', false) == true;
+    }
+
 
     // ==========================================
     // HELPER FUNCTIONS & ROLE CHECKERS
@@ -22,12 +32,16 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isSignedIn() &&
+      return isSuperAdmin() || (
+        isSignedIn() &&
         request.auth.token.role == 'ADMIN' &&
+        (!('festivalId' in request.auth.token) || request.auth.token.festivalId == null || request.auth.token.festivalId == 'default') &&
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
         getUserData().role == 'ADMIN' &&
+        (!('festivalId' in getUserData()) || getUserData().festivalId == null || getUserData().festivalId == 'default') &&
         getUserData().status == 'ACTIVE' &&
-        (!('disabled' in getUserData()) || getUserData().disabled != true);
+        (!('disabled' in getUserData()) || getUserData().disabled != true)
+      );
     }
 
     function isSuperAdmin() {
@@ -241,10 +255,10 @@ service cloud.firestore {
       allow read: if isAdminOrGreenRoomStaff() || (
         isSignedIn() && isTeamManager(resource.data.teamId)
       );
-      allow create: if !isResetMaintenanceActive() && (isAdmin() || (
+      allow create: if !isResetMaintenanceActive() && !isRegistrationLocked() && (isAdmin() || (
         isSignedIn() && isTeamManager(request.resource.data.teamId)
       ));
-      allow update: if !isResetMaintenanceActive() && (
+      allow update: if !isResetMaintenanceActive() && !isRegistrationLocked() && (
         request.resource.data.status == 'APPROVED' ||
         request.resource.data.status == resource.data.status ||
         !('competitionId' in resource.data && resource.data.competitionId is string && exists(/databases/$(database)/documents/greenRoomAssignments/$(resource.data.competitionId + '_' + registrationId)))
@@ -253,7 +267,7 @@ service cloud.firestore {
         isTeamManager(resource.data.teamId) && 
         request.resource.data.teamId == resource.data.teamId
       ));
-      allow delete: if !isResetMaintenanceActive() && (
+      allow delete: if !isResetMaintenanceActive() && !isRegistrationLocked() && (
         !('competitionId' in resource.data && resource.data.competitionId is string && exists(/databases/$(database)/documents/greenRoomAssignments/$(resource.data.competitionId + '_' + registrationId)))
       ) && (isAdmin() || (
         isSignedIn() && isTeamManager(resource.data.teamId)
@@ -435,10 +449,10 @@ service cloud.firestore {
         allow read: if isFestivalAdminOrGreenRoom(festivalId) || (
           isSignedIn() && isFestivalTeamManager(festivalId, resource.data.teamId)
         );
-        allow create: if !isResetMaintenanceActive() && (isFestivalAdmin(festivalId) || (
+        allow create: if !isResetMaintenanceActive() && !isFestivalRegistrationLocked(festivalId) && (isFestivalAdmin(festivalId) || (
           isSignedIn() && isFestivalTeamManager(festivalId, request.resource.data.teamId)
         ));
-        allow update: if !isResetMaintenanceActive() && (
+        allow update: if !isResetMaintenanceActive() && !isFestivalRegistrationLocked(festivalId) && (
           request.resource.data.status == 'APPROVED' ||
           request.resource.data.status == resource.data.status ||
           !('competitionId' in resource.data && resource.data.competitionId is string && exists(/databases/$(database)/documents/festivals/$(festivalId)/greenRoomAssignments/$(resource.data.competitionId + '_' + registrationId)))
@@ -447,7 +461,7 @@ service cloud.firestore {
           isFestivalTeamManager(festivalId, resource.data.teamId) &&
           request.resource.data.teamId == resource.data.teamId
         ));
-        allow delete: if !isResetMaintenanceActive() && (
+        allow delete: if !isResetMaintenanceActive() && !isFestivalRegistrationLocked(festivalId) && (
           !('competitionId' in resource.data && resource.data.competitionId is string && exists(/databases/$(database)/documents/festivals/$(festivalId)/greenRoomAssignments/$(resource.data.competitionId + '_' + registrationId)))
         ) && (isFestivalAdmin(festivalId) || (
           isSignedIn() && isFestivalTeamManager(festivalId, resource.data.teamId)

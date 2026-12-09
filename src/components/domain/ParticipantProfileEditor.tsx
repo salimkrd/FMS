@@ -104,15 +104,15 @@ export function ParticipantProfileEditor({ participantId, profile, onSaved }: Pr
       <button
         type="button"
         onClick={openEditor}
-        className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-700 shadow-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+        className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-center text-sm font-bold text-slate-700 shadow-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
       >
-        <Pencil className="h-4 w-4" />
-        Edit My Profile
+        <Pencil className="h-4 w-4 shrink-0" />
+        <span className="min-w-0 break-words leading-snug">Edit My Profile</span>
       </button>
 
       {savedMessage && (
         <p role="status" className="mt-1 flex items-center gap-1.5 text-xs font-medium text-emerald-700">
-          <CheckCircle2 className="h-3.5 w-3.5" /> {savedMessage}
+          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> <span className="min-w-0 break-words">{savedMessage}</span>
         </p>
       )}
 
@@ -253,10 +253,10 @@ export function ParticipantProfileEditor({ participantId, profile, onSaved }: Pr
                     setPhotoFile(file);
                     setError('');
                   }}
-                  className={inputClass}
+                  className={`${inputClass} min-w-0 max-w-full overflow-hidden file:mr-2.5 file:rounded-lg file:border-0 file:bg-slate-100 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-slate-700`}
                 />
-                <span className="mt-1.5 block text-[11px] leading-4 text-slate-500">JPG, PNG, or WebP · Maximum 4 MB. Uploaded directly to INSPIRATH storage.</span>
-                {photoFile && <span className="mt-1 block text-xs font-semibold text-emerald-700">Selected: {photoFile.name} (will replace the URL above)</span>}
+                <span className="mt-1.5 block text-[11px] leading-4 text-slate-500">JPG, PNG, or WebP · Maximum 4 MB. Uploaded directly to festival storage.</span>
+                {photoFile && <span className="mt-1 block break-all text-xs font-semibold text-emerald-700">Selected: {photoFile.name} (will replace the URL above)</span>}
               </label>
 
               <label className="block">

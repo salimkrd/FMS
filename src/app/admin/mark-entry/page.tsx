@@ -674,7 +674,7 @@ export default function MarkEntryPage() {
                             <div className="text-right"><p className="text-[10px] font-bold uppercase text-slate-500">Total</p><p className="text-lg font-black tabular-nums text-slate-950">{row.totalMarks === null ? '—' : row.totalMarks}</p></div>
                           </div>
                           {scorecardData.criteria.length > 0 && Object.keys(row.criterionMarks).length > 0 && (
-                            <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3">
+                            <div className="mt-3 grid grid-cols-1 gap-2 border-t border-slate-100 pt-3 min-[380px]:grid-cols-2">
                               {scorecardData.criteria.map(criterion => (
                                 <div key={criterion.id} className="rounded-lg bg-slate-50 p-2">
                                   <p className="text-[10px] font-semibold text-slate-500">{criterion.name}</p>
@@ -730,10 +730,11 @@ export default function MarkEntryPage() {
           description="Confirm that this judge was assigned to the wrong competition or should no longer evaluate it."
           maxWidth="md"
           footer={
-            <div className="flex w-full items-center justify-end gap-2">
+            <div className="flex w-full flex-col-reverse gap-2 min-[400px]:flex-row min-[400px]:flex-wrap min-[400px]:items-center min-[400px]:justify-end">
               <Button
                 variant="outline"
                 size="sm"
+                className="w-full min-[400px]:w-auto"
                 disabled={removingAssignment}
                 onClick={() => {
                   setAssignmentToRemove(null);
@@ -797,11 +798,11 @@ export default function MarkEntryPage() {
           description="Nominate an adjudicator for a stage contest and generate an exclusive evaluation PIN"
           maxWidth="md"
           footer={
-            <div className="flex items-center justify-end gap-2 w-full">
-              <Button variant="outline" size="sm" onClick={() => setAssignModalOpen(false)}>
+            <div className="flex w-full flex-col-reverse gap-2 min-[400px]:flex-row min-[400px]:flex-wrap min-[400px]:items-center min-[400px]:justify-end">
+              <Button variant="outline" size="sm" className="w-full min-[400px]:w-auto" onClick={() => setAssignModalOpen(false)}>
                 Cancel
               </Button>
-              <Button variant="primary" size="sm" onClick={() => (document.getElementById('mark-entry-assignment-form') as HTMLFormElement | null)?.requestSubmit()} disabled={savingAssignment || !competitionId} isLoading={savingAssignment}>
+              <Button variant="primary" size="sm" className="w-full min-[400px]:w-auto" onClick={() => (document.getElementById('mark-entry-assignment-form') as HTMLFormElement | null)?.requestSubmit()} disabled={savingAssignment || !competitionId} isLoading={savingAssignment}>
                 {savingAssignment ? 'Generating...' : 'Generate Credentials'}
               </Button>
             </div>
@@ -872,10 +873,11 @@ export default function MarkEntryPage() {
           description="Clear expired unsubmitted links so submitted judges' marks can finalize to Results."
           maxWidth="md"
           footer={
-            <div className="flex w-full items-center justify-end gap-2">
+            <div className="flex w-full flex-col-reverse gap-2 min-[400px]:flex-row min-[400px]:flex-wrap min-[400px]:items-center min-[400px]:justify-end">
               <Button
                 variant="outline"
                 size="sm"
+                className="w-full min-[400px]:w-auto"
                 disabled={revokingExpired}
                 onClick={() => {
                   setRevokeExpiredModalOpen(false);
@@ -887,7 +889,7 @@ export default function MarkEntryPage() {
               <Button
                 variant="primary"
                 size="sm"
-                className="bg-amber-600 text-white hover:bg-amber-700"
+                className="w-full min-[400px]:w-auto bg-amber-600 text-white hover:bg-amber-700"
                 leftIcon={<UserMinus className="h-3.5 w-3.5" />}
                 onClick={handleConfirmRevokeExpired}
                 disabled={revokingExpired || expiredCount === 0}
@@ -934,8 +936,8 @@ export default function MarkEntryPage() {
           description="Admin-authorized preview and cleanup of orphaned judge assignments and score records"
           maxWidth="lg"
           footer={
-            <div className="flex items-center justify-end gap-2 w-full">
-              <Button variant="outline" size="sm" onClick={() => setInspectModalOpen(false)}>
+            <div className="flex w-full flex-col-reverse gap-2 min-[400px]:flex-row min-[400px]:flex-wrap min-[400px]:items-center min-[400px]:justify-end">
+              <Button variant="outline" size="sm" className="w-full min-[400px]:w-auto" onClick={() => setInspectModalOpen(false)}>
                 Close
               </Button>
               {inspectResult?.dryRun && (inspectResult?.totalOrphaned || 0) > 0 && (

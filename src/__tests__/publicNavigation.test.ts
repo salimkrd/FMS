@@ -5,11 +5,13 @@ import { resolve } from 'node:path';
 const readProjectFile = (relativePath: string) =>
   readFileSync(resolve(process.cwd(), relativePath), 'utf8');
 
-describe('Public navigation and retired media gallery', () => {
+describe('Public navigation, retired media gallery, and schedule route', () => {
   const publicLayout = readProjectFile('src/components/layout/PublicLayout.tsx');
   const posterRoute = readProjectFile('src/app/public/posters/page.tsx');
   const competitionPage = readProjectFile('src/app/public/competition/[id]/page.tsx');
   const posterDialog = readProjectFile('src/components/domain/PosterDownloadDialog.tsx');
+  const schedulePage = readProjectFile('src/app/public/schedule/page.tsx');
+  const slugSchedulePage = readProjectFile('src/app/[festSlug]/schedule/page.tsx');
 
   it('removes the Media Studio destination from desktop, mobile, and footer navigation', () => {
     expect(publicLayout).not.toContain('/public/posters');
@@ -18,11 +20,24 @@ describe('Public navigation and retired media gallery', () => {
     expect(publicLayout).not.toContain('Gazette &amp; Visual Studio');
   });
 
-  it('removes the round festival logo image from the shared public header', () => {
+  it('removes the round festival logo image and omits Staff Portal and Language Switcher from public header/drawer', () => {
     expect(publicLayout).not.toContain('FestivalLogo');
-    expect(publicLayout).toContain('theme.festivalName');
+    expect(publicLayout).toContain('localizedTheme.festivalName');
     expect(publicLayout).not.toContain('theme.institutionName');
-    expect(publicLayout).toContain('sticky top-0 z-40');
+    expect(publicLayout).not.toContain('Staff Portal');
+    expect(publicLayout).not.toContain('setActiveLocale');
+    expect(publicLayout).toContain('public-site-header');
+  });
+
+  it('provides the dedicated Schedule route in navigation and bottom mobile More drawer', () => {
+    expect(publicLayout).toContain('portalUrls.publicSchedule');
+    expect(publicLayout).toContain('MoreHorizontal');
+    expect(publicLayout).toContain('moreOpen');
+    expect(schedulePage).toContain('PublicSchedulePage');
+    expect(schedulePage).toContain("activeTab === 'stages'");
+    expect(schedulePage).toContain("activeTab === 'programs'");
+    expect(schedulePage).toContain("activeTab === 'competitions'");
+    expect(slugSchedulePage).toContain("from '@/app/public/schedule/page'");
   });
 
   it('redirects legacy public poster gallery links to the Results Directory', () => {
@@ -41,7 +56,6 @@ describe('Public navigation and retired media gallery', () => {
     expect(posterDialog).not.toContain('/public/posters');
   });
 });
-
 
 describe('Public championship page simplification', () => {
   const championshipPage = readProjectFile('src/app/public/championship/page.tsx');
@@ -66,12 +80,11 @@ describe('Public championship page simplification', () => {
   it('removes dossier inspection actions but preserves the podium and main team ledger', () => {
     expect(championshipPage).not.toContain('Inspect Guild Dossier');
     expect(championshipPage).not.toContain('Audit Dossier');
-    expect(championshipPage).toContain('<ChampionshipPodium teams={teams} />');
-    expect(championshipPage).toContain('OFFICIAL GUILD RATIFICATION TABLE');
-    expect(championshipPage).toContain('Cumulative Aggregate');
+    expect(championshipPage).toContain('<ChampionshipPodium teams={displayedTeams} />');
+    expect(championshipPage).toContain('Find a team');
+    expect(championshipPage).toContain('filteredTableTeams');
   });
 });
-
 
 describe('Public Results Directory bottom action strip removal', () => {
   const directoryPage = readProjectFile('src/app/public/directory/page.tsx');
@@ -88,33 +101,36 @@ describe('Public Results Directory bottom action strip removal', () => {
     expect(directoryPage).not.toContain('Showing Records 01 -');
   });
 
-  it('preserves the search filters, published result cards, and result navigation', () => {
-    expect(directoryPage).toContain('SEARCH, DIVISION TABS & ADVANCED FILTER SUITE');
-    expect(directoryPage).toContain('OFFICIAL COMPETITION RESULTS GRID');
+  it('preserves the search filters, published result rows, and result navigation', () => {
+    expect(directoryPage).toContain('id="searchDirectory"');
+    expect(directoryPage).toContain('aria-label="Filter by Category"');
+    expect(directoryPage).toContain('aria-label="Filter by Competition Format"');
     expect(directoryPage).toContain('<PosterDownloadDialog result={res} theme={theme} />');
-    expect(directoryPage).toContain('/public/competition/');
+    expect(directoryPage).toContain('portalUrls.publicCompetition');
   });
 });
-
 
 describe('Shared compact footer across primary public pages', () => {
   const publicLayout = readProjectFile('src/components/layout/PublicLayout.tsx');
   const publicHome = readProjectFile('src/app/public/page.tsx');
   const sharedFooter = readProjectFile('src/components/layout/PublicFooter.tsx');
 
-  it('uses one shared footer on Home, Results Directory, and Team Championship layouts', () => {
-    expect(publicHome).toContain('<PublicFooter />');
+  it('uses one shared footer via PublicLayout without duplicating it on Home', () => {
+    expect(publicHome).toContain('<PublicLayout fullBleed>');
+    expect(publicHome).not.toContain('<PublicFooter');
     expect(publicLayout).toContain('<PublicFooter />');
-    expect(publicHome).toContain("import { PublicFooter } from '@/components/layout/PublicFooter'");
     expect(publicLayout).toContain("import { PublicFooter } from '@/components/layout/PublicFooter'");
   });
 
-  it('keeps only the festival identity, institution, and the three primary public links', () => {
-    expect(sharedFooter).toContain('theme.festivalName');
-    expect(sharedFooter).toContain('theme.institutionName');
-    expect(sharedFooter).toContain('Results Directory');
-    expect(sharedFooter).toContain('Team Championship');
+  it('keeps the festival identity, institution, public navigation links, and omits Staff & Admin Portal', () => {
+    expect(sharedFooter).toContain('localizedTheme.festivalName');
+    expect(sharedFooter).toContain('localizedTheme.institutionName');
+    expect(sharedFooter).toContain('portalUrls.publicDirectory');
+    expect(sharedFooter).toContain('portalUrls.publicChampionship');
+    expect(sharedFooter).toContain('portalUrls.publicSchedule');
     expect(sharedFooter).toContain('Public footer navigation');
+    expect(sharedFooter).not.toContain('Staff &amp; Admin Portal');
+    expect(sharedFooter).not.toContain('Staff Portal');
   });
 
   it('removes the old verbose and duplicated footer descriptions', () => {
@@ -126,7 +142,6 @@ describe('Shared compact footer across primary public pages', () => {
   });
 });
 
-
 describe('Public championship division and official points integrity', () => {
   const championshipPage = readProjectFile('src/app/public/championship/page.tsx');
   const competitionDetail = readProjectFile('src/app/public/competition/[id]/page.tsx');
@@ -134,7 +149,7 @@ describe('Public championship division and official points integrity', () => {
 
   it('builds division-filtered standings from published results rather than only changing the selected tab', () => {
     expect(championshipPage).toContain('buildDivisionTeamStandings(teams, results, selectedDivision)');
-    expect(championshipPage).toContain('{displayedTeams.map((team, idx) => {');
+    expect(championshipPage).toContain('{filteredTableTeams.map(({ team, rank }) => {');
     expect(championshipPage).toContain('resultsSyncState');
     expect(championshipPage).toContain('No Published Results for This Division');
   });
@@ -142,7 +157,7 @@ describe('Public championship division and official points integrity', () => {
   it('does not show a podium or share percentages when division point data is incomplete', () => {
     expect(championshipPage).toContain('divisionPointsIncomplete');
     expect(championshipPage).toContain('No points are estimated from rank');
-    expect(championshipPage).toContain('sharePercent === null');
+    expect(championshipPage).toContain('divisionRankingUnavailable');
   });
 
   it('never manufactures 10, 5, or 3 points for a public result from its place number', () => {
@@ -158,19 +173,17 @@ describe('Public championship division and official points integrity', () => {
     expect(directoryPage).not.toContain('competitions.length || 54');
     expect(directoryPage).toContain('competitionsSyncState');
     expect(directoryPage).toContain('Loading event total');
-    expect(directoryPage).toContain('${publishedResults.length} / ${competitions.length} Events Ratified');
+    expect(directoryPage).toContain('of ${competitions.length} results published');
   });
 });
-
 
 describe('Public-only stylesheet isolation', () => {
   const globalCss = readProjectFile('src/app/globals.css');
   const publicCss = readProjectFile('src/app/public/public.css');
   const rootLayout = readProjectFile('src/app/layout.tsx');
-  const rootPage = readProjectFile('src/app/page.tsx');
-  const homePage = readProjectFile('src/app/public/page.tsx');
   const publicLayout = readProjectFile('src/components/layout/PublicLayout.tsx');
   const publicRouteLayout = readProjectFile('src/app/public/layout.tsx');
+  const slugRouteLayout = readProjectFile('src/app/[festSlug]/layout.tsx');
 
   it('keeps public theme CSS out of the shared global stylesheet while retaining judge print styles', () => {
     expect(globalCss).not.toContain('.public-experience');
@@ -179,29 +192,29 @@ describe('Public-only stylesheet isolation', () => {
     expect(globalCss).toContain('.judge-receipt-print');
   });
 
-  it('loads public CSS from the public home and public route layout only', () => {
-    expect(rootPage).toContain("import './public/public.css'");
+  it('loads public CSS from public and festSlug route layouts and scopes Editorial 2026 classes', () => {
     expect(publicRouteLayout).toContain("import './public.css'");
+    expect(slugRouteLayout).toContain("import '@/app/public/public.css'");
     expect(publicCss).toContain('.public-experience .font-brand');
+    expect(publicCss).toContain('.public-experience .fest-paper-grain');
+    expect(publicCss).toContain('.public-experience .fest-editorial-hero');
     expect(publicCss).not.toContain('material-symbols-outlined');
     expect(publicCss).toContain('var(--festival-name-font');
   });
 
   it('scopes the public theme inside public wrappers and keeps root portal typography unchanged', () => {
-    expect(homePage).toContain('className="public-experience bg-[#FDBF0F]');
-    expect(publicLayout).toContain('className="public-experience min-h-screen');
+    expect(publicLayout).toContain('className={`public-experience ${bgClass} min-h-screen');
     expect(rootLayout).toContain('bg-white text-[#111111]');
     expect(rootLayout).not.toContain('family=Bruno+Ace');
     expect(publicCss).toContain('.public-experience .public-main');
   });
 });
 
-
 describe('Participant portal access in the public header', () => {
   const publicLayout = readProjectFile('src/components/layout/PublicLayout.tsx');
 
-  it('shows an accessible Participant Login icon link in the top-right header', () => {
-    expect(publicLayout).toContain('href="/participant/login"');
+  it('shows an accessible Participant Login CTA link in the top-right header', () => {
+    expect(publicLayout).toContain('href={portalUrls.participantLogin}');
     expect(publicLayout).toContain('aria-label="Participant Login"');
     expect(publicLayout).toContain('<UserRound');
   });
@@ -221,13 +234,12 @@ describe('Participant portal access in the public header', () => {
   });
 });
 
-
 describe('Public homepage uses the same shared navigation as all public pages', () => {
   const homePage = readProjectFile('src/app/public/page.tsx');
   const publicLayout = readProjectFile('src/components/layout/PublicLayout.tsx');
 
   it('wraps the homepage in the shared PublicLayout instead of rendering a separate header', () => {
-    expect(homePage).toContain('<PublicLayout>');
+    expect(homePage).toContain('<PublicLayout fullBleed>');
     expect(homePage).toContain('</PublicLayout>');
     expect(homePage).not.toContain('Toggle navigation menu');
     expect(homePage).not.toContain('mobile-navigation');
@@ -242,19 +254,18 @@ describe('Public homepage uses the same shared navigation as all public pages', 
   });
 
   it('uses the same participant login header action and shared desktop/mobile navigation', () => {
-    expect(publicLayout).toContain('href="/participant/login"');
+    expect(publicLayout).toContain('href={portalUrls.participantLogin}');
     expect(publicLayout).toContain('<PublicNavLinks />');
     expect(publicLayout).toContain('<MobileBottomNav />');
   });
 });
-
 
 describe('Public homepage shared shell build regression', () => {
   const homePage = readProjectFile('src/app/public/page.tsx');
   const publicLayout = readProjectFile('src/components/layout/PublicLayout.tsx');
 
   it('imports useState for homepage tabs and the quick result finder', () => {
-    expect(homePage).toContain("import React, { useMemo, useState } from 'react'");
+    expect(homePage).toContain("import React, { useEffect, useMemo, useState } from 'react'");
     expect(homePage).toContain("useState<string>('ALL')");
     expect(homePage).toContain('setFinderHasSearched');
   });
@@ -275,7 +286,6 @@ describe('Public homepage shared shell build regression', () => {
   });
 });
 
-
 describe('Public header brand typography', () => {
   const publicLayout = readProjectFile('src/components/layout/PublicLayout.tsx');
 
@@ -289,11 +299,10 @@ describe('Public header brand typography', () => {
   it('uses larger responsive festival title typography while preserving the Participant Login action', () => {
     expect(publicLayout).toContain('text-xl sm:text-2xl lg:text-3xl');
     expect(publicLayout).toContain('max-w-[55vw] lg:max-w-[24vw] truncate');
-    expect(publicLayout).toContain('href="/participant/login"');
+    expect(publicLayout).toContain('href={portalUrls.participantLogin}');
     expect(publicLayout).toContain('<UserRound');
   });
 });
-
 
 describe('Public icon, typography, and configured identity', () => {
   const iconFile = readProjectFile('src/components/layout/PublicIcon.tsx');
@@ -302,6 +311,7 @@ describe('Public icon, typography, and configured identity', () => {
     'src/app/public/page.tsx',
     'src/app/public/directory/page.tsx',
     'src/app/public/championship/page.tsx',
+    'src/app/public/schedule/page.tsx',
     'src/app/public/competition/[id]/page.tsx',
     'src/components/layout/PublicLayout.tsx',
     'src/components/domain/ChampionshipPodium.tsx',
@@ -315,8 +325,8 @@ describe('Public icon, typography, and configured identity', () => {
     expect(publicCss).not.toContain('Material Symbols Outlined');
   });
 
-  it('uses Sora for public text and retains the Admin-selected festival-name font', () => {
-    expect(publicCss).toContain("font-family: 'Sora', sans-serif !important");
+  it('uses configurable public typography and retains the Admin-selected festival-name font', () => {
+    expect(publicCss).toContain("var(--fest-body-font, 'Sora'), sans-serif");
     expect(publicCss).toContain('var(--festival-name-font');
     expect(publicCss).not.toContain('Cinzel');
     expect(publicCss).not.toContain('Playfair Display');
@@ -325,24 +335,20 @@ describe('Public icon, typography, and configured identity', () => {
   it('formats the Festival Settings date range without a hardcoded default', () => {
     expect(iconFile).toContain('formatPublicFestivalDates');
     expect(iconFile).toContain('Dates to be announced');
-    expect(readProjectFile('src/app/public/page.tsx')).toContain('theme.institutionName');
+    expect(readProjectFile('src/app/public/page.tsx')).toContain('localizedTheme.institutionName');
     expect(readProjectFile('src/app/public/championship/page.tsx')).toContain('theme.institutionName');
-    expect(readProjectFile('src/components/layout/PublicLayout.tsx')).toContain('theme.festivalStartDate');
+    expect(readProjectFile('src/components/layout/PublicLayout.tsx')).toContain('localizedTheme.festivalStartDate');
   });
 });
 
-
-describe('Public homepage institution identity, venue, and theme artwork', () => {
+describe('Public homepage editorial identity and mobile standings legibility', () => {
   const homePage = readProjectFile('src/app/public/page.tsx');
   const publicCss = readProjectFile('src/app/public/public.css');
 
-  it('shows the configured institution name in the box above the theme title', () => {
-    expect(homePage).toContain("{theme.institutionName?.trim() || 'Institution details to be announced'}");
-    expect(homePage).not.toContain("{theme.festivalName?.trim() || 'Official Festival'}");
-  });
-
-  it('shows the requested campus location beneath the theme title', () => {
-    expect(homePage).toContain('Madin Suffa Campus<br />Vavoor Edavannapara');
+  it('renders configured institution & location without hardcoded default strings', () => {
+    expect(homePage).toContain('localizedTheme.institutionName?.trim()');
+    expect(homePage).toContain('localizedTheme.location?.trim()');
+    expect(homePage).not.toContain('Madin Suffa Campus<br />Vavoor Edavannapara');
   });
 
   it('removes the shadow from the theme title PNG', () => {
@@ -350,26 +356,11 @@ describe('Public homepage institution identity, venue, and theme artwork', () =>
     expect(homePage).not.toContain("filter: 'drop-shadow");
     expect(publicCss).not.toContain('.theme-glow');
   });
-});
 
-
-describe('Homepage championship standings mobile score visibility', () => {
-  const homePage = readProjectFile('src/app/public/page.tsx');
-
-  it('does not render a separate LEADER badge beside the first-place team name', () => {
+  it('keeps championship leaderboard points cleanly formatted with tabular-nums and truncation', () => {
     expect(homePage).not.toContain('bg-[#FDBF0F] text-[#1A080B] text-xs uppercase font-extrabold tracking-wider');
-    expect(homePage).not.toContain('>\n                                  Leader\n');
-  });
-
-  it('reserves a dedicated score column and truncates team details at narrow widths', () => {
-    expect(homePage).toContain('grid-cols-[3.5rem_minmax(0,1fr)_max-content]');
-    expect(homePage).toContain('grid-cols-[3rem_minmax(0,1fr)_max-content]');
-    expect(homePage).toContain('tabular-nums whitespace-nowrap');
-    expect(homePage).toContain('min-w-0 truncate');
-  });
-
-  it('keeps the points label visible below the complete numeric score on both card types', () => {
-    expect(homePage).toContain('text-xl sm:text-3xl leading-none font-extrabold text-[#FDBF0F] whitespace-nowrap');
-    expect(homePage).toContain('text-xl sm:text-2xl leading-none font-extrabold text-[#FFF8EE] whitespace-nowrap');
+    expect(homePage).toContain('tabular-nums');
+    expect(homePage).toContain('min-w-0');
+    expect(homePage).toContain('truncate');
   });
 });

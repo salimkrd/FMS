@@ -28,6 +28,9 @@
 .public-experience .font-sora{
   font-family: var(--fest-body-font, 'Sora'), sans-serif;
 }
+.public-experience :where(h1, h2, h3, h4) {
+  font-family: var(--fest-heading-font, var(--fest-body-font, 'Sora')), sans-serif;
+}
 
 /* Responsive Theme Builder Typography & Safe Wrapping */
 .public-experience .fest-hero-title {
@@ -1361,9 +1364,98 @@
 
 @media (prefers-reduced-motion: reduce) {
   [data-builder-widget="true"],
-  [data-builder-anim="true"] {
+  [data-builder-anim="true"],
+  .public-experience .fest-spin-slow {
     animation: none !important;
   }
+}
+
+/* =========================================================================
+   Sahityotsav Editorial 2026 Design System Utilities (Theme-Variable Driven)
+   ========================================================================= */
+.public-experience .fest-paper-grain {
+  background-image: radial-gradient(rgba(255, 248, 238, 0.08) 0.7px, transparent 0.7px);
+  background-size: 5px 5px;
+}
+
+.public-experience .fest-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+  color: var(--fest-accent, #E6B450);
+}
+
+.public-experience .fest-torn-chip {
+  border-radius: 14px 4px 14px 5px;
+  transform: rotate(-1.1deg);
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.public-experience .fest-torn-chip:hover {
+  transform: rotate(0deg);
+}
+
+.public-experience .fest-torn-btn {
+  border-radius: 14px 4px 16px 6px;
+  transform: rotate(-1.1deg);
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), filter 0.2s ease, box-shadow 0.25s ease;
+}
+
+.public-experience .fest-torn-btn:hover {
+  transform: rotate(0deg) translateY(-1px);
+  filter: brightness(1.06);
+}
+
+@keyframes festSpinSlow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.public-experience .fest-spin-slow {
+  animation: festSpinSlow 180s linear infinite;
+}
+
+.public-experience .fest-editorial-hero {
+  background-color: var(--fest-surface, #1E1B19);
+  background-image:
+    radial-gradient(ellipse 68% 58% at 74% 28%, rgba(var(--fest-primary-rgb, 185, 56, 41), 0.22) 0%, transparent 65%),
+    radial-gradient(ellipse 52% 45% at 18% 76%, rgba(var(--fest-accent-rgb, 230, 180, 80), 0.14) 0%, transparent 62%),
+    linear-gradient(165deg, var(--fest-surface, #1E1B19) 0%, #161412 100%);
+}
+
+.public-experience .fest-editorial-navy {
+  background-color: #13182B;
+  background-image:
+    radial-gradient(circle at 80% 18%, rgba(92, 118, 210, 0.24) 0%, transparent 48%),
+    linear-gradient(160deg, #19203A 0%, #101424 100%);
+}
+
+.public-experience .fest-editorial-crimson {
+  background-color: #2A1011;
+  background-image:
+    radial-gradient(circle at 85% 15%, rgba(var(--fest-primary-rgb, 185, 56, 41), 0.28) 0%, transparent 50%),
+    linear-gradient(160deg, #381717 0%, #200D0E 100%);
+}
+
+.public-experience .fest-editorial-umber {
+  background-color: #211C17;
+  background-image:
+    radial-gradient(circle at 20% 25%, rgba(var(--fest-accent-rgb, 230, 180, 80), 0.12) 0%, transparent 50%),
+    linear-gradient(160deg, #26201A 0%, #1A1714 100%);
+}
+
+.public-experience .fest-editorial-forest {
+  background-color: #171F1A;
+  background-image:
+    radial-gradient(circle at 75% 20%, rgba(77, 143, 99, 0.16) 0%, transparent 50%),
+    linear-gradient(160deg, #1B231E 0%, #141A16 100%);
+}
+
+.public-experience .fest-editorial-card {
+  background-color: var(--fest-card, #272320);
+  border: 1px solid var(--fest-container-border, rgba(255, 255, 255, 0.12));
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 12px 30px rgba(0, 0, 0, 0.3);
 }
 
 

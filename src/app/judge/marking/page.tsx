@@ -518,9 +518,9 @@ function JudgeMarkingContent() {
                 {competition ? `${competition.categoryName} · ${competition.type === 'SOLO' ? 'Individual' : competition.type} · ${competition.stageName}` : 'Only the competition assigned to your secure credential is available.'}
               </p>
             </div>
-            <div className="flex w-full flex-col gap-2 sm:flex-row lg:w-auto">
-              <Button variant="outline" size="sm" className="w-full sm:w-auto" onClick={handleRefresh} isLoading={refreshing} disabled={refreshing || submitting || savingDraft}>
-                <RefreshCw className="mr-1.5 h-4 w-4" /> Refresh roster
+            <div className="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap lg:w-auto">
+              <Button variant="outline" size="sm" className="w-full sm:w-auto" leftIcon={<RefreshCw className="h-4 w-4" />} onClick={handleRefresh} isLoading={refreshing} disabled={refreshing || submitting || savingDraft}>
+                Refresh roster
               </Button>
               <Button variant="outline" size="sm" className="w-full sm:w-auto" leftIcon={<Save className="h-4 w-4" />} onClick={handleSaveDraft} disabled={!isReadyToScore || savingDraft || submitting} isLoading={savingDraft}>
                 Save draft
@@ -552,9 +552,9 @@ function JudgeMarkingContent() {
               <div className="min-w-0 flex-1">
                 <p className="font-bold">Could not load the assigned evaluation session</p>
                 <p className="mt-1 text-xs leading-5">{sessionError}</p>
-                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                  <Button size="sm" variant="outline" onClick={loadSession} isLoading={refreshing}>Retry sync</Button>
-                  <Link href={portalUrls.judgeLogin} onClick={() => clearJudgeSession()}><Button size="sm" variant="secondary">Return to Judge Login</Button></Link>
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                  <Button size="sm" variant="outline" className="w-full sm:w-auto" onClick={loadSession} isLoading={refreshing}>Retry sync</Button>
+                  <Link href={portalUrls.judgeLogin} onClick={() => clearJudgeSession()} className="inline-flex w-full sm:w-auto"><Button size="sm" variant="secondary" className="w-full sm:w-auto">Return to Judge Login</Button></Link>
                 </div>
               </div>
             </div>
@@ -591,12 +591,12 @@ function JudgeMarkingContent() {
               const { grade, color: gradeColor } = getGrade(total);
               return (
                 <article key={contestant.codeLetter} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                  <div className="grid grid-cols-[minmax(0,1fr)_minmax(132px,42%)] items-center gap-3 border-b border-slate-100 p-3 sm:flex sm:justify-between sm:gap-4 sm:px-5 sm:py-4">
+                  <div className="flex flex-col gap-3 border-b border-slate-100 p-3 min-[380px]:grid min-[380px]:grid-cols-[minmax(0,1fr)_minmax(132px,42%)] min-[380px]:items-center sm:flex sm:flex-row sm:justify-between sm:gap-4 sm:px-5 sm:py-4">
                     <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 font-mono text-xl font-black text-white shadow-sm sm:h-12 sm:w-12 sm:text-2xl">
                         {contestant.codeLetter}
                       </div>
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <h2 className="text-xs font-extrabold text-slate-950 sm:text-sm">Code {contestant.codeLetter}</h2>
                           <Badge variant="info" size="sm">ANONYMOUS</Badge>
@@ -655,15 +655,15 @@ function JudgeMarkingContent() {
 
         {syncState === 'ready' && contestants.length > 0 && Boolean(rosterVersion) && (
           <div className="fixed inset-x-3 bottom-3 z-30 rounded-2xl border border-[#DCE4F7] bg-white/95 p-3 shadow-[0_12px_36px_-16px_rgba(30,27,75,0.28)] backdrop-blur-md sm:sticky sm:bottom-3 sm:inset-x-auto sm:mt-2 sm:flex sm:items-center sm:justify-between sm:gap-4 sm:p-4">
-            <div className="mb-2 flex items-center justify-between gap-2 text-[10px] font-semibold text-[#475569] sm:hidden">
-              <span>{scoredCount}/{contestants.length} marked</span>
-              <span aria-live="polite" className={autoSaveState === 'error' ? 'text-rose-700' : autoSaveState === 'saved' ? 'text-[#0D9488]' : 'text-[#475569]'}>{statusText}</span>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px] font-semibold text-[#475569] sm:hidden">
+              <span className="shrink-0">{scoredCount}/{contestants.length} marked</span>
+              <span aria-live="polite" className={`min-w-0 break-words ${autoSaveState === 'error' ? 'text-rose-700' : autoSaveState === 'saved' ? 'text-[#0D9488]' : 'text-[#475569]'}`}>{statusText}</span>
             </div>
             <div className="hidden min-w-0 items-center gap-2 text-xs font-semibold text-[#475569] sm:flex">
               <Gavel className="h-4 w-4 shrink-0 text-[#4F46E5]" />
               <span>{contestants.length} anonymous codes · Marks out of 100</span>
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:flex sm:w-auto sm:gap-2">
+            <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2 sm:flex sm:w-auto sm:gap-2">
               <Button variant="outline" size="md" className="w-full sm:w-auto" leftIcon={<Save className="h-4 w-4" />} onClick={handleSaveDraft} disabled={savingDraft || submitting} isLoading={savingDraft}>Save draft</Button>
               <Button variant="primary" size="md" className="w-full sm:w-auto" leftIcon={<Send className="h-4 w-4" />} onClick={() => setConfirmModalOpen(true)} disabled={!isReadyToScore || !allScoresComplete || savingDraft || submitting}>Finalize &amp; sign</Button>
             </div>

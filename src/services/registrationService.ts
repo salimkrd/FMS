@@ -29,6 +29,23 @@ function registrationHasParticipant(data: Record<string, unknown>, participantId
     (Array.isArray(data.groupMemberIds) && data.groupMemberIds.includes(participantId));
 }
 
+function assertThemeRegistrationUnlocked(
+  themeSnap: FirebaseFirestore.DocumentSnapshot,
+  action: 'add' | 'modify' | 'cancel'
+): void {
+  if (themeSnap.exists && themeSnap.data()?.registrationLocked === true) {
+    const detail =
+      action === 'add'
+        ? 'add new entries'
+        : action === 'cancel'
+          ? 'cancel or revoke entries'
+          : 'modify entries';
+    throw new Error(
+      `Registration Locked: Competition registration is currently locked for this festival. Unlock registration in Admin settings to ${detail}.`
+    );
+  }
+}
+
 interface CreateRegistrationInput {
   competitionId: string;
   participantId?: string;
@@ -99,12 +116,14 @@ export class RegistrationService {
     );
 
     return db.runTransaction(async transaction => {
-      const [teamSnapshot, competitionSnapshot, counterSnapshot, existingRegistrations] = await Promise.all([
+      const [teamSnapshot, competitionSnapshot, counterSnapshot, existingRegistrations, themeSnapshot] = await Promise.all([
         transaction.get(teamRef),
         transaction.get(competitionRef),
         transaction.get(counterRef),
-        transaction.get(getAdminFestivalCollection(db, scope, 'registrations').where('competitionId', '==', input.competitionId))
+        transaction.get(getAdminFestivalCollection(db, scope, 'registrations').where('competitionId', '==', input.competitionId)),
+        transaction.get(getAdminFestivalDoc(db, scope, 'settings', 'publicTheme'))
       ]);
+      assertThemeRegistrationUnlocked(themeSnapshot, 'add');
       if (!teamSnapshot.exists || teamSnapshot.data()?.status === 'DISABLED') {
         throw new Error('Validation Error: The assigned team is unavailable.');
       }
@@ -347,7 +366,11 @@ export class RegistrationService {
     const regRef = getAdminFestivalDoc(db, scope, 'registrations', registrationId);
 
     return db.runTransaction(async transaction => {
-      const regSnap = await transaction.get(regRef);
+      const [regSnap, themeSnap] = await Promise.all([
+        transaction.get(regRef),
+        transaction.get(getAdminFestivalDoc(db, scope, 'settings', 'publicTheme'))
+      ]);
+      assertThemeRegistrationUnlocked(themeSnap, 'cancel');
       if (!regSnap.exists) {
         return { deleted: false, registrationId };
       }
@@ -477,7 +500,11 @@ export class RegistrationService {
     const regRef = getAdminFestivalDoc(db, scope, 'registrations', registrationId);
 
     return db.runTransaction(async transaction => {
-      const regSnap = await transaction.get(regRef);
+      const [regSnap, themeSnap] = await Promise.all([
+        transaction.get(regRef),
+        transaction.get(getAdminFestivalDoc(db, scope, 'settings', 'publicTheme'))
+      ]);
+      assertThemeRegistrationUnlocked(themeSnap, 'modify');
       if (!regSnap.exists) {
         throw new Error(`Validation Error: Registration "${registrationId}" was not found.`);
       }

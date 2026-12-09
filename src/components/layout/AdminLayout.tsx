@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
+  ArrowLeft,
   LayoutDashboard,
   Layers,
   Users2,
@@ -376,6 +377,16 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
           <p className="mt-0.5 truncate text-[11px] text-[#475569]">{authorizedUser?.email || 'Administrator account'}</p>
         </div>
       </div>
+      {userRole === 'SUPER_ADMIN' && (
+        <Link
+          href="/super-admin"
+          onClick={mobile ? () => setMobileMenuOpen(false) : undefined}
+          className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#C7D2FE] bg-[#EEF2FF] px-4 py-2.5 text-sm font-semibold text-[#4338CA] transition-colors hover:border-[#A5B4FC] hover:bg-[#E0E7FF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] focus-visible:ring-offset-2 focus-visible:ring-offset-white"
+        >
+          <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Return to Super Admin</span>
+        </Link>
+      )}
       <button
         type="button"
         onClick={handleSignOut}
@@ -414,9 +425,9 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
   if (!authorizedUser) return null;
 
   return (
-    <div className="festio-workspace-canvas flex min-h-screen text-[#0F172A]">
+    <div className="festio-workspace-canvas flex min-h-screen text-[#0F172A] print:block print:min-h-0 print:bg-none print:bg-white">
       {/* Desktop navigation */}
-      <aside className="sticky top-0 hidden h-screen w-[272px] shrink-0 flex-col border-r border-[#DCE4F7] bg-white/95 text-[#0F172A] shadow-sm shadow-indigo-950/[0.04] backdrop-blur-md lg:flex xl:w-[288px]">
+      <aside className="festio-app-aside print:hidden sticky top-0 hidden h-screen w-[272px] shrink-0 flex-col border-r border-[#DCE4F7] bg-white/95 text-[#0F172A] shadow-sm shadow-indigo-950/[0.04] backdrop-blur-md lg:flex xl:w-[288px]">
         <div className="flex h-[76px] shrink-0 items-center border-b border-[#DCE4F7] bg-[#F8FAFF]/75 px-5">
           <Link href={adminBase} className="flex min-w-0 items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]">
             <FestivalLogo size={40} className="rounded-xl" />
@@ -435,8 +446,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
       </aside>
 
       {/* Main workspace */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex min-h-[68px] items-center justify-between gap-3 border-b border-[#DCE4F7] bg-white/85 px-3 shadow-xs shadow-indigo-950/[0.03] backdrop-blur-md sm:px-5 lg:px-8">
+      <div className="festio-app-main-col flex min-w-0 flex-1 flex-col print:block print:min-h-0">
+        <header className="festio-app-header print:hidden sticky top-0 z-30 flex min-h-[68px] items-center justify-between gap-3 border-b border-[#DCE4F7] bg-white/85 px-3 shadow-xs shadow-indigo-950/[0.03] backdrop-blur-md sm:px-5 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -464,12 +475,23 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
               href={festivalScope.isLegacyRoot ? '/public' : portalUrls.publicHome}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-[#DCE4F7] bg-white px-2.5 text-xs font-semibold text-[#1E1B4B] transition-colors hover:border-[#C7D2FE] hover:bg-[#EEF2FF]/70 hover:text-[#4F46E5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] focus-visible:ring-offset-2 sm:px-3.5"
+              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-[#DCE4F7] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1E1B4B] transition-colors hover:border-[#C7D2FE] hover:bg-[#EEF2FF]/70 hover:text-[#4F46E5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] focus-visible:ring-offset-2 sm:px-3.5"
             >
-              <Sparkles className="h-4 w-4 text-[#F59E0B]" aria-hidden="true" />
+              <Sparkles className="h-4 w-4 shrink-0 text-[#F59E0B]" aria-hidden="true" />
               <span className="hidden sm:inline">Public view</span>
-              <ExternalLink className="hidden h-3.5 w-3.5 text-[#64748B] sm:inline" aria-hidden="true" />
+              <ExternalLink className="hidden h-3.5 w-3.5 shrink-0 text-[#64748B] sm:inline" aria-hidden="true" />
             </Link>
+            {userRole === 'SUPER_ADMIN' && (
+              <Link
+                href="/super-admin"
+                aria-label="Return to Super Admin"
+                title="Return to Super Admin"
+                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-[#C7D2FE] bg-[#EEF2FF] px-2.5 py-1.5 text-xs font-semibold text-[#4338CA] transition-colors hover:border-[#A5B4FC] hover:bg-[#E0E7FF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] focus-visible:ring-offset-2 lg:hidden"
+              >
+                <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">Super Admin</span>
+              </Link>
+            )}
             <button
               type="button"
               onClick={handleSignOut}
@@ -487,7 +509,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
           </div>
         </header>
 
-        <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+        <main className="festio-app-main min-w-0 flex-1 p-4 sm:p-6 lg:p-8 print:m-0 print:p-0">
           {children}
         </main>
         <footer className="print:hidden border-t border-[#DCE4F7] bg-white/80 backdrop-blur-sm px-4 py-3 sm:px-6 lg:px-8 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#475569]">
@@ -501,7 +523,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
       {/* Mobile navigation drawer */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 z-50 bg-[#1E1B4B]/55 backdrop-blur-[2px] lg:hidden"
+          className="fixed inset-0 z-50 bg-[#1E1B4B]/55 backdrop-blur-[2px] lg:hidden print:hidden"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setMobileMenuOpen(false);
           }}

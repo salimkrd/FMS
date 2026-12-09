@@ -24,9 +24,13 @@ service firebase.storage {
     }
 
     function isAdmin() {
-      return isUserActive() &&
-             request.auth.token.role == 'ADMIN' &&
-             getUserData().role == 'ADMIN';
+      return isSuperAdmin() || (
+        isUserActive() &&
+        request.auth.token.role == 'ADMIN' &&
+        (!('festivalId' in request.auth.token) || request.auth.token.festivalId == null || request.auth.token.festivalId == 'default') &&
+        getUserData().role == 'ADMIN' &&
+        (!('festivalId' in getUserData()) || getUserData().festivalId == null || getUserData().festivalId == 'default')
+      );
     }
 
     function isSuperAdmin() {

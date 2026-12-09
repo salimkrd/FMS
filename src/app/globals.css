@@ -130,56 +130,83 @@
 }
 
 @media print {
+  html:has(body.id-card-print-active),
   body.id-card-print-active {
+    page: id-card-print;
     width: 74mm !important;
-    height: 105mm !important;
+    height: 104.5mm !important;
     min-width: 0 !important;
     max-width: 74mm !important;
     min-height: 0 !important;
-    max-height: 105mm !important;
+    max-height: 104.5mm !important;
     margin: 0 !important;
     padding: 0 !important;
+    overflow: hidden !important;
     background: #ffffff !important;
     color: #111827 !important;
     print-color-adjust: exact !important;
     -webkit-print-color-adjust: exact !important;
   }
 
-  body.id-card-print-active * {
-    visibility: hidden !important;
+  /* Hide EVERY node outside the active ID card subtree (including background lists/tables) */
+  body.id-card-print-active *:not(.id-card-printable-container):not(.id-card-printable-container *):not(:has(.id-card-printable-container)) {
+    display: none !important;
   }
 
-  body.id-card-print-active .id-card-printable-container,
-  body.id-card-print-active .id-card-printable-container * {
-    visibility: visible !important;
+  /* Collapse every ancestor wrapping the ID card to exact card bounds so no 20-page overflow occurs */
+  body.id-card-print-active :has(.id-card-printable-container) {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    width: 74mm !important;
+    height: 104.5mm !important;
+    min-width: 0 !important;
+    max-width: 74mm !important;
+    min-height: 0 !important;
+    max-height: 104.5mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    overflow: hidden !important;
+    background: transparent !important;
   }
 
   body.id-card-print-active .id-card-printable-container {
     page: id-card-print;
-    position: fixed !important;
-    left: 0 !important;
-    top: 0 !important;
+    position: static !important;
+    display: block !important;
     width: 74mm !important;
-    height: 105mm !important;
+    height: 104.5mm !important;
     max-width: 74mm !important;
-    max-height: 105mm !important;
+    max-height: 104.5mm !important;
     margin: 0 !important;
     padding: 0 !important;
     border: none !important;
     border-radius: 0 !important;
     box-shadow: none !important;
     overflow: hidden !important;
-    z-index: 999999 !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    break-after: avoid !important;
+    page-break-after: avoid !important;
   }
 
   body.id-card-print-active .id-card-printable-container .id-card-element {
     width: 74mm !important;
-    height: 105mm !important;
+    height: 104.5mm !important;
     max-width: 74mm !important;
-    max-height: 105mm !important;
+    max-height: 104.5mm !important;
     border: none !important;
     border-radius: 0 !important;
     box-shadow: none !important;
+  }
+
+  body.id-card-print-active .id-card-printable-container svg {
+    display: block !important;
+    width: 74mm !important;
+    height: 104.5mm !important;
   }
 }
 
@@ -195,9 +222,12 @@
 }
 
 @media print {
+  html:has(body.judge-receipt-page),
   body.judge-receipt-page {
     width: 100% !important;
+    height: auto !important;
     min-width: 0 !important;
+    min-height: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
     background: #ffffff !important;
@@ -206,18 +236,26 @@
     -webkit-print-color-adjust: exact !important;
   }
 
-  body.judge-receipt-page * {
-    visibility: hidden !important;
+  body.judge-receipt-page .festio-app-header,
+  body.judge-receipt-page > *:not(:has(.judge-receipt-print)),
+  body.judge-receipt-page .festio-app-main > *:not(:has(.judge-receipt-print)) {
+    display: none !important;
   }
 
-  body.judge-receipt-page .judge-receipt-print,
-  body.judge-receipt-page .judge-receipt-print * {
-    visibility: visible !important;
+  body.judge-receipt-page .festio-workspace-canvas,
+  body.judge-receipt-page .festio-app-main {
+    display: block !important;
+    min-height: 0 !important;
+    height: auto !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
   }
 
   body.judge-receipt-page .judge-receipt-print {
-    position: absolute !important;
-    inset: 0 auto auto 0 !important;
+    position: static !important;
     display: block !important;
     width: 100% !important;
     max-width: none !important;
@@ -225,7 +263,7 @@
     padding: 0 !important;
     color: #0f172a !important;
     background: #ffffff !important;
-    font-size: 10pt !important;
+    font-size: 9.5pt !important;
   }
 
   body.judge-receipt-page .judge-receipt-print .judge-receipt-mobile {
@@ -253,7 +291,7 @@
   body.judge-receipt-page .judge-receipt-print tr,
   body.judge-receipt-page .judge-receipt-print td,
   body.judge-receipt-page .judge-receipt-print th,
-  body.judge-receipt-page .judge-receipt-print section,
+  body.judge-receipt-page .judge-receipt-print .judge-receipt-keep-together,
   body.judge-receipt-page .judge-receipt-print footer {
     break-inside: avoid !important;
     page-break-inside: avoid !important;

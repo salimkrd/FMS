@@ -236,7 +236,7 @@ export default function StagesPage() {
         </div>
 
         {/* Overview */}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
+        <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 lg:grid-cols-4 sm:gap-4">
           <div className="flex min-w-0 items-center justify-between rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-4">
             <div className="min-w-0"><p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:text-xs">Total stages</p><p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">{stageCounts.total}</p></div>
             <div className="ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 sm:h-10 sm:w-10"><Building2 className="h-5 w-5" /></div>

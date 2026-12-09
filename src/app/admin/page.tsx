@@ -37,6 +37,7 @@ export default function AdminDashboardPage() {
     if (
       requested === 'identity' ||
       requested === 'sections' ||
+      requested === 'registration' ||
       requested === 'scoring'
     ) {
       setSettingsInitialTab(requested);

@@ -14,11 +14,13 @@ import {
   CalendarDays,
   ChevronRight,
   ArrowUpRight,
-  FileDown
+  FileDown,
+  Lock
 } from 'lucide-react';
 
 export default function TeamManagerDashboardPage() {
   const {
+    theme,
     currentTeamUser,
     teams,
     participants,
@@ -28,6 +30,7 @@ export default function TeamManagerDashboardPage() {
     portalUrls
   } = useFest();
   const teamBase = portalUrls.teamPortal;
+  const isRegistrationLocked = Boolean(theme.registrationLocked);
 
   const team = currentTeamUser
     ? teams.find(candidate => candidate.id === currentTeamUser.id) || currentTeamUser
@@ -59,8 +62,10 @@ export default function TeamManagerDashboardPage() {
     },
     {
       href: `${teamBase}/registration`,
-      title: 'Competition registration',
-      description: 'Enroll eligible team members in events',
+      title: isRegistrationLocked ? 'Competition registration (Locked)' : 'Competition registration',
+      description: isRegistrationLocked
+        ? 'Registration is closed by festival administration'
+        : 'Enroll eligible team members in events',
       icon: ClipboardList,
       tone: 'bg-[#F0FDFA] text-[#0D9488]'
     },
@@ -97,7 +102,7 @@ export default function TeamManagerDashboardPage() {
             style={{ backgroundColor: team?.color || '#4F46E5' }}
           />
           <div className="flex flex-col gap-5 pl-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#4F46E5]">
                 {team?.zone || 'Festival'} · House contingent
               </p>
@@ -112,15 +117,19 @@ export default function TeamManagerDashboardPage() {
             </div>
             <Link
               href={`${teamBase}/registration`}
-              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#4F46E5] px-4 py-3 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition hover:bg-[#4338CA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] focus-visible:ring-offset-2 sm:w-auto"
+              className={`inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-center text-sm font-semibold shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 sm:w-auto sm:shrink-0 ${
+                isRegistrationLocked
+                  ? 'border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 focus-visible:ring-amber-500'
+                  : 'bg-[#4F46E5] text-white shadow-indigo-600/20 hover:bg-[#4338CA] focus-visible:ring-[#4F46E5]'
+              }`}
             >
-              <Plus className="h-4 w-4" />
-              Register for an event
+              {isRegistrationLocked ? <Lock className="h-4 w-4 shrink-0" /> : <Plus className="h-4 w-4 shrink-0" />}
+              <span className="min-w-0 break-words leading-snug">{isRegistrationLocked ? 'Registration locked' : 'Register for an event'}</span>
             </Link>
           </div>
         </section>
 
-        <section className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <section className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
           <MetricCard label="Participants" value={teamParticipants.length} detail="Team roster" icon={<Users className="h-5 w-5" />} tone="blue" />
           <MetricCard label="Event entries" value={teamRegistrations.length} detail="Individual and group" icon={<ClipboardList className="h-5 w-5" />} tone="emerald" />
           <MetricCard label="Published results" value={publishedAwards} detail="Officially released team records" icon={<Award className="h-5 w-5" />} tone="amber" />
@@ -129,12 +138,12 @@ export default function TeamManagerDashboardPage() {
 
         <section className="grid grid-cols-1 gap-5 xl:grid-cols-5">
           <div className="overflow-hidden rounded-2xl border border-[#DCE4F7] bg-white/95 shadow-sm shadow-indigo-950/5 xl:col-span-3">
-            <div className="flex items-center justify-between gap-3 border-b border-[#EEF2FF] px-4 py-4 sm:px-5">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EEF2FF] text-[#4F46E5]">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EEF2FF] px-4 py-4 sm:px-5">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#EEF2FF] text-[#4F46E5]">
                   <CalendarDays className="h-4 w-4" />
                 </span>
-                <div>
+                <div className="min-w-0">
                   <h2 className="text-sm font-bold text-[#1E1B4B]">Upcoming team competitions</h2>
                   <p className="mt-0.5 text-xs text-[#475569]">Schedule slots linked to your registrations</p>
                 </div>
@@ -266,7 +275,7 @@ function MetricCard({
   return (
     <article className="min-w-0 rounded-2xl border border-[#DCE4F7] bg-white/95 p-4 shadow-sm shadow-indigo-950/5 sm:p-5">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-semibold text-[#475569]">{label}</p>
+        <p className="min-w-0 break-words text-xs font-semibold text-[#475569]">{label}</p>
         <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${iconTone}`}>{icon}</span>
       </div>
       <p className="mt-2 text-2xl font-bold tabular-nums tracking-tight text-[#1E1B4B] sm:text-[28px]">{value}</p>

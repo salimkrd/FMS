@@ -1,29 +1,33 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { Participant } from '@/types/fest';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Participant, PublicThemeSettings } from '@/types/fest';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
-import { Printer, Download } from 'lucide-react';
+import { Printer, Download, Palette, Check } from 'lucide-react';
 import { exportDigitalIdAsPng } from '@/utils/canvasExport';
 import QRCode from 'qrcode';
 import { auth } from '@/lib/firebase/client';
 import { isStockPhotoPlaceholder } from '@/components/domain/ParticipantPhoto';
 import { useSafeFest, defaultTheme } from '@/context/FestContext';
 import { IdCardBadge } from '@/components/domain/IdCardBadge';
+import { ID_CARD_COLOR_PRESETS, resolveIdCardPalette } from '@/domain/idCardDesign';
+import { isValidHexColor } from '@/domain/platformConfig';
 
 interface DigitalIdCardProps {
   participant: Participant | null;
   isOpen: boolean;
   onClose: () => void;
   authMode?: 'firebase' | 'participant';
+  allowColorCustomize?: boolean;
 }
 
 export const DigitalIdCard: React.FC<DigitalIdCardProps> = ({
   participant,
   isOpen,
   onClose,
-  authMode = 'firebase'
+  authMode = 'firebase',
+  allowColorCustomize = false,
 }) => {
   const fest = useSafeFest();
   const theme = fest?.theme || defaultTheme;
@@ -35,7 +39,34 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = ({
   const [exporting, setExporting] = useState<boolean>(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
+  const [showColorPanel, setShowColorPanel] = useState<boolean>(false);
+  const [draftColors, setDraftColors] = useState<{
+    idCardPreset?: PublicThemeSettings['idCardPreset'];
+    idCardHeaderColor?: string;
+    idCardAccentColor?: string;
+    idCardFooterColor?: string;
+    idCardBgColor?: string;
+  } | null>(null);
+  const [savingColors, setSavingColors] = useState<boolean>(false);
+  const [colorSavedBanner, setColorSavedBanner] = useState<boolean>(false);
   const participantId = participant?.id;
+
+  const effectiveTheme = useMemo<PublicThemeSettings>(
+    () => (draftColors ? { ...theme, ...draftColors } : theme),
+    [theme, draftColors]
+  );
+  const effectivePalette = useMemo(
+    () => resolveIdCardPalette(effectiveTheme),
+    [effectiveTheme]
+  );
+
+  useEffect(() => {
+    if (!isOpen) {
+      setDraftColors(null);
+      setShowColorPanel(false);
+      setColorSavedBanner(false);
+    }
+  }, [isOpen]);
 
   // Manage print isolation lifecycle when print is requested
   useEffect(() => {
@@ -188,18 +219,36 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = ({
         }
       }
 
-      await exportDigitalIdAsPng(participant, theme.festivalName, {
+      await exportDigitalIdAsPng(participant, effectiveTheme.festivalName, {
         token: signedToken,
         qrPayload: signedPayload,
         photoBlob,
-        festivalNameFont: theme.festivalNameFont,
-        institutionName: theme.institutionName,
-        registeredCompetitionsCount
+        festivalNameFont: effectiveTheme.festivalNameFont,
+        institutionName: effectiveTheme.institutionName,
+        registeredCompetitionsCount,
+        theme: effectiveTheme,
+        palette: effectivePalette,
       });
     } catch (err) {
       setExportError(err instanceof Error ? err.message : 'Unable to export Digital ID Card.');
     } finally {
       setExporting(false);
+    }
+  };
+
+  const handleSaveCardColors = async () => {
+    if (!fest?.updateTheme || !draftColors || savingColors) return;
+    setSavingColors(true);
+    setExportError(null);
+    setColorSavedBanner(false);
+    try {
+      await fest.updateTheme(draftColors);
+      setDraftColors(null);
+      setColorSavedBanner(true);
+    } catch (err) {
+      setExportError(err instanceof Error ? err.message : 'Could not save ID card colors.');
+    } finally {
+      setSavingColors(false);
     }
   };
 
@@ -211,11 +260,24 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = ({
       description="Printable festival accreditation badge with security verification code"
       maxWidth="md"
       footer={
-        <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <Button variant="outline" size="md" className="w-full sm:w-auto" onClick={onClose}>
-            Close
-          </Button>
-          <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto">
+        <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="md" className="w-full min-[400px]:w-auto" onClick={onClose}>
+              Close
+            </Button>
+            {allowColorCustomize && (
+              <Button
+                variant="outline"
+                size="md"
+                className="w-full min-[400px]:w-auto"
+                leftIcon={<Palette className="w-4 h-4" />}
+                onClick={() => setShowColorPanel(v => !v)}
+              >
+                {showColorPanel ? 'Hide Colors' : 'Card Color'}
+              </Button>
+            )}
+          </div>
+          <div className="grid w-full grid-cols-1 gap-2 min-[400px]:grid-cols-2 sm:flex sm:w-auto sm:flex-wrap">
             <Button
               variant="secondary"
               size="md"
@@ -253,6 +315,108 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = ({
         </p>
       )}
 
+      {allowColorCustomize && showColorPanel && (
+        <div className="mb-3 rounded-xl border border-neutral-200 bg-neutral-50 p-3 space-y-2.5 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-bold text-neutral-800 uppercase tracking-wider text-[10px]">
+              ID Card Color Theme
+            </span>
+            {colorSavedBanner && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+                <Check className="w-3.5 h-3.5" /> Saved to festival
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {ID_CARD_COLOR_PRESETS.map(preset => {
+              const active = (effectiveTheme.idCardPreset || 'crimson') === preset.id;
+              const swatchHex =
+                preset.id === 'match-theme'
+                  ? theme.primaryColor || preset.headerColor
+                  : preset.headerColor;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => {
+                    setColorSavedBanner(false);
+                    setDraftColors({
+                      idCardPreset: preset.id,
+                      idCardHeaderColor: '',
+                      idCardAccentColor: '',
+                      idCardFooterColor: '',
+                      idCardBgColor: '',
+                    });
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium cursor-pointer transition ${
+                    active
+                      ? 'border-neutral-900 bg-white text-neutral-900 shadow-sm'
+                      : 'border-neutral-300 bg-white/70 text-neutral-700 hover:border-neutral-500'
+                  }`}
+                >
+                  <span className="w-3 h-3 rounded-full border border-black/15" style={{ backgroundColor: swatchHex }} />
+                  <span>{preset.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 border-t border-neutral-200">
+            {(
+              [
+                ['idCardHeaderColor', 'Header', effectivePalette.headerStart],
+                ['idCardAccentColor', 'Name / Accent', effectivePalette.nameHighlight],
+                ['idCardFooterColor', 'Footer', effectivePalette.footerStrip],
+                ['idCardBgColor', 'Card BG', effectivePalette.cardBg],
+              ] as const
+            ).map(([field, label, fallbackHex]) => {
+              const rawVal = effectiveTheme[field];
+              return (
+                <label key={field} className="min-w-0 space-y-1">
+                  <span className="block text-[10px] font-semibold text-neutral-600 truncate">{label}</span>
+                  <input
+                    type="color"
+                    value={isValidHexColor(rawVal) ? rawVal : fallbackHex}
+                    onChange={e => {
+                      setColorSavedBanner(false);
+                      setDraftColors(prev => ({
+                        ...(prev || {
+                          idCardHeaderColor: effectiveTheme.idCardHeaderColor || '',
+                          idCardAccentColor: effectiveTheme.idCardAccentColor || '',
+                          idCardFooterColor: effectiveTheme.idCardFooterColor || '',
+                          idCardBgColor: effectiveTheme.idCardBgColor || '',
+                        }),
+                        idCardPreset: 'custom',
+                        [field]: e.target.value,
+                      }));
+                    }}
+                    className="h-7 w-full rounded border border-neutral-300 bg-white cursor-pointer"
+                  />
+                </label>
+              );
+            })}
+          </div>
+          {draftColors && (
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setDraftColors(null)}
+                className="rounded px-2.5 py-1 text-[11px] font-semibold text-neutral-600 hover:bg-neutral-200 cursor-pointer"
+              >
+                Reset
+              </button>
+              <button
+                type="button"
+                disabled={savingColors}
+                onClick={handleSaveCardColors}
+                className="rounded bg-neutral-900 hover:bg-neutral-800 disabled:opacity-50 px-3 py-1 text-[11px] font-bold text-white cursor-pointer"
+              >
+                {savingColors ? 'Saving...' : 'Save to Festival'}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="flex justify-center py-2">
         {/* Printable / downloadable ID card — shared by Admin, Team Manager and Participant portals */}
         <div
@@ -261,13 +425,15 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = ({
         >
           <IdCardBadge
             participant={participant}
-            festivalName={theme.festivalName}
-            institutionName={theme.institutionName}
-            festivalNameFont={theme.festivalNameFont}
+            festivalName={effectiveTheme.festivalName}
+            institutionName={effectiveTheme.institutionName}
+            festivalNameFont={effectiveTheme.festivalNameFont}
             registeredCompetitionsCount={registeredCompetitionsCount}
             qrDataUrl={qrDataUrl}
             loadingQr={loading}
             fetchError={fetchError}
+            theme={effectiveTheme}
+            palette={effectivePalette}
           />
         </div>
       </div>

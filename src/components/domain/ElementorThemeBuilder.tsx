@@ -15,6 +15,7 @@ import {
 } from '@/domain/festivalFonts';
 import { ElementorSectionRenderer } from '@/components/domain/ElementorSectionRenderer';
 import { DynamicHeroRibbon } from '@/components/domain/DynamicHeroRibbon';
+import { ID_CARD_COLOR_PRESETS, resolveIdCardPalette } from '@/domain/idCardDesign';
 import { PublicIcon, formatPublicFestivalDates } from '@/components/layout/PublicIcon';
 import {
   SOCIAL_PLATFORM_META,
@@ -22,6 +23,7 @@ import {
   resolveActiveSocialLinks,
 } from '@/components/layout/SocialMediaIcons';
 import {
+  PUBLIC_PAGE_KEYS,
   PUBLIC_SECTION_KEYS,
   SUPPORTED_FESTIVAL_LOCALES,
   isValidHexColor,
@@ -30,8 +32,10 @@ import {
   ANIMATION_PRESET_OPTIONS,
   CANVA_THEME_TEMPLATES,
   CURATED_COLOR_PRESETS,
+  EDITORIAL_2026_THEME_PATCH,
   FESTIVAL_LOCALE_META,
   PUBLIC_I18N,
+  PUBLIC_PAGE_LABELS,
   PUBLIC_SECTION_LABELS,
   buildThemeCssVariables,
   buildWidgetAnimationStyle,
@@ -39,10 +43,12 @@ import {
   deriveSurfaceFromPrimary,
   getLocaleDirection,
   isHiddenOnDevice,
+  normalizePublicPages,
   normalizePublicSections,
   patchItemForDevice,
   resolveHeroThemeForDevice,
   resolveLocalizedTheme,
+  resolveParticipantCtaAppearance,
   resolveResponsivePosition,
 } from '@/domain/publicI18n';
 import type {
@@ -52,6 +58,7 @@ import type {
   FestivalRecord,
   HeroArtworkItem,
   HeroRibbonTrackSetting,
+  PublicPageKey,
   PublicThemeSettings,
   ResponsiveVisibilityFlags,
   SocialMediaLinkSetting,
@@ -61,6 +68,7 @@ import type {
   ThemeBuilderWidget,
   ThemeBuilderWidgetType,
   ThemeExpositionBlock,
+  ThemeNavCustomLink,
   WidgetAnimationPreset,
 } from '@/types/fest';
 import {
@@ -101,6 +109,14 @@ import {
 type BuilderTab = 'hero' | 'content' | 'extra' | 'global';
 type ExtraSubTab = 'add' | 'inspect' | 'layers';
 type DeviceMode = 'desktop' | 'tablet' | 'mobile';
+type PreviewPageKey =
+  | 'home'
+  | 'directory'
+  | 'championship'
+  | 'schedule'
+  | 'gallery'
+  | 'competition'
+  | 'participant-login';
 
 const PLACEMENT_LABELS: Record<ThemeBuilderSectionPlacement, string> = {
   'above-hero': 'Above Hero Banner',
@@ -354,6 +370,7 @@ export function ElementorThemeBuilder({
   const [extraSubTab, setExtraSubTab] = useState<ExtraSubTab>('add');
   const [device, setDevice] = useState<DeviceMode>('desktop');
   const [canvasLocale, setCanvasLocale] = useState<FestivalLocale>('en');
+  const [previewPage, setPreviewPage] = useState<PreviewPageKey>('home');
   const [targetPlacement, setTargetPlacement] = useState<ThemeBuilderSectionPlacement>('after-hero');
   const [selectedSectionId, setSelectedSectionId] = useState<string | null>(null);
   const [selectedWidgetId, setSelectedWidgetId] = useState<string | null>(null);
@@ -1028,6 +1045,32 @@ export function ElementorThemeBuilder({
     if (url) updateSelectedWidget({ imageUrl: url });
   };
 
+  const handleApplyEditorial2026Preset = () => {
+    commitChange(prev => ({
+      ...prev,
+      ...EDITORIAL_2026_THEME_PATCH,
+      heroRibbonEnabled: true,
+      heroRibbonText: prev.heroRibbonText || prev.festivalName || 'OFFICIAL FESTIVAL PORTAL',
+      themeExposition: {
+        enabled: true,
+        eyebrow: prev.themeExposition?.eyebrow || 'The Theme',
+        heading: prev.themeExposition?.heading || prev.festivalName || 'Festival Vision',
+        body:
+          prev.themeExposition?.body ||
+          prev.heroBannerText ||
+          'Celebrating creativity, literature, stage artistry, and healthy team competition.',
+        backgroundColor: '#1E1B19',
+        textColor: '#F4EFE6',
+        textAlign: 'left',
+        containerWidth: 'wide',
+      },
+    }));
+    setStatusMessage({
+      tone: 'success',
+      text: 'Applied Sahityotsav Editorial 2026 Preset! Customize any colors, fonts, or sections below and click Publish.',
+    });
+  };
+
   const handleApplyPublicSignaturePreset = () => {
     commitChange(prev => {
       const existingHeroRight = (prev.builderSections || []).some(s => s.placement === 'hero-right');
@@ -1132,6 +1175,8 @@ export function ElementorThemeBuilder({
   const dir = getLocaleDirection(canvasLocale);
   const t = PUBLIC_I18N[canvasLocale];
   const publicSections = normalizePublicSections(themeState);
+  const publicPages = normalizePublicPages(themeState);
+  const ctaAppearance = resolveParticipantCtaAppearance(themeState);
   const hasHeroRight = sections.some(s => s.placement === 'hero-right');
   const brandWordmarkHeight = Math.min(64, Math.max(24, Number(themeState.brandWordmarkHeightPx) || 36));
   const headerBrandWordmarkUrl = themeState.brandWordmarkUrl?.trim() || '';
@@ -1141,9 +1186,9 @@ export function ElementorThemeBuilder({
     <div className="space-y-2.5 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
       <div className="flex items-center justify-between gap-2">
         <p className="text-[11px] font-bold uppercase tracking-wider text-sky-300">
-          Header &amp; Footer Festival Name
+          Header &amp; Footer Festival Name / PNG Logo
         </p>
-        {headerBrandWordmarkUrl ? (
+        {headerBrandWordmarkUrl || themeState.footerBrandWordmarkUrl?.trim() ? (
           <button
             type="button"
             onClick={() =>
@@ -1166,13 +1211,13 @@ export function ElementorThemeBuilder({
 
       <p className="text-[10px] text-slate-400 leading-relaxed">
         {headerBrandWordmarkUrl
-          ? 'Showing uploaded Festival Name PNG across both Header & Footer. Clear PNG to display the Festival Settings name & font.'
-          : `Currently showing "${localized.festivalName || 'Festival'}" in the selected Festival Name Font. Upload a PNG below to replace both Header & Footer with artwork.`}
+          ? 'Showing uploaded Festival Name PNG in Header (and Footer unless overridden below). Clear PNG to restore text & font.'
+          : `Currently showing "${localized.festivalName || 'Festival'}" in the selected Festival Name Font. Upload PNGs below to replace Header or Footer text with artwork.`}
       </p>
 
       <div className="space-y-1.5">
         <label className="block text-[10px] text-slate-300">
-          Upload Festival Name PNG (Header &amp; Footer)
+          Header Festival Name PNG (also default for Footer)
         </label>
         <input
           type="file"
@@ -1190,16 +1235,16 @@ export function ElementorThemeBuilder({
           type="text"
           value={themeState.brandWordmarkUrl || ''}
           onChange={e => commitChange(prev => ({ ...prev, brandWordmarkUrl: e.target.value }))}
-          placeholder="Or paste Festival Name PNG URL..."
+          placeholder="Or paste Header Festival Name PNG URL..."
           className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-white"
         />
       </div>
 
-      {headerBrandWordmarkUrl && (
+      {(headerBrandWordmarkUrl || footerBrandWordmarkUrl) && (
         <div className="space-y-2 border-t border-slate-800 pt-2">
           <div className="flex items-center justify-between rounded-lg border border-slate-800 bg-black/40 px-2.5 py-2">
             <img
-              src={headerBrandWordmarkUrl}
+              src={headerBrandWordmarkUrl || footerBrandWordmarkUrl}
               alt={localized.festivalName || 'Festival Name Preview'}
               style={{ height: `${brandWordmarkHeight}px` }}
               className="w-auto max-w-[200px] object-contain"
@@ -1227,12 +1272,15 @@ export function ElementorThemeBuilder({
             />
           </label>
 
-          <div className="space-y-1">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] text-slate-400">
-                Optional Separate Footer PNG (blank = same PNG)
-              </span>
-              {themeState.footerBrandWordmarkUrl && (
+        </div>
+      )}
+
+      <div className="space-y-1.5 border-t border-slate-800 pt-2">
+        <div className="flex items-center justify-between">
+          <span className="text-[10px] text-slate-300">
+            Footer-Only PNG Override (blank = use Header PNG or Text)
+          </span>
+          {themeState.footerBrandWordmarkUrl && (
                 <button
                   type="button"
                   onClick={() => commitChange(prev => ({ ...prev, footerBrandWordmarkUrl: '' }))}
@@ -1254,9 +1302,188 @@ export function ElementorThemeBuilder({
               }}
               className="block w-full text-[10px] text-slate-300 file:mr-2 file:rounded file:border-0 file:bg-slate-700 file:px-2 file:py-0.5 file:text-[10px] file:font-semibold file:text-white cursor-pointer"
             />
-          </div>
+        <input
+          type="text"
+          value={themeState.footerBrandWordmarkUrl || ''}
+          onChange={e => commitChange(prev => ({ ...prev, footerBrandWordmarkUrl: e.target.value }))}
+          placeholder="Or paste Footer-only Logo PNG URL..."
+          className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-white"
+        />
+      </div>
+    </div>
+  );
+
+  const renderCustomNavLinksEditor = (
+    field: 'headerCustomLinks' | 'footerCustomLinks',
+    title: string,
+    accentClass: string,
+    helperText: string
+  ) => {
+    const items: ThemeNavCustomLink[] = Array.isArray(themeState[field]) ? themeState[field] : [];
+    const updateList = (next: ThemeNavCustomLink[]) =>
+      commitChange(prev => ({ ...prev, [field]: next }));
+
+    return (
+      <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+        <div className="flex items-center justify-between gap-2">
+          <p className={`text-[11px] font-bold uppercase tracking-wider ${accentClass}`}>
+            {title}
+          </p>
+          <button
+            type="button"
+            disabled={items.length >= 6}
+            onClick={() =>
+              updateList([
+                ...items,
+                {
+                  id: `${field}-${Date.now().toString(36)}`,
+                  label: 'New Link',
+                  href: '#schedule',
+                  openInNewTab: false,
+                },
+              ])
+            }
+            className="rounded border border-slate-700 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 px-2 py-0.5 text-[10px] font-semibold text-white cursor-pointer"
+          >
+            + Add ({items.length}/6)
+          </button>
         </div>
-      )}
+        <p className="text-[10px] text-slate-400 leading-relaxed">{helperText}</p>
+        {items.length > 0 && (
+          <div className="space-y-2">
+            {items.map((item, idx) => (
+              <div
+                key={item.id || `${field}-${idx}`}
+                className="rounded-lg border border-slate-800 bg-slate-900/70 p-2 space-y-1.5"
+              >
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    maxLength={32}
+                    value={item.label}
+                    onChange={e => {
+                      const copy = [...items];
+                      copy[idx] = { ...item, label: e.target.value };
+                      updateList(copy);
+                    }}
+                    placeholder="Label (e.g. Rules PDF)"
+                    className="flex-1 min-w-0 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => updateList(items.filter((_, i) => i !== idx))}
+                    className="rounded border border-rose-500/35 px-1.5 py-1 text-[10px] text-rose-300 hover:bg-rose-950/40 cursor-pointer"
+                  >
+                    Remove
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  maxLength={300}
+                  value={item.href}
+                  onChange={e => {
+                    const copy = [...items];
+                    copy[idx] = { ...item, href: e.target.value };
+                    updateList(copy);
+                  }}
+                  placeholder="https://..., /public/schedule, or #hero"
+                  className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-white"
+                />
+                <label className="inline-flex items-center gap-1.5 text-[10px] text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={item.openInNewTab === true}
+                    onChange={e => {
+                      const copy = [...items];
+                      copy[idx] = { ...item, openInNewTab: e.target.checked };
+                      updateList(copy);
+                    }}
+                    className="h-3.5 w-3.5 accent-amber-400"
+                  />
+                  <span>Open in new tab</span>
+                </label>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const renderVisibilityToggleCard = ({
+    itemKey,
+    title,
+    isOn,
+    scopeBadge,
+    badgeClass,
+    targetSummary,
+    whenOffText,
+    previewTarget,
+    onToggle,
+  }: {
+    itemKey: string;
+    title: string;
+    isOn: boolean;
+    scopeBadge: string;
+    badgeClass: string;
+    targetSummary: string;
+    whenOffText: string;
+    previewTarget: PreviewPageKey | null;
+    onToggle: (checked: boolean) => void;
+  }) => (
+    <div
+      key={itemKey}
+      className={`rounded-lg border p-2.5 space-y-1.5 transition ${
+        isOn ? 'border-slate-800 bg-slate-950/75' : 'border-rose-500/25 bg-rose-950/15'
+      }`}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <label className="flex items-center gap-2 text-xs font-semibold text-slate-100 cursor-pointer min-w-0">
+          <input
+            type="checkbox"
+            checked={isOn}
+            onChange={e => onToggle(e.target.checked)}
+            className="h-4 w-4 accent-pink-500 shrink-0"
+          />
+          <span className="truncate">{title}</span>
+        </label>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span
+            className={`rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase ${
+              isOn
+                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                : 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+            }`}
+          >
+            {isOn ? 'ON' : 'OFF'}
+          </span>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-1.5 pl-6">
+        <span className={`inline-flex rounded border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${badgeClass}`}>
+          {scopeBadge}
+        </span>
+        {previewTarget && (
+          <button
+            type="button"
+            onClick={() => setPreviewPage(previewTarget)}
+            className="text-[10px] font-semibold text-amber-300 hover:underline cursor-pointer"
+          >
+            Preview Page &rarr;
+          </button>
+        )}
+      </div>
+
+      <p className="pl-6 text-[10px] leading-relaxed text-slate-400">
+        {isOn ? (
+          <>
+            <span className="text-slate-300 font-medium">Affects:</span> {targetSummary}
+          </>
+        ) : (
+          <span className="text-rose-200/90">{whenOffText}</span>
+        )}
+      </p>
     </div>
   );
 
@@ -1563,7 +1790,7 @@ export function ElementorThemeBuilder({
   })();
 
   return (
-    <div dir="ltr" className="h-screen w-screen flex flex-col bg-slate-950 text-slate-100 overflow-hidden">
+    <div dir="ltr" className="h-screen w-full flex flex-col bg-slate-950 text-slate-100 overflow-hidden">
       {/* Top Elementor Studio Toolbar (No Sidebar) */}
       <header className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900 px-3 sm:px-4 py-2">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -6524,6 +6751,27 @@ export function ElementorThemeBuilder({
 
             {activeTab === 'global' && (
               <div className="space-y-4">
+                <div className="rounded-xl border border-emerald-400/40 bg-emerald-500/10 p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">
+                      Editorial 2026 Upgrade
+                    </span>
+                    <span className="rounded bg-emerald-400/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-200">
+                      New Preset
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-300 leading-relaxed">
+                    Apply the upgraded charcoal editorial preset with torn-edge accents, midnight navy standings &amp; crimson stages. Fully editable afterwards.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleApplyEditorial2026Preset}
+                    className="w-full rounded-lg bg-emerald-400 hover:bg-emerald-300 px-3 py-2 text-xs font-extrabold text-slate-950 transition cursor-pointer"
+                  >
+                    Apply Editorial 2026 Preset
+                  </button>
+                </div>
+
                 <div className="rounded-xl border border-amber-400/40 bg-gradient-to-br from-rose-950/70 via-slate-900 to-amber-950/40 p-3 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
@@ -6554,7 +6802,15 @@ export function ElementorThemeBuilder({
                       <button
                         key={tpl.id}
                         type="button"
-                        onClick={() => commitChange(prev => ({ ...prev, ...tpl.patch }))}
+                        onClick={() =>
+                          commitChange(prev => ({
+                            ...prev,
+                            navCtaBgColor: '',
+                            navCtaTextColor: '',
+                            navCtaBorderColor: '',
+                            ...tpl.patch,
+                          }))
+                        }
                         className="w-full flex items-center justify-between rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-200 hover:border-pink-500 cursor-pointer"
                       >
                         <span className="font-semibold">{tpl.name}</span>
@@ -6613,6 +6869,9 @@ export function ElementorThemeBuilder({
                             secondaryColor: p.secondaryColor,
                             accentColor: p.accentColor,
                             surfaceColor: p.surfaceColor,
+                            navCtaBgColor: '',
+                            navCtaTextColor: '',
+                            navCtaBorderColor: '',
                           }))
                         }
                         className="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[10px] text-slate-300 hover:border-white/40 cursor-pointer"
@@ -6640,9 +6899,6 @@ export function ElementorThemeBuilder({
                         ['navBgColor', 'Header Bar Fill', themeState.surfaceColor || '#1B090B'],
                         ['navTextColor', 'Header Link Text', '#F2F3E6'],
                         ['navActiveColor', 'Header Active / Date', themeState.accentColor || '#FDBF0F'],
-                        ['navCtaBgColor', 'Participant Login Fill', themeState.cardBgColor || '#230D0F'],
-                        ['navCtaTextColor', 'Participant Login Icon', themeState.accentColor || '#FDBF0F'],
-                        ['navCtaBorderColor', 'Participant Login Border', themeState.accentColor || '#FDBF0F'],
                       ] as const
                     ).map(([field, label, fallbackHex]) => {
                       const val = themeState[field];
@@ -6671,6 +6927,325 @@ export function ElementorThemeBuilder({
                     })}
                   </div>
                 </div>
+
+                <div className="space-y-2.5 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-sky-300">
+                      Participant Login Icon &amp; Button Style
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        commitChange(prev => ({
+                          ...prev,
+                          navCtaBgColor: '',
+                          navCtaTextColor: '',
+                          navCtaBorderColor: '',
+                          navCtaStyle: 'solid',
+                          navCtaShape: 'default',
+                          navCtaDisplay: 'icon-and-label',
+                        }))
+                      }
+                      className="text-[10px] font-semibold text-amber-300 hover:underline cursor-pointer"
+                    >
+                      Match Theme (Auto)
+                    </button>
+                  </div>
+
+                  {/* Live 1:1 CTA Preview */}
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-black/35 px-3 py-2">
+                    <span className="text-[10px] text-slate-400">Live Header Preview</span>
+                    <span
+                      className={`inline-flex max-w-full items-center justify-center gap-1.5 min-h-8 ${
+                        ctaAppearance.showDesktopLabel ? 'px-3 py-1' : 'w-8 h-8'
+                      } ${ctaAppearance.previewShapeClass} font-bold text-[10px] uppercase tracking-[0.12em] leading-snug text-center`}
+                      style={ctaAppearance.inlineStyle}
+                    >
+                      <UserRound className="w-3.5 h-3.5 shrink-0" />
+                      {ctaAppearance.showDesktopLabel && <span>{t.participantLogin}</span>}
+                    </span>
+                  </div>
+
+                  {/* Quick Style Presets */}
+                  <div className="space-y-1">
+                    <span className="text-[10px] text-slate-400">Quick Presets</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(
+                        [
+                          {
+                            label: 'Theme Default',
+                            patch: { navCtaStyle: 'solid', navCtaBgColor: '', navCtaTextColor: '', navCtaBorderColor: '' },
+                          },
+                          {
+                            label: 'Primary Fill',
+                            patch: { navCtaStyle: 'solid', navCtaBgColor: themeState.primaryColor || '#86152C', navCtaTextColor: '', navCtaBorderColor: '' },
+                          },
+                          {
+                            label: 'Accent Gold',
+                            patch: { navCtaStyle: 'solid', navCtaBgColor: themeState.accentColor || '#FDBF0F', navCtaTextColor: '', navCtaBorderColor: '' },
+                          },
+                          {
+                            label: 'Outline Accent',
+                            patch: { navCtaStyle: 'outline', navCtaBgColor: themeState.accentColor || '#FDBF0F', navCtaTextColor: themeState.accentColor || '#FDBF0F', navCtaBorderColor: themeState.accentColor || '#FDBF0F' },
+                          },
+                          {
+                            label: 'Soft Tint',
+                            patch: { navCtaStyle: 'soft', navCtaBgColor: '', navCtaTextColor: '', navCtaBorderColor: '' },
+                          },
+                          {
+                            label: 'Frosted Glass',
+                            patch: { navCtaStyle: 'glass', navCtaBgColor: '', navCtaTextColor: '', navCtaBorderColor: '' },
+                          },
+                        ] as const
+                      ).map(preset => (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => commitChange(prev => ({ ...prev, ...preset.patch }))}
+                          className="rounded border border-slate-700 bg-slate-900 hover:border-sky-400 px-2 py-1 text-[10px] text-slate-200 cursor-pointer"
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Style Variant, Shape & Display Mode */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="space-y-1">
+                      <span className="text-[10px] text-slate-400">Style</span>
+                      <select
+                        value={ctaAppearance.styleMode}
+                        onChange={e =>
+                          commitChange(prev => ({
+                            ...prev,
+                            navCtaStyle: e.target.value as 'solid' | 'outline' | 'glass' | 'soft',
+                          }))
+                        }
+                        className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-[11px] text-white"
+                      >
+                        <option value="solid">Solid Fill</option>
+                        <option value="outline">Outline Border</option>
+                        <option value="soft">Soft Tint</option>
+                        <option value="glass">Frosted Glass</option>
+                      </select>
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-[10px] text-slate-400">Shape</span>
+                      <select
+                        value={ctaAppearance.shapeMode}
+                        onChange={e =>
+                          commitChange(prev => ({
+                            ...prev,
+                            navCtaShape: e.target.value as 'default' | 'pill' | 'rounded' | 'square',
+                          }))
+                        }
+                        className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-[11px] text-white"
+                      >
+                        <option value="default">Default (Mobile Circle / Desktop Button)</option>
+                        <option value="pill">Pill (Full Round)</option>
+                        <option value="rounded">Rounded Box</option>
+                        <option value="square">Crisp Square</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div className="space-y-1">
+                    <span className="text-[10px] text-slate-400">Header Display</span>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {(
+                        [
+                          ['icon-and-label', 'Icon + Text'],
+                          ['icon-only', 'Icon Only'],
+                        ] as const
+                      ).map(([modeKey, modeLabel]) => {
+                        const active = ctaAppearance.displayMode === modeKey;
+                        return (
+                          <button
+                            key={modeKey}
+                            type="button"
+                            onClick={() => commitChange(prev => ({ ...prev, navCtaDisplay: modeKey }))}
+                            className={`rounded border px-2 py-1.5 text-[10px] font-semibold cursor-pointer ${
+                              active
+                                ? 'border-sky-400 bg-sky-500/20 text-white'
+                                : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500'
+                            }`}
+                          >
+                            {modeLabel}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Participant Login Custom Colors */}
+                  <div className="grid grid-cols-3 gap-2 pt-1 border-t border-slate-800">
+                    {(
+                      [
+                        ['navCtaBgColor', 'Fill', ctaAppearance.defaultFillHex],
+                        ['navCtaTextColor', 'Icon / Text', ctaAppearance.defaultTextHex],
+                        ['navCtaBorderColor', 'Border', ctaAppearance.defaultBorderHex],
+                      ] as const
+                    ).map(([field, label, fallbackHex]) => {
+                      const val = themeState[field];
+                      return (
+                        <div key={field} className="space-y-0.5">
+                          <div className="flex items-center justify-between text-[10px] text-slate-400">
+                            <span className="truncate">{label}</span>
+                            {val && (
+                              <button
+                                type="button"
+                                onClick={() => commitChange(prev => ({ ...prev, [field]: '' }))}
+                                className="text-rose-400 hover:underline cursor-pointer"
+                              >
+                                Auto
+                              </button>
+                            )}
+                          </div>
+                          <input
+                            type="color"
+                            value={isValidHexColor(val) ? val : fallbackHex}
+                            onChange={e => commitChange(prev => ({ ...prev, [field]: e.target.value }))}
+                            className="h-7 w-full rounded border border-slate-700 bg-slate-900 cursor-pointer"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {(() => {
+                  const idPalette = resolveIdCardPalette(themeState);
+                  return (
+                    <div className="space-y-2.5 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-rose-300">
+                          Participant ID Card Colors
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            commitChange(prev => ({
+                              ...prev,
+                              idCardPreset: 'match-theme',
+                              idCardHeaderColor: '',
+                              idCardAccentColor: '',
+                              idCardFooterColor: '',
+                              idCardBgColor: '',
+                            }))
+                          }
+                          className="text-[10px] font-semibold text-amber-300 hover:underline cursor-pointer"
+                        >
+                          Match Festival Theme
+                        </button>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-black/35 px-3 py-2">
+                        <span className="text-[10px] text-slate-400">74×105mm Badge Preview</span>
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold"
+                            style={{
+                              background: `linear-gradient(180deg, ${idPalette.headerStart}, ${idPalette.headerEnd})`,
+                              color: idPalette.headerText,
+                            }}
+                          >
+                            <span>PASS</span>
+                            <span style={{ color: idPalette.nameHighlight }}>★</span>
+                          </span>
+                          <span
+                            className="inline-block h-4 w-4 rounded border border-white/20"
+                            style={{ backgroundColor: idPalette.cardBg }}
+                            title="Card Background"
+                          />
+                          <span
+                            className="inline-block h-4 w-2 rounded"
+                            style={{ backgroundColor: idPalette.footerStrip }}
+                            title="Footer Strip"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {ID_CARD_COLOR_PRESETS.map(preset => {
+                          const active = (themeState.idCardPreset || 'crimson') === preset.id;
+                          const swatchHex =
+                            preset.id === 'match-theme'
+                              ? themeState.primaryColor || preset.headerColor
+                              : preset.headerColor;
+                          return (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              onClick={() =>
+                                commitChange(prev => ({
+                                  ...prev,
+                                  idCardPreset: preset.id,
+                                  idCardHeaderColor: '',
+                                  idCardAccentColor: '',
+                                  idCardFooterColor: '',
+                                  idCardBgColor: '',
+                                }))
+                              }
+                              className={`inline-flex items-center gap-1.5 rounded border px-2 py-1 text-[10px] cursor-pointer ${
+                                active
+                                  ? 'border-rose-400 bg-rose-500/20 text-white font-semibold'
+                                  : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500'
+                              }`}
+                            >
+                              <span
+                                className="h-2.5 w-2.5 rounded-full border border-white/20"
+                                style={{ backgroundColor: swatchHex }}
+                              />
+                              <span>{preset.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-800">
+                        {(
+                          [
+                            ['idCardHeaderColor', 'ID Header', idPalette.headerStart],
+                            ['idCardAccentColor', 'ID Name / Star', idPalette.nameHighlight],
+                            ['idCardFooterColor', 'ID Footer Strip', idPalette.footerStrip],
+                            ['idCardBgColor', 'ID Card Base', idPalette.cardBg],
+                          ] as const
+                        ).map(([field, label, fallbackHex]) => {
+                          const val = themeState[field];
+                          return (
+                            <div key={field} className="space-y-0.5">
+                              <div className="flex items-center justify-between text-[10px] text-slate-400">
+                                <span className="truncate">{label}</span>
+                                {val && (
+                                  <button
+                                    type="button"
+                                    onClick={() => commitChange(prev => ({ ...prev, [field]: '' }))}
+                                    className="text-rose-400 hover:underline cursor-pointer"
+                                  >
+                                    Auto
+                                  </button>
+                                )}
+                              </div>
+                              <input
+                                type="color"
+                                value={isValidHexColor(val) ? val : fallbackHex}
+                                onChange={e =>
+                                  commitChange(prev => ({
+                                    ...prev,
+                                    idCardPreset: 'custom',
+                                    [field]: e.target.value,
+                                  }))
+                                }
+                                className="h-7 w-full rounded border border-slate-700 bg-slate-900 cursor-pointer"
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-sky-300">
@@ -7102,9 +7677,16 @@ export function ElementorThemeBuilder({
                   )}
                 </div>
 
+                {renderCustomNavLinksEditor(
+                  'headerCustomLinks',
+                  'Header Custom Navigation Links',
+                  'text-sky-300',
+                  'Up to 6 custom links added alongside built-in Header links & Mobile More menu.'
+                )}
+
                 <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
-                    Footer Colors &amp; Organizer Note
+                    Footer Colors, Organizer Note &amp; Copyright
                   </p>
                   <div className="grid grid-cols-3 gap-2">
                     {(
@@ -7144,7 +7726,27 @@ export function ElementorThemeBuilder({
                     placeholder="Organizer bio / venue address shown in footer..."
                     className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-[11px] text-white"
                   />
+                  <div className="space-y-1">
+                    <label className="block text-[10px] text-slate-400">
+                      Footer Copyright Text (optional)
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={160}
+                      value={themeState.footerCopyrightText || ''}
+                      onChange={e => commitChange(prev => ({ ...prev, footerCopyrightText: e.target.value }))}
+                      placeholder={`© ${new Date().getFullYear()} ${localized.festivalName || 'Festival'}. All rights reserved.`}
+                      className="w-full rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-[11px] text-white"
+                    />
+                  </div>
                 </div>
+
+                {renderCustomNavLinksEditor(
+                  'footerCustomLinks',
+                  'Footer Custom Links',
+                  'text-amber-300',
+                  'Up to 6 custom links shown under Footer Explore links.'
+                )}
 
                 <div className="space-y-2 border-t border-slate-800 pt-3">
                   <label className="block space-y-1">
@@ -7291,32 +7893,111 @@ export function ElementorThemeBuilder({
                   </div>
                 </div>
 
-                <div className="space-y-1.5 border-t border-slate-800 pt-3">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Visible Dynamic Sections
-                  </p>
-                  {PUBLIC_SECTION_KEYS.map(key => (
-                    <label key={key} className="flex items-center justify-between text-xs text-slate-200 cursor-pointer">
-                      <span>{PUBLIC_SECTION_LABELS[key].title}</span>
-                      <input
-                        type="checkbox"
-                        checked={publicSections[key]}
-                        onChange={e =>
-                          commitChange(prev => ({
-                            ...prev,
-                            publicSections: {
-                              ...(prev.publicSections || {}),
-                              [key]: e.target.checked,
-                            },
-                            ...(key === 'championship'
-                              ? { showHouseChampionshipLeaderboard: e.target.checked }
-                              : {}),
-                          }))
-                        }
-                        className="h-4 w-4 accent-pink-500"
-                      />
-                    </label>
-                  ))}
+                <div className="space-y-3 border-t border-slate-800 pt-3">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                        Public Sub-Pages &amp; Navigation (ON/OFF)
+                      </p>
+                      <span className="rounded bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.5 text-[9px] font-bold uppercase text-emerald-300">
+                        Pages
+                      </span>
+                    </div>
+                    <p className="text-[10px] leading-relaxed text-slate-400">
+                      Turning a page <strong className="text-slate-200">OFF</strong> disables its direct URL route and removes its Header/Footer links — independently from Home sections below.
+                    </p>
+                    <div className="space-y-2">
+                      {PUBLIC_PAGE_KEYS.map(pageKey => {
+                        const meta = PUBLIC_PAGE_LABELS[pageKey];
+                        const previewTarget: PreviewPageKey =
+                          pageKey === 'results'
+                            ? 'directory'
+                            : pageKey === 'championship'
+                              ? 'championship'
+                              : pageKey === 'schedule'
+                                ? 'schedule'
+                                : pageKey === 'gallery'
+                                  ? 'gallery'
+                                  : 'participant-login';
+                        return renderVisibilityToggleCard({
+                          itemKey: `page-${pageKey}`,
+                          title: meta.title,
+                          isOn: publicPages[pageKey],
+                          scopeBadge: meta.routeHint,
+                          badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
+                          targetSummary: meta.description,
+                          whenOffText: meta.whenOffText,
+                          previewTarget,
+                          onToggle: checked =>
+                            commitChange(prev => ({
+                              ...prev,
+                              publicPages: {
+                                ...(prev.publicPages || {}),
+                                [pageKey]: checked,
+                              },
+                              ...(pageKey === 'championship'
+                                ? {
+                                    publicSections: {
+                                      ...(prev.publicSections || {}),
+                                      championship: prev.publicSections?.championship ?? publicSections.championship,
+                                    },
+                                  }
+                                : {}),
+                            })),
+                        });
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5 border-t border-slate-800 pt-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-sky-300">
+                        Home Page Sections (ON/OFF)
+                      </p>
+                      <span className="rounded bg-sky-500/15 border border-sky-500/30 px-1.5 py-0.5 text-[9px] font-bold uppercase text-sky-300">
+                        Home Only
+                      </span>
+                    </div>
+                    <p className="text-[10px] leading-relaxed text-slate-400">
+                      Controls blocks rendered on the <strong className="text-slate-200">Home page</strong> only. Sub-pages above stay accessible unless turned OFF above.
+                    </p>
+                    <div className="space-y-2">
+                      {PUBLIC_SECTION_KEYS.map(key => {
+                        const meta = PUBLIC_SECTION_LABELS[key];
+                        const badgeClass =
+                          meta.scopeKind === 'feature'
+                            ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                            : 'bg-sky-500/15 text-sky-300 border-sky-500/35';
+                        return renderVisibilityToggleCard({
+                          itemKey: `section-${key}`,
+                          title: meta.title,
+                          isOn: publicSections[key],
+                          scopeBadge: meta.scopeBadge,
+                          badgeClass,
+                          targetSummary: meta.targetSummary,
+                          whenOffText: meta.whenOffText,
+                          previewTarget: key === 'posters' ? 'competition' : null,
+                          onToggle: checked =>
+                            commitChange(prev => ({
+                              ...prev,
+                              publicSections: {
+                                ...(prev.publicSections || {}),
+                                [key]: checked,
+                              },
+                              ...(key === 'championship'
+                                ? {
+                                    showHouseChampionshipLeaderboard: checked,
+                                    publicPages: {
+                                      ...(prev.publicPages || {}),
+                                      championship: prev.publicPages?.championship ?? publicPages.championship,
+                                    },
+                                  }
+                                : {}),
+                            })),
+                        });
+                      })}
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
@@ -7325,7 +8006,7 @@ export function ElementorThemeBuilder({
 
         {/* Right/Center Elementor Interactive Live Stage */}
         <main
-          className="flex-1 min-h-0 overflow-y-auto overflow-x-auto bg-[#070B14] p-4 sm:p-6"
+          className="flex-1 min-h-0 overflow-y-auto overflow-x-auto bg-[#070B14] p-4 sm:p-6 space-y-4"
           onClick={() => {
             setSelectedSectionId(null);
             setSelectedWidgetId(null);
@@ -7335,6 +8016,107 @@ export function ElementorThemeBuilder({
             backgroundSize: '20px 20px',
           }}
         >
+          {/* Explicit Public Pages & Sub-Pages Preview Switcher */}
+          {(() => {
+            const baseScopePath = festival?.isLegacyRoot ? '' : `/${encodeURIComponent(festival?.slug || festivalId)}`;
+            const previewPages: Array<{
+              key: PreviewPageKey;
+              label: string;
+              href: string;
+              pageKey?: PublicPageKey;
+              isHome?: boolean;
+            }> = [
+              { key: 'home', label: 'Home (Canvas)', href: baseScopePath || '/public', isHome: true },
+              {
+                key: 'directory',
+                label: 'Results Page',
+                href: `${baseScopePath || '/public'}/directory`,
+                pageKey: 'results',
+              },
+              {
+                key: 'championship',
+                label: 'Team Points Page',
+                href: `${baseScopePath || '/public'}/championship`,
+                pageKey: 'championship',
+              },
+              {
+                key: 'schedule',
+                label: 'Schedule Page',
+                href: `${baseScopePath || '/public'}/schedule`,
+                pageKey: 'schedule',
+              },
+              {
+                key: 'gallery',
+                label: 'Gallery Page',
+                href: `${baseScopePath}/gallery`,
+                pageKey: 'gallery',
+              },
+              {
+                key: 'competition',
+                label: 'Scorecard Page',
+                href: `${baseScopePath || '/public'}/directory`,
+                pageKey: 'results',
+              },
+              {
+                key: 'participant-login',
+                label: 'Participant Login',
+                href: `${baseScopePath}/participant/login`,
+                pageKey: 'participantLogin',
+              },
+            ];
+            const activeMeta = previewPages.find(p => p.key === previewPage) || previewPages[0];
+            return (
+              <div
+                onClick={e => e.stopPropagation()}
+                className="mx-auto max-w-[1120px] rounded-xl border border-slate-800 bg-slate-900/90 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+              >
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1">
+                    Pages:
+                  </span>
+                  {previewPages.map(pageItem => {
+                    const active = previewPage === pageItem.key;
+                    const pageOff = pageItem.pageKey ? !publicPages[pageItem.pageKey] : false;
+                    return (
+                      <button
+                        key={pageItem.key}
+                        type="button"
+                        onClick={() => setPreviewPage(pageItem.key)}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold cursor-pointer transition ${
+                          active
+                            ? 'border-pink-500 bg-pink-600/20 text-white'
+                            : 'border-slate-700/80 bg-slate-950/70 text-slate-300 hover:border-slate-500 hover:text-white'
+                        }`}
+                      >
+                        <span>{pageItem.label}</span>
+                        {pageItem.pageKey && (
+                          <span
+                            className={`rounded px-1 py-0.2 text-[8px] font-bold uppercase ${
+                              pageOff
+                                ? 'bg-rose-500/20 text-rose-300'
+                                : 'bg-emerald-500/20 text-emerald-300'
+                            }`}
+                          >
+                            {pageOff ? 'OFF' : 'ON'}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                <Link
+                  href={activeMeta.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-2.5 py-1 text-[11px] font-semibold text-amber-300 shrink-0"
+                >
+                  <span>Open Live {activeMeta.label.replace(' (Canvas)', '')}</span>
+                  <ExternalLink className="h-3 w-3" />
+                </Link>
+              </div>
+            );
+          })()}
+
           <div
             dir={dir}
             lang={canvasLocale}
@@ -7386,30 +8168,244 @@ export function ElementorThemeBuilder({
                   {localized.festivalName || 'Festival'}
                 </span>
               )}
-              <div className="flex items-center gap-2 text-[11px] shrink-0">
-                <span className="hidden sm:inline rounded border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] uppercase opacity-80">
+              <div className="flex items-center gap-1.5 text-[11px] shrink-0">
+                <span className="hidden xl:inline rounded border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] uppercase opacity-75">
                   {device}
                 </span>
-                <span
-                  className="rounded px-2.5 py-1 font-bold text-[#1A080B]"
-                  style={{ backgroundColor: themeState.navActiveColor?.trim() || themeState.accentColor }}
-                >
-                  {t.navHome}
-                </span>
-                <span
-                  title={t.participantLogin}
-                  className="inline-flex items-center justify-center w-7 h-7 rounded-lg border"
-                  style={{
-                    backgroundColor: themeState.navCtaBgColor?.trim() || themeState.cardBgColor || '#230D0F',
-                    borderColor: themeState.navCtaBorderColor?.trim() || themeState.accentColor || '#FDBF0F',
-                    color: themeState.navCtaTextColor?.trim() || themeState.navActiveColor?.trim() || themeState.accentColor || '#FDBF0F',
-                  }}
-                >
-                  <UserRound className="w-3.5 h-3.5" />
-                </span>
+                {(
+                  [
+                    ['home', t.navHome, true],
+                    ['directory', t.navDirectory, publicPages.results],
+                    ['championship', t.navChampionship, publicPages.championship],
+                    ['schedule', t.navSchedule, publicPages.schedule],
+                    ['gallery', t.navGallery, publicPages.gallery],
+                  ] as const
+                )
+                  .filter(([, , visible]) => visible)
+                  .map(([pKey, pLabel]) => {
+                    const isAct = previewPage === pKey || (previewPage === 'competition' && pKey === 'directory');
+                    return (
+                      <button
+                        key={pKey}
+                        type="button"
+                        onClick={e => {
+                          e.stopPropagation();
+                          setPreviewPage(pKey);
+                        }}
+                        className={`hidden md:inline-block rounded px-2 py-1 text-[10px] font-bold uppercase tracking-wider cursor-pointer transition ${
+                          isAct ? '' : 'opacity-75 hover:opacity-100'
+                        }`}
+                        style={
+                          isAct
+                            ? {
+                                backgroundColor: themeState.navActiveColor?.trim() || themeState.accentColor,
+                                color: 'var(--fest-on-accent, #1A080B)',
+                              }
+                            : undefined
+                        }
+                      >
+                        {pLabel}
+                      </button>
+                    );
+                  })}
+                {(themeState.headerCustomLinks || [])
+                  .filter(item => item.label?.trim() && item.href?.trim())
+                  .map((item, idx) => (
+                    <span
+                      key={item.id || `hdr-preview-${idx}`}
+                      className="hidden md:inline-block rounded px-2 py-1 text-[10px] font-bold uppercase tracking-wider opacity-80"
+                    >
+                      {item.label.trim()}
+                    </span>
+                  ))}
+                {publicPages.participantLogin && (
+                  <button
+                    type="button"
+                    onClick={e => {
+                      e.stopPropagation();
+                      setActiveTab('global');
+                      setPreviewPage('participant-login');
+                    }}
+                    title={`${t.participantLogin} (Click to customize)`}
+                    className={`inline-flex items-center justify-center gap-1.5 min-h-8 ${
+                      ctaAppearance.showDesktopLabel && device !== 'mobile' ? 'px-3 py-1' : 'w-8 h-8'
+                    } ${
+                      device === 'mobile' && ctaAppearance.shapeMode === 'default'
+                        ? 'rounded-full'
+                        : ctaAppearance.previewShapeClass
+                    } font-bold text-[10px] uppercase tracking-[0.12em] shadow-sm cursor-pointer transition-transform hover:scale-[1.03] shrink-0`}
+                    style={ctaAppearance.inlineStyle}
+                  >
+                    <UserRound className="w-3.5 h-3.5 shrink-0" />
+                    {ctaAppearance.showDesktopLabel && device !== 'mobile' && (
+                      <span>{t.participantLogin}</span>
+                    )}
+                  </button>
+                )}
               </div>
             </div>
 
+            {previewPage !== 'home' ? (() => {
+              const togglePageKeyForPreview: PublicPageKey | null =
+                previewPage === 'directory' || previewPage === 'competition'
+                  ? 'results'
+                  : previewPage === 'championship'
+                    ? 'championship'
+                    : previewPage === 'schedule'
+                      ? 'schedule'
+                      : previewPage === 'gallery'
+                        ? 'gallery'
+                        : previewPage === 'participant-login'
+                          ? 'participantLogin'
+                          : null;
+              const isPageOff = togglePageKeyForPreview ? !publicPages[togglePageKeyForPreview] : false;
+              const pageInfoMap: Record<Exclude<PreviewPageKey, 'home'>, { kicker: string; title: string; subtitle: string }> = {
+                directory: {
+                  kicker: 'Published Results Page (/directory)',
+                  title: 'Results',
+                  subtitle: `Live theme colors, headings font, cards & poster controls for ${localized.festivalName || 'your festival'}.`,
+                },
+                championship: {
+                  kicker: 'Team Points Page (/championship)',
+                  title: 'Team points.',
+                  subtitle: 'Oversized gradient heading, 3-card podium & team standings ledger styled with your theme.',
+                },
+                schedule: {
+                  kicker: 'Schedule Page (/schedule)',
+                  title: 'Programme',
+                  subtitle: 'Stages, Programs, and Competitions timetable inheriting your theme cards, colors & typography.',
+                },
+                gallery: {
+                  kicker: 'Gallery Page (/gallery)',
+                  title: 'In Pictures',
+                  subtitle: 'Album chips, masonry gallery tiles & lightbox viewer inheriting your theme palette & fonts.',
+                },
+                competition: {
+                  kicker: 'Competition Scorecard Page (/competition/[id])',
+                  title: 'Scorecard Detail',
+                  subtitle: 'Top-3 winner spotlight, full rank register & official poster download controls.',
+                },
+                'participant-login': {
+                  kicker: 'Participant Portal Access (/participant/login)',
+                  title: `Sign in to your ${localized.festivalName || 'festival'}`,
+                  subtitle: 'Editorial centered card + shared Header & Footer using your Global Colors, Headings Font & Body Font.',
+                },
+              };
+              const info = pageInfoMap[previewPage];
+              return (
+                <div className="p-6 sm:p-10 space-y-6" onClick={e => e.stopPropagation()}>
+                  {isPageOff && togglePageKeyForPreview && (
+                    <div className="rounded-xl border border-rose-500/45 bg-rose-950/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                      <span className="text-rose-200">
+                        <strong>{PUBLIC_PAGE_LABELS[togglePageKeyForPreview].title}</strong> is currently <strong>OFF</strong> — this sub-page and its nav links are disabled on the public site.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          commitChange(prev => ({
+                            ...prev,
+                            publicPages: {
+                              ...(prev.publicPages || {}),
+                              [togglePageKeyForPreview]: true,
+                            },
+                          }))
+                        }
+                        className="rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+                      >
+                        Turn ON
+                      </button>
+                    </div>
+                  )}
+
+                  <header className="space-y-2 border-b pb-5" style={{ borderColor: 'rgba(var(--fest-text-rgb, 244, 239, 230), 0.14)' }}>
+                    <span className="fest-kicker block">{info.kicker}</span>
+                    <h1
+                      className="text-3xl sm:text-4xl font-extrabold tracking-tight"
+                      style={{ color: 'var(--fest-section-heading, var(--fest-text, #F4EFE6))' }}
+                    >
+                      {info.title}
+                    </h1>
+                    <p className="text-xs sm:text-sm" style={{ color: 'var(--fest-text-muted, #BDB4A6)' }}>
+                      {info.subtitle}
+                    </p>
+                  </header>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div
+                      className="rounded-xl border p-5 space-y-3"
+                      style={{
+                        backgroundColor: 'var(--fest-card, #272320)',
+                        color: 'var(--fest-card-text, var(--fest-text, #F4EFE6))',
+                        borderColor: 'var(--fest-container-border, rgba(255,255,255,0.12))',
+                      }}
+                    >
+                      <span className="fest-kicker block">Sample Card Surface</span>
+                      <h3 className="text-lg font-bold">
+                        {previewPage === 'participant-login' ? 'Chest Number & Date of Birth' : 'Sample Published Item'}
+                      </h3>
+                      <p className="text-xs leading-relaxed" style={{ color: 'var(--fest-text-muted, #BDB4A6)' }}>
+                        All headings use <strong>Global Headings Font</strong>, body labels use <strong>Global Body Font</strong>, and colors come from your Palette &amp; Text/Card Color pickers.
+                      </p>
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <span
+                          className="rounded px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider"
+                          style={{
+                            backgroundColor: 'var(--fest-secondary, #C63D2F)',
+                            color: 'var(--fest-on-secondary, #FFFDF8)',
+                          }}
+                        >
+                          Primary Action
+                        </span>
+                        <span
+                          className="rounded px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider"
+                          style={{
+                            backgroundColor: 'var(--fest-accent, #E6B450)',
+                            color: 'var(--fest-on-accent, #1E1B19)',
+                          }}
+                        >
+                          Accent Pill
+                        </span>
+                      </div>
+                    </div>
+
+                    <div
+                      className="rounded-xl border p-5 space-y-3"
+                      style={{
+                        backgroundColor: 'var(--fest-card, #272320)',
+                        color: 'var(--fest-card-text, var(--fest-text, #F4EFE6))',
+                        borderColor: 'var(--fest-container-border, rgba(255,255,255,0.12))',
+                      }}
+                    >
+                      <span className="fest-kicker block">Editing Controls</span>
+                      <p className="text-xs leading-relaxed" style={{ color: 'var(--fest-text-muted, #BDB4A6)' }}>
+                        Use the <strong>Global</strong> tab on the left to customize Surface, Primary, Secondary, Accent, Text, Card Fill, Header/Footer Colors, and Global Fonts — then click <strong>Publish</strong>.
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('global')}
+                          className="rounded-lg border px-3 py-1.5 text-[11px] font-bold cursor-pointer"
+                          style={{
+                            borderColor: 'var(--fest-accent, #E6B450)',
+                            color: 'var(--fest-accent, #E6B450)',
+                          }}
+                        >
+                          Edit Colors &amp; Fonts
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewPage('home')}
+                          className="rounded-lg border border-white/15 px-3 py-1.5 text-[11px] font-semibold opacity-80 hover:opacity-100 cursor-pointer"
+                        >
+                          Back to Home Canvas
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })() : (
+              <>
             {/* ABOVE-HERO PLACEMENT (Only shown when extra above-hero sections exist) */}
             {renderCanvasPlacement('above-hero')}
 
@@ -7814,20 +8810,20 @@ export function ElementorThemeBuilder({
                     <div className={`flex flex-wrap items-center gap-2.5 pt-1 ${heroAlign === 'center' ? 'justify-center' : ''}`}>
                       {showPrimaryHeroCta && (
                       <span
-                        className="inline-flex items-center justify-center gap-2 rounded border-2 px-5 py-2.5 text-xs font-extrabold uppercase tracking-wider shadow-lg leading-none whitespace-nowrap"
+                        className="inline-flex max-w-full items-center justify-center gap-2 rounded border-2 px-5 py-2.5 text-center text-xs font-extrabold uppercase tracking-wider shadow-lg leading-snug"
                         style={{
                           backgroundColor: 'var(--fest-hero-cta-bg, var(--fest-accent, #FDBF0F))',
                           borderColor: 'var(--fest-hero-cta-bg, var(--fest-accent, #FDBF0F))',
                           color: 'var(--fest-hero-cta-text, var(--fest-on-accent, #1A080B))',
                         }}
                       >
-                        <PublicIcon name="verified" className="text-[18px]" />
-                        <span>{themeState.heroPrimaryCtaLabel?.trim() || t.exploreResults}</span>
+                        <PublicIcon name="verified" className="text-[18px] shrink-0" />
+                        <span className="min-w-0 break-words">{themeState.heroPrimaryCtaLabel?.trim() || t.exploreResults}</span>
                       </span>
                       )}
                       {showSecondaryHeroCta && (
                       <span
-                        className={`inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-extrabold uppercase tracking-wider border-2 bg-black/30 shadow-lg leading-none whitespace-nowrap ${
+                        className={`inline-flex max-w-full items-center justify-center gap-2 px-5 py-2.5 text-center text-xs font-extrabold uppercase tracking-wider border-2 bg-black/30 shadow-lg leading-snug ${
                           themeState.heroSecondaryCtaVariant === 'hand-drawn'
                             ? 'rounded-tl-2xl rounded-br-2xl rounded-tr-sm rounded-bl-sm border-dashed'
                             : 'rounded'
@@ -8238,51 +9234,69 @@ export function ElementorThemeBuilder({
                 <span>Add Optional Extra Section</span>
               </button>
             </div>
+              </>
+            )}
 
             <footer
-              className="px-5 py-4 border-t border-white/10 text-[11px] flex flex-wrap items-center justify-between gap-3"
+              className="px-5 py-4 border-t border-white/10 text-[11px] space-y-3"
               style={{
                 backgroundColor: 'var(--fest-footer, #120507)',
                 color: 'var(--fest-footer-text, #F2F3E6)',
               }}
             >
-              <div className="space-y-0.5">
-                {footerBrandWordmarkUrl ? (
-                  <img
-                    src={footerBrandWordmarkUrl}
-                    alt={localized.festivalName || 'Festival'}
-                    style={{ height: `${Math.max(22, Math.round(brandWordmarkHeight * 0.85))}px` }}
-                    className="w-auto max-w-[200px] object-contain object-left"
-                  />
-                ) : (
-                  <span
-                    className="font-brand festival-name font-bold uppercase tracking-wider"
-                    style={{ color: 'var(--fest-footer-accent, var(--fest-accent, #FDBF0F))' }}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  {footerBrandWordmarkUrl ? (
+                    <img
+                      src={footerBrandWordmarkUrl}
+                      alt={localized.festivalName || 'Festival'}
+                      style={{ height: `${Math.max(22, Math.round(brandWordmarkHeight * 0.85))}px` }}
+                      className="w-auto max-w-[200px] object-contain object-left"
+                    />
+                  ) : (
+                    <span
+                      className="font-brand festival-name font-bold uppercase tracking-wider"
+                      style={{ color: 'var(--fest-footer-accent, var(--fest-accent, #FDBF0F))' }}
+                    >
+                      {localized.festivalName}
+                    </span>
+                  )}
+                  {themeState.footerOrganizerNote?.trim() && (
+                    <p className="text-[10px] opacity-70">{themeState.footerOrganizerNote.trim()}</p>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {(themeState.footerCustomLinks || [])
+                    .filter(item => item.label?.trim() && item.href?.trim())
+                    .map((item, idx) => (
+                      <span
+                        key={item.id || `ftr-preview-${idx}`}
+                        className="inline-flex items-center rounded border border-white/10 bg-white/5 px-2 py-1 text-[10px] opacity-85"
+                      >
+                        {item.label.trim()}
+                      </span>
+                    ))}
+                  {resolveActiveSocialLinks(themeState.socialLinks, Boolean(festival?.isLegacyRoot)).map(item => (
+                    <span
+                      key={item.id}
+                      className="inline-flex items-center gap-1 rounded border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-white/80"
+                    >
+                      <SocialPlatformIcon platform={item.id} className="w-3 h-3" />
+                      <span>{item.label}</span>
+                    </span>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('global')}
+                    className="text-[10px] text-amber-300 hover:underline cursor-pointer"
                   >
-                    {localized.festivalName}
-                  </span>
-                )}
-                {themeState.footerOrganizerNote?.trim() && (
-                  <p className="text-[10px] opacity-70">{themeState.footerOrganizerNote.trim()}</p>
-                )}
+                    Edit Header &amp; Footer
+                  </button>
+                </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {resolveActiveSocialLinks(themeState.socialLinks, Boolean(festival?.isLegacyRoot)).map(item => (
-                  <span
-                    key={item.id}
-                    className="inline-flex items-center gap-1 rounded border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-white/80"
-                  >
-                    <SocialPlatformIcon platform={item.id} className="w-3 h-3" />
-                    <span>{item.label}</span>
-                  </span>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('global')}
-                  className="text-[10px] text-amber-300 hover:underline cursor-pointer"
-                >
-                  Edit Social Links
-                </button>
+              <div className="border-t border-white/10 pt-2 text-[10px] opacity-65">
+                {themeState.footerCopyrightText?.trim() ||
+                  `© ${new Date().getFullYear()} ${localized.festivalName || 'Festival'}. ${t.allRightsReserved}`}
               </div>
             </footer>
           </div>

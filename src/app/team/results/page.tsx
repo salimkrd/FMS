@@ -80,10 +80,10 @@ export default function TeamResultsPage() {
 
         <TeamSyncStatus sources={['teams', 'results']} />
 
-        <section className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
-          <article className="col-span-2 rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50 to-white p-4 shadow-sm sm:p-5 xl:col-span-2">
+        <section className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 sm:gap-4 xl:grid-cols-5">
+          <article className="min-w-0 rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50 to-white p-4 shadow-sm min-[400px]:col-span-2 sm:p-5 xl:col-span-2">
             <p className="text-xs font-semibold uppercase tracking-wide text-blue-800">Total championship points</p>
-            <div className="mt-2 flex items-baseline gap-2">
+            <div className="mt-2 flex flex-wrap items-baseline gap-2">
               <span className="text-4xl font-bold tabular-nums tracking-tight text-slate-950">{team?.totalPoints ?? 0}</span>
               <span className="text-xs font-semibold text-slate-500">official points</span>
             </div>
@@ -94,12 +94,12 @@ export default function TeamResultsPage() {
 
           <MetricTile label="Individual points" value={team?.soloPoints ?? 0} detail="Individual events" />
           <MetricTile label="Group points" value={team?.groupPoints ?? 0} detail="Credited to the team" />
-          <article className="col-span-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 xl:col-span-1">
+          <article className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm min-[400px]:col-span-2 sm:p-5 xl:col-span-1">
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-              <Medal className="h-4 w-4 text-amber-600" />
-              Prize positions
+              <Medal className="h-4 w-4 shrink-0 text-amber-600" />
+              <span className="min-w-0 break-words">Prize positions</span>
             </div>
-            <div className="mt-3 flex items-center gap-2 text-sm font-bold">
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-sm font-bold">
               <span className="text-amber-600">🥇 {firstPlaces}</span>
               <span className="text-slate-300">/</span>
               <span className="text-slate-600">🥈 {secondPlaces}</span>
@@ -111,12 +111,12 @@ export default function TeamResultsPage() {
         </section>
 
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-col gap-3 border-b border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-            <div>
+          <div className="flex flex-col gap-3 border-b border-slate-200 p-4 md:flex-row md:items-center md:justify-between sm:p-5">
+            <div className="min-w-0">
               <h2 className="text-sm font-bold text-slate-950">Published team results</h2>
               <p className="mt-1 text-xs text-slate-500">Only officially released grades and prize positions are listed.</p>
             </div>
-            <div className="flex w-full items-center gap-3 sm:w-auto">
+            <div className="flex w-full items-center gap-3 md:w-auto">
               <div className="relative min-w-0 flex-1 sm:w-72">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <input

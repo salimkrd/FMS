@@ -86,7 +86,7 @@ function TeamActivateForm() {
           <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-blue-600 text-white shadow-lg shadow-blue-500/30 mb-4">
             <KeyRound className="w-7 h-7" />
           </div>
-          <p className="text-xs font-bold tracking-widest uppercase text-blue-600 mb-1">
+          <p className="break-words text-xs font-bold tracking-widest uppercase text-blue-600 mb-1">
             <span className="festival-name">{theme.festivalName}</span> · {theme.institutionName}
           </p>
           <h1 className="text-2xl font-black text-slate-900 tracking-tight">
@@ -115,7 +115,7 @@ function TeamActivateForm() {
 
               <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-left text-xs space-y-1">
                 <div className="text-[11px] text-slate-500 uppercase tracking-wider font-semibold">Registered Login Email</div>
-                <div className="font-mono font-bold text-slate-900">{activatedTeam.email}</div>
+                <div className="break-all font-mono font-bold text-slate-900">{activatedTeam.email}</div>
               </div>
 
               <div className="pt-2">

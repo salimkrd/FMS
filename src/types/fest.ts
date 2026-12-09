@@ -340,6 +340,20 @@ export type PublicSectionKey =
   | 'stages'
   | 'directory';
 
+export type PublicPageKey =
+  | 'results'
+  | 'championship'
+  | 'schedule'
+  | 'gallery'
+  | 'participantLogin';
+
+export interface ThemeNavCustomLink {
+  id: string;
+  label: string;
+  href: string;
+  openInNewTab?: boolean;
+}
+
 export type WidgetAnimationPreset =
   | 'none'
   | 'fade-in'
@@ -733,6 +747,8 @@ export interface AuditLogEntry {
 export interface PublicThemeSettings {
   /** Public visibility for house-wise championship standings; missing legacy values default to visible. */
   showHouseChampionshipLeaderboard?: boolean;
+  /** When true, competition registrations (create, modify, cancel) are locked for both Team Managers and Admins. */
+  registrationLocked?: boolean;
   festivalName: string;
   /** Only the official festival name text uses this font. */
   festivalNameFont?: string;
@@ -771,6 +787,15 @@ export interface PublicThemeSettings {
   navCtaBgColor?: string;
   navCtaTextColor?: string;
   navCtaBorderColor?: string;
+  navCtaStyle?: 'solid' | 'outline' | 'glass' | 'soft';
+  navCtaShape?: 'default' | 'pill' | 'rounded' | 'square';
+  navCtaDisplay?: 'icon-and-label' | 'icon-only';
+  /** Official Participant ID Card custom palette & preset. */
+  idCardPreset?: 'crimson' | 'match-theme' | 'emerald' | 'sapphire' | 'plum' | 'obsidian' | 'custom';
+  idCardHeaderColor?: string;
+  idCardAccentColor?: string;
+  idCardFooterColor?: string;
+  idCardBgColor?: string;
   heroTitleColor?: string;
   heroTaglineColor?: string;
   heroBodyColor?: string;
@@ -802,6 +827,12 @@ export interface PublicThemeSettings {
   footerTextColor?: string;
   footerAccentColor?: string;
   footerOrganizerNote?: string;
+  /** Custom bottom copyright text in Footer (falls back to © Year Festival Name when blank). */
+  footerCopyrightText?: string;
+  /** Optional custom navigation links displayed in Desktop Header & Mobile More Drawer. */
+  headerCustomLinks?: ThemeNavCustomLink[];
+  /** Optional custom links displayed in Public Footer. */
+  footerCustomLinks?: ThemeNavCustomLink[];
   galleryLayout?: 'grid' | 'masonry';
   sectionOrder?: PublicSectionKey[];
   sectionStyles?: Partial<Record<PublicSectionKey, BuiltInSectionStyleConfig>>;
@@ -854,8 +885,10 @@ export interface PublicThemeSettings {
   defaultLocale?: FestivalLocale;
   enabledLocales?: FestivalLocale[];
   localizedContent?: Partial<Record<FestivalLocale, LocalizedThemeContent>>;
-  /** Per-section public visibility toggles; omitted flags default to visible. */
+  /** Per-section Home page visibility toggles; omitted flags default to visible. */
   publicSections?: Partial<Record<PublicSectionKey, boolean>>;
+  /** Dedicated per-subpage & navigation visibility toggles (independent of Home sections). */
+  publicPages?: Partial<Record<PublicPageKey, boolean>>;
   /** Super Admin Elementor-style sections, containers, animated images, and extra text blocks. */
   builderSections?: ThemeBuilderSection[];
   updatedAt?: string;

@@ -22,6 +22,7 @@ import {
   type ScoringProfileSettings,
 } from '@/domain/platformConfig';
 import { SAHITHYOLSAV_LEGACY_SCORING_PROFILE } from '@/domain/scoring';
+import { EDITORIAL_2026_THEME_PATCH } from '@/domain/publicI18n';
 import {
   FESTIVAL_COLLECTION_NAMES,
   LEGACY_ROOT_FESTIVAL_ID,
@@ -331,21 +332,18 @@ export class FestivalService {
       };
 
       const publicTheme: PublicThemeSettings = {
+        ...EDITORIAL_2026_THEME_PATCH,
         festivalName: name,
         institutionName,
         tagline: `${name} Official Portal`,
         year,
         timezone,
-        primaryColor: '#2563EB',
-        secondaryColor: '#0F172A',
-        accentColor: '#D97706',
-        headingFont: 'Montserrat',
-        bodyFont: 'Montserrat',
-        fontFamily: 'Montserrat',
-        backgroundStyle: 'clean-white',
-        cardStyle: 'elevated',
+        headingFont: 'Poppins',
+        bodyFont: 'Inter',
+        fontFamily: 'Inter',
         heroBannerText: `Welcome to ${name}`,
         showHouseChampionshipLeaderboard: true,
+        registrationLocked: false,
         defaultLocale,
         enabledLocales,
         publicSections: { ...DEFAULT_PUBLIC_SECTIONS },

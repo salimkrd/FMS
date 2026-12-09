@@ -146,24 +146,24 @@ export default function TeamParticipantsPage() {
 
         <TeamSyncStatus sources={['teams', 'categories', 'participants', 'registrations']} />
 
-        <section className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <section className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 sm:gap-4 lg:grid-cols-3">
+          <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-              <Users className="h-4 w-4 text-blue-700" />
-              Total participants
+              <Users className="h-4 w-4 shrink-0 text-blue-700" />
+              <span className="min-w-0 break-words">Total participants</span>
             </div>
             <p className="mt-2 text-2xl font-bold tabular-nums text-slate-950">{myParticipants.length}</p>
             <p className="mt-1 text-xs text-slate-500">In your team roster</p>
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-              <ClipboardList className="h-4 w-4 text-emerald-700" />
-              Filtered results
+              <ClipboardList className="h-4 w-4 shrink-0 text-emerald-700" />
+              <span className="min-w-0 break-words">Filtered results</span>
             </div>
             <p className="mt-2 text-2xl font-bold tabular-nums text-slate-950">{filtered.length}</p>
             <p className="mt-1 text-xs text-slate-500">Matching current filters</p>
           </div>
-          <div className="col-span-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 lg:col-span-1">
+          <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm min-[400px]:col-span-2 sm:p-5 lg:col-span-1">
             <p className="text-xs font-semibold text-slate-500">Assigned contingent</p>
             <p className="mt-2 truncate text-base font-bold text-slate-950">{team?.name || 'Team not available'}</p>
             <p className="mt-1 text-xs text-slate-500">{team?.code || '—'} · {team?.zone || 'House contingent'}</p>
@@ -171,8 +171,8 @@ export default function TeamParticipantsPage() {
         </section>
 
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-col gap-3 border-b border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-            <div>
+          <div className="flex flex-col gap-3 border-b border-slate-200 p-4 md:flex-row md:items-center md:justify-between sm:p-5">
+            <div className="min-w-0">
               <h2 className="text-sm font-bold text-slate-950">Participant directory</h2>
               <p className="mt-1 text-xs text-slate-500">Search by name, Chest number or contact number.</p>
             </div>
@@ -246,11 +246,11 @@ export default function TeamParticipantsPage() {
                         <p className="mt-1 text-xs text-slate-500">{participant.phone || 'No contact number'}</p>
                       </div>
                     </div>
-                    <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3">
-                      <span className="text-xs font-medium text-slate-600">
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                      <span className="min-w-0 text-xs font-medium text-slate-600">
                         {registrationCountsReady ? (eventRegistrationCounts.get(participant.id) ?? 0) : '—'} event registrations
                       </span>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex shrink-0 items-center gap-1.5">
                         <button type="button" onClick={() => setSelectedIdCard(participant)} aria-label={`Open ID card for ${participant.name}`} className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 transition hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
                           <IdCard className="h-4 w-4" />
                         </button>

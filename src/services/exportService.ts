@@ -4,9 +4,14 @@
  * Generates genuine downloadable CSV, XLSX (OpenXML via ExcelJS), and PDF files.
  */
 
-import { CompetitionResult } from '@/types/fest';
+import { CompetitionResult, PublicThemeSettings } from '@/types/fest';
 import ExcelJS from 'exceljs';
 import { jsPDF } from 'jspdf';
+import {
+  drawPdfFestivalBanner,
+  drawPdfFestivalFooter,
+  resolvePrintBrand,
+} from '@/domain/printBranding';
 
 export interface PublishedWinnerRow {
   competitionCode: string;
@@ -223,15 +228,16 @@ export class ExportService {
     rows: PublishedWinnerRow[],
     festivalName: string,
     institutionName: string,
-    filename: string
+    filename: string,
+    theme?: Partial<PublicThemeSettings> | null
   ): void {
     if (typeof window === 'undefined') return;
 
+    const brand = resolvePrintBrand(theme, festivalName, institutionName);
     const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
     const pageWidth = doc.internal.pageSize.getWidth();
     const pageHeight = doc.internal.pageSize.getHeight();
     const margin = 28;
-    const tableWidth = pageWidth - margin * 2;
     const generatedDate = new Date().toLocaleDateString('en-GB', {
       day: '2-digit', month: 'short', year: 'numeric'
     });
@@ -256,37 +262,22 @@ export class ExportService {
       winner.nameLines.length + winner.teamLines.length + winner.metaLines.length;
 
     const drawPageHeader = (): number => {
-      doc.setFillColor(15, 23, 42);
-      doc.rect(0, 0, pageWidth, 60, 'F');
-      doc.setFillColor(37, 99, 235);
-      doc.rect(0, 0, 7, 60, 'F');
+      drawPdfFestivalBanner(doc, brand, {
+        pageWidth,
+        margin,
+        subtitle: brand.institutionName,
+        generatedLabel: 'GENERATED ' + generatedDate,
+        bannerHeight: 62,
+      });
 
-      const title = (festivalName || 'FESTIVAL').toUpperCase();
-      doc.setFont('helvetica', 'bold');
-      let titleSize = 16;
-      doc.setFontSize(titleSize);
-      while (doc.getTextWidth(title) > tableWidth - 180 && titleSize > 9) {
-        titleSize -= 0.5;
-        doc.setFontSize(titleSize);
-      }
-      doc.setTextColor(255, 255, 255);
-      doc.text(title, margin, 25);
-
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8.5);
-      const institutionLines = fitLines(institutionName || 'Official Results', tableWidth - 175).slice(0, 2);
-      doc.text(institutionLines, margin, 43, { lineHeightFactor: 1.05 });
-      doc.setFontSize(8);
-      doc.text('GENERATED ' + generatedDate, pageWidth - margin, 43, { align: 'right' });
-
-      doc.setTextColor(17, 24, 39);
+      doc.setTextColor(...brand.surfaceRgb);
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(11);
-      doc.text('OFFICIAL PUBLISHED WINNERS', margin, 82);
+      doc.text('OFFICIAL PUBLISHED WINNERS', margin, 83);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8);
-      doc.setTextColor(82, 96, 112);
-      doc.text(rows.length + ' published competitions | Verified results only', margin, 96);
+      doc.setTextColor(71, 85, 105);
+      doc.text(rows.length + ' published competitions  ·  Verified official results', margin, 97);
 
       let x = margin;
       const headerY = 108;
@@ -294,16 +285,20 @@ export class ExportService {
       doc.setLineWidth(0.5);
       columnLabels.forEach((label, index) => {
         const width = columnWidths[index];
-        doc.setFillColor(226, 232, 240);
-        doc.setDrawColor(203, 213, 225);
+        doc.setFillColor(...brand.softTintRgb);
+        doc.setDrawColor(...brand.borderStrongRgb);
         doc.rect(x, headerY, width, headerHeight, 'FD');
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(7.2);
-        doc.setTextColor(51, 65, 85);
+        doc.setTextColor(...brand.surfaceRgb);
         const align = index === 0 || index === 2 || index === 6 ? 'center' : 'left';
         doc.text(label, align === 'center' ? x + width / 2 : x + 5, headerY + 15, { align });
         x += width;
       });
+      doc.setDrawColor(...brand.primaryRgb);
+      doc.setLineWidth(1.5);
+      doc.line(margin, headerY + headerHeight, pageWidth - margin, headerY + headerHeight);
+      doc.setLineWidth(0.5);
       return headerY + headerHeight;
     };
 
@@ -325,7 +320,7 @@ export class ExportService {
       let textY = y + 9;
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(7.4);
-      doc.setTextColor(17, 24, 39);
+      doc.setTextColor(...brand.surfaceRgb);
       doc.text(winner.nameLines, x + 5, textY, { lineHeightFactor: 1.05 });
       textY += winner.nameLines.length * 8;
 
@@ -338,9 +333,9 @@ export class ExportService {
       }
 
       if (winner.metaLines.length > 0) {
-        doc.setFont('helvetica', 'normal');
+        doc.setFont('helvetica', 'bold');
         doc.setFontSize(6.1);
-        doc.setTextColor(37, 99, 235);
+        doc.setTextColor(...brand.primaryRgb);
         doc.text(winner.metaLines, x + 5, textY, { lineHeightFactor: 1.05 });
       }
     };
@@ -360,17 +355,17 @@ export class ExportService {
       );
       const rowHeight = Math.max(38, longestCellLines * 8 + 12);
 
-      if (y + rowHeight > pageHeight - 34) {
+      if (y + rowHeight > pageHeight - 36) {
         doc.addPage();
         y = drawPageHeader();
       }
 
-      const rowFill = rowIndex % 2 === 0 ? [255, 255, 255] : [248, 250, 252];
+      const rowFill = rowIndex % 2 === 0 ? ([255, 255, 255] as [number, number, number]) : brand.surfaceWashRgb;
       let x = margin;
       for (let columnIndex = 0; columnIndex < columnWidths.length; columnIndex += 1) {
         const width = columnWidths[columnIndex];
         doc.setFillColor(rowFill[0], rowFill[1], rowFill[2]);
-        doc.setDrawColor(226, 232, 240);
+        doc.setDrawColor(...brand.borderRgb);
         doc.rect(x, y, width, rowHeight, 'FD');
 
         if (columnIndex === 3) {
@@ -386,9 +381,9 @@ export class ExportService {
           const fontSize = columnIndex === 1 ? 7.7 : 7.1;
           doc.setFont('helvetica', columnIndex === 0 || columnIndex === 1 || columnIndex === 6 ? 'bold' : 'normal');
           doc.setFontSize(fontSize);
-          if (columnIndex === 0) doc.setTextColor(37, 99, 235);
-          else if (columnIndex === 6) doc.setTextColor(5, 150, 105);
-          else if (columnIndex === 1) doc.setTextColor(17, 24, 39);
+          if (columnIndex === 0) doc.setTextColor(...brand.primaryRgb);
+          else if (columnIndex === 6) doc.setTextColor(...brand.secondaryRgb);
+          else if (columnIndex === 1) doc.setTextColor(...brand.surfaceRgb);
           else doc.setTextColor(71, 85, 105);
           const align = columnIndex === 0 || columnIndex === 2 || columnIndex === 6 ? 'center' : 'left';
           const textX = align === 'center' ? x + width / 2 : x + 5;
@@ -404,16 +399,17 @@ export class ExportService {
     const totalPages = doc.getNumberOfPages();
     for (let page = 1; page <= totalPages; page += 1) {
       doc.setPage(page);
-      doc.setDrawColor(203, 213, 225);
-      doc.line(margin, pageHeight - 25, pageWidth - margin, pageHeight - 25);
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7);
-      doc.setTextColor(100, 116, 139);
-      doc.text('OFFICIAL RESULTS | PUBLISHED COMPETITIONS ONLY', margin, pageHeight - 12);
-      doc.text('Page ' + page + ' of ' + totalPages, pageWidth - margin, pageHeight - 12, { align: 'right' });
+      drawPdfFestivalFooter(doc, brand, {
+        page,
+        totalPages,
+        margin,
+        pageWidth,
+        pageHeight,
+        contextLabel: 'Official Published Winners',
+      });
     }
 
-    const safeName = (festivalName || 'Festival').trim().replace(/[^\w-]+/g, '_').replace(/^_+|_+$/g, '') || 'Festival';
+    const safeName = brand.festivalName.replace(/[^\w-]+/g, '_').replace(/^_+|_+$/g, '') || 'Festival';
     doc.save(filename.endsWith('.pdf') ? filename : safeName + '_Official_Published_Winners_A4.pdf');
   }
 }

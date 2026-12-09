@@ -2,14 +2,14 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { useFest } from '@/context/FestContext';
 import { PosterDownloadDialog } from '@/components/domain/PosterDownloadDialog';
 import { PublicLayout } from '@/components/layout/PublicLayout';
-import { PublicIcon, formatPublicFestivalDates } from '@/components/layout/PublicIcon';
+import { formatPublicFestivalDates } from '@/components/layout/PublicIcon';
 import { AnimatedBrandRibbon } from '@/components/domain/AnimatedBrandRibbon';
 import { DynamicHeroRibbon } from '@/components/domain/DynamicHeroRibbon';
 import { ElementorSectionRenderer } from '@/components/domain/ElementorSectionRenderer';
+import { TornEdgeCard } from '@/components/domain/TornEdgeCard';
 import type {
   BuiltInSectionStyleConfig,
   CompetitionResult,
@@ -24,10 +24,12 @@ import {
   buildResponsiveBoxStyle,
   buildWidgetAnimationStyle,
   getDeviceHideAttrs,
+  isPublicPageVisible,
   isPublicSectionVisible,
   resolveHeroThemeForDevice,
 } from '@/domain/publicI18n';
 import { resolveGoogleFontFamily } from '@/domain/festivalFonts';
+import { ArrowRight, CalendarDays, MapPin, Search, Trophy } from 'lucide-react';
 
 function buildSectionSurfaceStyle(
   secStyle?: BuiltInSectionStyleConfig
@@ -67,7 +69,7 @@ export default function FestivalPublicHomePage() {
   const t = PUBLIC_I18N[activeLocale];
   const isLegacy = festivalScope.isLegacyRoot;
 
-  // Visibility toggles from theme.publicSections
+  // Home page section visibility toggles (theme.publicSections)
   const showHero = isPublicSectionVisible(theme, 'hero');
   const showChampionship = isPublicSectionVisible(theme, 'championship');
   const showResults = isPublicSectionVisible(theme, 'results');
@@ -78,9 +80,15 @@ export default function FestivalPublicHomePage() {
   const showGallery = isPublicSectionVisible(theme, 'gallery');
   const showDirectory = isPublicSectionVisible(theme, 'directory');
 
-  const [masonryPhotos, setMasonryPhotos] = useState<PublicGalleryImage[]>([]);
+  // Dedicated sub-page visibility toggles (theme.publicPages)
+  const showResultsPage = isPublicPageVisible(theme, 'results');
+  const showChampionshipPage = isPublicPageVisible(theme, 'championship');
+  const showSchedulePage = isPublicPageVisible(theme, 'schedule');
+  const showGalleryPage = isPublicPageVisible(theme, 'gallery');
+
+  const [galleryPreviewPhotos, setGalleryPreviewPhotos] = useState<PublicGalleryImage[]>([]);
   useEffect(() => {
-    if (!showGallery || theme.galleryLayout !== 'masonry') return;
+    if (!showGallery) return;
     let active = true;
     const params = new URLSearchParams({ offset: '0', limit: '8' });
     if (!festivalScope.isLegacyRoot) params.set('festivalId', festivalScope.festivalId);
@@ -88,14 +96,14 @@ export default function FestivalPublicHomePage() {
       .then(res => (res.ok ? res.json() : null))
       .then((payload: { images?: PublicGalleryImage[] } | null) => {
         if (active && payload && Array.isArray(payload.images)) {
-          setMasonryPhotos(payload.images);
+          setGalleryPreviewPhotos(payload.images);
         }
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, [showGallery, theme.galleryLayout, festivalScope.isLegacyRoot, festivalScope.festivalId, scopedHeaders]);
+  }, [showGallery, festivalScope.isLegacyRoot, festivalScope.festivalId, scopedHeaders]);
 
   // Active Division Tab for Latest Results Gazette
   const [activeDivisionTab, setActiveDivisionTab] = useState<string>('ALL');
@@ -179,33 +187,24 @@ export default function FestivalPublicHomePage() {
         if (!eventMatch) continue;
       }
 
-      if (query) {
-        const foundRank = res.ranks.find(rk => {
-          const nameMatch = rk.candidateName.toLowerCase().includes(query);
-          const bibMatch = rk.bib.toLowerCase().includes(query) || (`#${rk.bib.toLowerCase()}`).includes(query);
-          const teamMatch = rk.teamName.toLowerCase().includes(query) || rk.teamCode.toLowerCase().includes(query);
-          return nameMatch || bibMatch || teamMatch;
-        });
-
-        if (foundRank) {
-          setMatchedRecord({ result: res, rank: foundRank });
+      if (!query) {
+        if (res.ranks.length > 0) {
+          setMatchedRecord({ result: res, rank: res.ranks[0] });
           return;
         }
+        continue;
+      }
 
-        if (
-          res.competitionName.toLowerCase().includes(query) ||
-          res.competitionCode.toLowerCase().includes(query)
-        ) {
-          const rank1 = res.ranks.find(rk => rk.rank === 1) || res.ranks[0];
-          if (rank1) {
-            setMatchedRecord({ result: res, rank: rank1 });
-            return;
-          }
-        }
-      } else {
-        const rank1 = res.ranks.find(rk => rk.rank === 1) || res.ranks[0];
-        if (rank1) {
-          setMatchedRecord({ result: res, rank: rank1 });
+      for (const rk of res.ranks) {
+        const match =
+          rk.candidateName.toLowerCase().includes(query) ||
+          rk.bib.toLowerCase().includes(query) ||
+          `#${rk.bib.toLowerCase()}`.includes(query) ||
+          rk.teamName.toLowerCase().includes(query) ||
+          rk.teamCode.toLowerCase().includes(query);
+
+        if (match) {
+          setMatchedRecord({ result: res, rank: rk });
           return;
         }
       }
@@ -227,6 +226,7 @@ export default function FestivalPublicHomePage() {
     () => formatPublicFestivalDates(localizedTheme.festivalStartDate, localizedTheme.festivalEndDate),
     [localizedTheme.festivalStartDate, localizedTheme.festivalEndDate]
   );
+  const formattedDays = formattedDates;
 
   const festivalTitle = localizedTheme.festivalName?.trim() || 'Festival';
   const institutionTitle = localizedTheme.institutionName?.trim() || t.venuePending;
@@ -239,10 +239,10 @@ export default function FestivalPublicHomePage() {
   const isThemeLoading = themeSyncState === 'loading';
   const showHeroBadge = !isThemeLoading && theme.showHeroBadge !== false;
   const showHeroStats = theme.showHeroStats !== false;
-  const heroBackdropStyle = isThemeLoading ? 'gradient' : theme.heroBackdropStyle || (isLegacy ? 'halftone' : 'gradient');
+  const heroBackdropStyle = isThemeLoading ? 'gradient' : theme.heroBackdropStyle || 'gradient';
   const hasCustomHeroBg = !isThemeLoading && heroBackdropStyle === 'custom-image' && Boolean(theme.heroBackgroundImageUrl);
   const useHalftoneHero = !isThemeLoading && heroBackdropStyle === 'halftone';
-  const heroShowHalo = !isThemeLoading && (theme.heroShowHalo ?? isLegacy);
+  const heroShowHalo = !isThemeLoading && (theme.heroShowHalo ?? false);
   const hasDisabledRibbonTrack = Boolean(theme.heroRibbonTracks?.some(tr => tr?.enabled === false));
   const hasVisibleRibbonTrack = [0, 1, 2].some(i => theme.heroRibbonTracks?.[i]?.enabled !== false);
   const hasCustomRibbonScale =
@@ -264,19 +264,20 @@ export default function FestivalPublicHomePage() {
     theme.heroRibbonEnabled !== false &&
     hasVisibleRibbonTrack &&
     Boolean(theme.heroRibbonText?.trim() || hasCustomRibbonTracks || (!isLegacy && theme.heroRibbonEnabled));
-  const showLegacyBrandRibbon = !isThemeLoading && isLegacy && theme.heroRibbonEnabled !== false && !hasCustomRibbonTracks;
+  const showLegacyBrandRibbon =
+    !isThemeLoading && isLegacy && !theme.updatedAt && theme.heroRibbonEnabled !== false && !hasCustomRibbonTracks;
   const hasAnyRibbon = showDynamicRibbon || showLegacyBrandRibbon;
   const exposition = theme.themeExposition;
   const showExpositionBand =
-    !isThemeLoading && showHero && ((isLegacy && exposition?.enabled !== false) || (!isLegacy && Boolean(exposition?.enabled)));
+    !isThemeLoading && showHero && (exposition?.enabled !== false);
   const resp = theme.responsive;
-  const sec2Align = exposition?.textAlign || 'center';
+  const sec2Align = exposition?.textAlign || 'left';
   const sec2ContainerMax =
     exposition?.containerWidth === 'narrow'
-      ? 'max-w-2xl'
-      : exposition?.containerWidth === 'wide'
-        ? 'max-w-6xl'
-        : 'max-w-4xl';
+      ? 'max-w-3xl'
+      : exposition?.containerWidth === 'medium'
+        ? 'max-w-5xl'
+        : 'max-w-7xl';
   const maxTeamPoints = useMemo(
     () => Math.max(0, ...sortedTeams.map(team => team.totalPoints || 0)),
     [sortedTeams]
@@ -287,20 +288,20 @@ export default function FestivalPublicHomePage() {
       : hasCustomHeroBg
         ? 55
         : 0;
-  const heroOverlayHex = theme.heroOverlayColor?.trim() || '#140A0C';
+  const heroOverlayHex = theme.heroOverlayColor?.trim() || '#1C1917';
   const heroOverlayRgb = /^#([0-9a-fA-F]{6})$/.test(heroOverlayHex)
     ? `${parseInt(heroOverlayHex.slice(1, 3), 16)}, ${parseInt(heroOverlayHex.slice(3, 5), 16)}, ${parseInt(heroOverlayHex.slice(5, 7), 16)}`
-    : '20, 10, 12';
+    : '28, 25, 23';
   const isTransparentNav = theme.navStyle === 'transparent-overlay';
-  const isFullscreenHero = theme.heroHeightMode === 'fullscreen';
+  const isFullscreenHero = theme.heroHeightMode !== 'compact';
 
   return (
     <PublicLayout fullBleed>
       <div
         className="font-body antialiased w-full"
         style={{
-          color: 'var(--fest-text, #FFF8EE)',
-          backgroundColor: containerMode === 'full-bleed' ? 'var(--fest-surface, #1B090B)' : 'var(--fest-surface, #1B090B)',
+          color: 'var(--fest-text, #F4EFE6)',
+          backgroundColor: 'var(--fest-surface, #1E1B19)',
         }}
       >
         <div
@@ -319,19 +320,21 @@ export default function FestivalPublicHomePage() {
             locale={activeLocale}
           />
 
-          {/* HERO SECTION */}
+          {/* ========================================================= */}
+          {/* 1. EDITORIAL HERO SECTION                                 */}
+          {/* ========================================================= */}
           {showHero && (
             <section
-              className={`relative z-20 w-full overflow-x-clip overflow-y-visible border ${
-                useHalftoneHero ? 'inspirath-halftone-hero' : 'client-hero-bg'
-              } ${isFullscreenHero ? 'min-h-[86svh] flex flex-col justify-center' : ''}`}
+              className={`relative z-20 w-full overflow-x-clip overflow-y-visible border-b ${
+                useHalftoneHero ? 'inspirath-halftone-hero' : 'fest-editorial-hero'
+              } ${isFullscreenHero ? 'min-h-[88svh] flex flex-col justify-center' : ''}`}
               style={{
-                color: 'var(--fest-hero-body-color, #FFF8EE)',
+                color: 'var(--fest-hero-body-color, #E5DDD1)',
                 borderRadius: containerMode === 'full-bleed' ? '0px' : 'var(--fest-radius, 0.875rem)',
-                borderColor: 'var(--fest-container-border, #2A0C0C)',
+                borderColor: 'rgba(255, 255, 255, 0.08)',
                 ...(hasCustomHeroBg
                   ? {
-                      backgroundColor: 'var(--fest-primary, #1B090B)',
+                      backgroundColor: 'var(--fest-surface, #1E1B19)',
                       backgroundImage: `url("${theme.heroBackgroundImageUrl}")`,
                       backgroundSize: 'cover',
                       backgroundPosition: 'center',
@@ -341,7 +344,7 @@ export default function FestivalPublicHomePage() {
               }}
               id="home"
             >
-              {heroOverlayOpacityPct > 0 && (
+              {heroOverlayOpacityPct > 0 && hasCustomHeroBg && (
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-0 z-0"
@@ -350,10 +353,10 @@ export default function FestivalPublicHomePage() {
                   }}
                 />
               )}
-              {theme.heroNoiseTexture && (
-                <div aria-hidden="true" className="fest-hero-noise pointer-events-none absolute inset-0 z-0 opacity-55" />
+              {(theme.heroNoiseTexture ?? true) && (
+                <div aria-hidden="true" className="fest-paper-grain pointer-events-none absolute inset-0 z-0 opacity-70" />
               )}
-              {/* Unified Hero Stacking Context (z-[1]): lets Behind-Text, Normal Stage, Hero Text, Extra Widgets, and In-Front layers order cleanly by zIndex */}
+
               <div className="relative z-[1] w-full">
               {(() => {
                 const heroDesk = resolveHeroThemeForDevice(theme, 'desktop');
@@ -531,568 +534,447 @@ export default function FestivalPublicHomePage() {
                 return (
                   <>
                     {renderHeroFloatingLayer('behind-text')}
-              <div
-                className={`max-w-[1440px] mx-auto w-full px-4 sm:px-6 lg:px-8 relative fest-hero-padding ${
-                  isTransparentNav ? 'pt-24 sm:pt-28' : ''
-                } ${hasAnyRibbon ? 'pb-24 sm:pb-28' : ''}`}
-              >
-                <div className={`grid grid-cols-1 gap-8 sm:gap-10 items-center ${heroLayout === 'centered' ? 'text-center justify-items-center' : 'lg:grid-cols-12'}`}>
-                  {/* Left Hero Identity Column */}
-                  <div
-                    data-desk-hide={resp?.desktop?.hideHeroText ? 'true' : undefined}
-                    data-tab-hide={resp?.tablet?.hideHeroText ? 'true' : undefined}
-                    data-mob-hide={resp?.mobile?.hideHeroText ? 'true' : undefined}
-                    data-mob-align={resp?.mobile?.heroTextAlign}
-                    data-tab-align={resp?.tablet?.heroTextAlign}
-                    data-desk-align={resp?.desktop?.heroTextAlign}
-                    data-resp-box="true"
-                    style={buildResponsiveBoxStyle(
-                      {
-                        positionMode: 'flow',
-                        offsetX: heroDesk.textOffsetX,
-                        offsetY: heroDesk.textOffsetY,
-                        zIndex: heroDesk.textZIndex,
-                      },
-                      {
-                        tablet: {
-                          offsetX: heroTab.textOffsetX,
-                          offsetY: heroTab.textOffsetY,
-                          zIndex: heroTab.textZIndex,
-                        },
-                        mobile: {
-                          offsetX: heroMob.textOffsetX,
-                          offsetY: heroMob.textOffsetY,
-                          zIndex: heroMob.textZIndex,
-                        },
-                      }
-                    )}
-                    className={`min-w-0 w-full ${heroLayout === 'centered' ? 'flex flex-col items-center max-w-3xl' : 'lg:col-span-7 flex flex-col items-start'}`}
-                  >
-                    {/* Institution / Host Badge */}
-                    {showHeroBadge && <div
-                      data-desk-hide={resp?.desktop?.hideHeroBadge ? 'true' : undefined}
-                      data-tab-hide={resp?.tablet?.hideHeroBadge ? 'true' : undefined}
-                      data-mob-hide={resp?.mobile?.hideHeroBadge ? 'true' : undefined}
-                      className="inline-flex items-center gap-2 max-w-full px-3 py-1 rounded border shadow-sm mb-4 sm:mb-6"
-                      style={{
-                        backgroundColor: 'var(--fest-hero-badge-bg, rgba(var(--fest-primary-rgb, 74, 10, 28), 0.92))',
-                        borderColor: 'var(--fest-hero-badge-border, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.55))',
-                      }}
-                    >
-                      <span
-                        className="w-2 h-2 rounded-full animate-pulse shrink-0"
-                        style={{ backgroundColor: 'var(--fest-accent, #FDBF0F)' }}
-                      />
-                      <span
-                        className="font-body text-xs sm:text-sm font-semibold tracking-[0.04em] leading-snug break-words [overflow-wrap:anywhere]"
-                        style={{ color: 'var(--fest-hero-badge-color, #FFF8EE)' }}
-                      >
-                        {institutionTitle}
-                      </span>
-                    </div>}
-
-                    {theme.heroTitleImageUrl ? (
-                      <div className="w-full max-w-3xl mb-5 sm:mb-7 space-y-3 min-w-0">
-                        <img
-                          src={theme.heroTitleImageUrl}
-                          alt={festivalTitle}
-                          className="w-full h-auto max-h-52 object-contain object-left select-none"
-                        />
-                        {taglineTitle && (
-                          <p
-                            className="text-base sm:text-xl font-bold tracking-wide break-words [overflow-wrap:anywhere]"
-                            style={{ color: 'var(--fest-hero-tagline-color, var(--fest-accent, #FDBF0F))' }}
-                          >
-                            {taglineTitle}
-                          </p>
-                        )}
-                        {heroNarrative && heroLayout !== 'compact' && (
-                          <p
-                            className="fest-hero-body opacity-90 leading-relaxed max-w-2xl whitespace-pre-line break-words [overflow-wrap:anywhere]"
-                            style={{ color: 'var(--fest-hero-body-color, rgba(255,255,255,0.88))' }}
-                          >
-                            {heroNarrative}
-                          </p>
-                        )}
-                      </div>
-                    ) : isThemeLoading ? (
-                      <div className="w-full max-w-2xl mb-5 sm:mb-7 space-y-4">
-                        <div className="h-12 sm:h-16 w-3/4 rounded-xl bg-white/10 animate-pulse" />
-                        <div className="h-5 w-1/2 rounded-lg bg-white/10 animate-pulse" />
-                      </div>
-                    ) : isLegacy && !theme.updatedAt ? (
-                      <div className="w-full max-w-3xl mb-6 sm:mb-8">
-                        <Image
-                          src="/images/theme.png"
-                          alt="Proactive Paradigms"
-                          width={512}
-                          height={179}
-                          priority
-                          className="w-full h-auto object-contain select-none"
-                        />
-                      </div>
-                    ) : (
-                      <div className="w-full max-w-3xl mb-5 sm:mb-7 space-y-3 min-w-0">
-                        <h1
-                          className="font-brand festival-name fest-hero-title font-extrabold tracking-tight uppercase leading-tight break-words [overflow-wrap:anywhere]"
-                          style={{ color: 'var(--fest-hero-title-color, #FFFFFF)' }}
-                        >
-                          {festivalTitle}
-                        </h1>
-                        {taglineTitle && (
-                          <p
-                            data-desk-hide={resp?.desktop?.hideHeroTagline ? 'true' : undefined}
-                            data-tab-hide={resp?.tablet?.hideHeroTagline ? 'true' : undefined}
-                            data-mob-hide={resp?.mobile?.hideHeroTagline ? 'true' : undefined}
-                            className="text-base sm:text-xl font-bold tracking-wide break-words [overflow-wrap:anywhere]"
-                            style={{ color: 'var(--fest-hero-tagline-color, var(--fest-accent, #FDBF0F))' }}
-                          >
-                            {taglineTitle}
-                          </p>
-                        )}
-                        {heroNarrative && heroLayout !== 'compact' && (
-                          <p
-                            data-desk-hide={resp?.desktop?.hideHeroBannerText ? 'true' : undefined}
-                            data-tab-hide={resp?.tablet?.hideHeroBannerText ? 'true' : undefined}
-                            data-mob-hide={resp?.mobile?.hideHeroBannerText ? 'true' : undefined}
-                            className="fest-hero-body opacity-90 leading-relaxed max-w-2xl whitespace-pre-line break-words [overflow-wrap:anywhere]"
-                            style={{ color: 'var(--fest-hero-body-color, rgba(255,255,255,0.88))' }}
-                          >
-                            {heroNarrative}
-                          </p>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Dates & Location Badges matching Theme Builder */}
                     <div
-                      data-desk-hide={resp?.desktop?.hideHeroChips ? 'true' : undefined}
-                      data-tab-hide={resp?.tablet?.hideHeroChips ? 'true' : undefined}
-                      data-mob-hide={resp?.mobile?.hideHeroChips ? 'true' : undefined}
-                      className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-lg w-full mb-5 sm:mb-7"
+                      className={`max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 relative fest-hero-padding ${
+                        isTransparentNav ? 'pt-28 sm:pt-32' : ''
+                      } ${hasAnyRibbon ? 'pb-24 sm:pb-28' : ''}`}
                     >
-                      <div
-                        className="flex items-center gap-2.5 py-2 px-3.5 rounded-xl border min-w-0 w-full"
-                        style={{
-                          backgroundColor: 'var(--fest-hero-chip-bg, rgba(var(--fest-surface-rgb, 26, 8, 11), 0.75))',
-                          borderColor: 'var(--fest-hero-chip-border, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35))',
-                        }}
-                      >
-                        <PublicIcon name="calendar_month" className="text-[var(--fest-accent,#FDBF0F)] text-[18px] shrink-0" />
-                        <span
-                          className="text-xs sm:text-[13px] font-bold tracking-tight leading-snug truncate"
-                          style={{ color: 'var(--fest-hero-body-color, #FFF8EE)' }}
-                        >
-                          {formattedDates}
-                        </span>
-                      </div>
-
-                      <div
-                        className="flex items-center gap-2.5 py-2 px-3.5 rounded-xl border min-w-0 w-full"
-                        style={{
-                          backgroundColor: 'var(--fest-hero-chip-bg, rgba(var(--fest-surface-rgb, 26, 8, 11), 0.75))',
-                          borderColor: 'var(--fest-hero-chip-border, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35))',
-                        }}
-                      >
-                        <PublicIcon name="location_on" className="text-[var(--fest-accent,#FDBF0F)] text-[18px] shrink-0" />
-                        <span
-                          className="text-xs sm:text-[13px] font-bold tracking-tight leading-snug truncate"
-                          style={{ color: 'var(--fest-hero-body-color, #FFF8EE)' }}
-                        >
-                          {localizedTheme.location?.trim() ? (
-                            locationTitle
-                          ) : isThemeLoading ? (
-                            <span className="opacity-70">{t.venuePending}</span>
-                          ) : isLegacy ? (
-                            'Madin Suffa Campus · Vavoor'
-                          ) : (
-                            locationTitle
+                      <div className={`grid grid-cols-1 gap-10 lg:gap-12 items-center ${heroLayout === 'centered' ? 'text-center justify-items-center' : 'lg:grid-cols-12'}`}>
+                        {/* Left Hero Identity Column */}
+                        <div
+                          data-desk-hide={resp?.desktop?.hideHeroText ? 'true' : undefined}
+                          data-tab-hide={resp?.tablet?.hideHeroText ? 'true' : undefined}
+                          data-mob-hide={resp?.mobile?.hideHeroText ? 'true' : undefined}
+                          data-mob-align={resp?.mobile?.heroTextAlign}
+                          data-tab-align={resp?.tablet?.heroTextAlign}
+                          data-desk-align={resp?.desktop?.heroTextAlign}
+                          data-resp-box="true"
+                          style={buildResponsiveBoxStyle(
+                            {
+                              positionMode: 'flow',
+                              offsetX: heroDesk.textOffsetX,
+                              offsetY: heroDesk.textOffsetY,
+                              zIndex: heroDesk.textZIndex,
+                            },
+                            {
+                              tablet: {
+                                offsetX: heroTab.textOffsetX,
+                                offsetY: heroTab.textOffsetY,
+                                zIndex: heroTab.textZIndex,
+                              },
+                              mobile: {
+                                offsetX: heroMob.textOffsetX,
+                                offsetY: heroMob.textOffsetY,
+                                zIndex: heroMob.textZIndex,
+                              },
+                            }
                           )}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Primary CTAs matching Theme Builder */}
-                    {(() => {
-                      const showPrimaryHeroCta =
-                        showResults ||
-                        Boolean(
-                          theme.heroPrimaryCtaLabel?.trim() ||
-                            theme.heroPrimaryCtaHref?.trim() ||
-                            theme.heroPrimaryCtaBgColor?.trim()
-                        );
-                      const showSecondaryHeroCta =
-                        showChampionship ||
-                        Boolean(
-                          theme.heroSecondaryCtaLabel?.trim() ||
-                            theme.heroSecondaryCtaHref?.trim() ||
-                            theme.heroSecondaryCtaBorderColor?.trim()
-                        );
-                      if (!showPrimaryHeroCta && !showSecondaryHeroCta) return null;
-                      return (
-                    <div
-                      data-desk-hide={resp?.desktop?.hideHeroCtas ? 'true' : undefined}
-                      data-tab-hide={resp?.tablet?.hideHeroCtas ? 'true' : undefined}
-                      data-mob-hide={resp?.mobile?.hideHeroCtas ? 'true' : undefined}
-                      className="flex flex-wrap items-center gap-2.5 sm:gap-3 pt-1"
-                    >
-                      {showPrimaryHeroCta && (
-                        <Link
-                          className="px-5 py-2.5 rounded font-body text-xs sm:text-sm uppercase tracking-wider font-extrabold shadow-lg border-2 inline-flex items-center justify-center gap-2 group cursor-pointer leading-none whitespace-nowrap transition-transform hover:scale-[1.01]"
-                          style={{
-                            backgroundColor: 'var(--fest-hero-cta-bg, var(--fest-accent, #FDBF0F))',
-                            borderColor: 'var(--fest-hero-cta-bg, var(--fest-accent, #FDBF0F))',
-                            color: 'var(--fest-hero-cta-text, var(--fest-on-accent, #1A080B))',
-                          }}
-                          data-path="results-directory"
-                          href={theme.heroPrimaryCtaHref?.trim() || '#results-directory'}
+                          className={`min-w-0 w-full ${heroLayout === 'centered' ? 'flex flex-col items-center max-w-3xl' : 'lg:col-span-7 flex flex-col items-start'}`}
                         >
-                          <PublicIcon name="verified" className="text-[18px]" />
-                          <span className="tracking-wide">{theme.heroPrimaryCtaLabel?.trim() || t.exploreResults}</span>
-                        </Link>
-                      )}
+                          {/* Edition / Institution Kicker */}
+                          {showHeroBadge && (
+                            <div
+                              data-desk-hide={resp?.desktop?.hideHeroBadge ? 'true' : undefined}
+                              data-tab-hide={resp?.tablet?.hideHeroBadge ? 'true' : undefined}
+                              data-mob-hide={resp?.mobile?.hideHeroBadge ? 'true' : undefined}
+                              className="inline-flex items-center gap-2.5 max-w-full mb-4 sm:mb-5"
+                            >
+                              <span
+                                className="w-2 h-2 rounded-full shrink-0"
+                                style={{ backgroundColor: 'var(--fest-accent, #E6B450)' }}
+                              />
+                              <span
+                                className="fest-kicker break-words [overflow-wrap:anywhere]"
+                                style={{ color: 'var(--fest-hero-badge-color, var(--fest-accent, #E6B450))' }}
+                              >
+                                {institutionTitle}{localizedTheme.year ? ` · ${localizedTheme.year}` : ''}
+                              </span>
+                            </div>
+                          )}
 
-                      {showSecondaryHeroCta && (
-                        <Link
-                          className={`px-5 py-2.5 font-body text-xs sm:text-sm uppercase tracking-wider font-extrabold border-2 inline-flex items-center justify-center gap-2 group shadow-lg cursor-pointer leading-none whitespace-nowrap bg-black/30 hover:bg-black/45 transition-colors ${
-                            theme.heroSecondaryCtaVariant === 'hand-drawn'
-                              ? 'rounded-tl-2xl rounded-br-2xl rounded-tr-sm rounded-bl-sm border-dashed'
-                              : 'rounded'
-                          }`}
-                          style={{
-                            borderColor: 'var(--fest-hero-secondary-cta-border, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.7))',
-                            color: 'var(--fest-hero-secondary-cta-color, #FFF8EE)',
-                          }}
-                          data-path="team-championship"
-                          href={theme.heroSecondaryCtaHref?.trim() || '#team-championship'}
-                        >
-                          <PublicIcon name="leaderboard" className="text-[18px] text-[var(--fest-accent,#FDBF0F)]" />
-                          <span className="tracking-wide">{theme.heroSecondaryCtaLabel?.trim() || t.teamChampionship}</span>
-                        </Link>
-                      )}
-                    </div>
-                      );
-                    })()}
-
-                    {theme.heroAccentLine?.trim() && (
-                      <p
-                        className="mt-6 text-lg sm:text-2xl font-extrabold tracking-wide bg-clip-text text-transparent"
-                        style={{
-                          backgroundImage: `linear-gradient(90deg, ${theme.heroAccentGradientFrom || '#6EC27C'}, ${theme.heroAccentGradientTo || theme.accentColor || '#FDBC5C'})`,
-                        }}
-                      >
-                        {theme.heroAccentLine.trim()}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Right Hero Visual */}
-                  {(() => {
-                    const hasHeroRightBuilder = (theme.builderSections || []).some(
-                      s => s.placement === 'hero-right' && s.visible !== false
-                    );
-                    const hasAnyStageArt = (theme.heroArtworks || []).some(item => {
-                      if (!item?.url?.trim()) return false;
-                      const dL = item.layer || 'stage';
-                      const tL = item.responsiveOverrides?.tablet?.layer ?? dL;
-                      const mL = item.responsiveOverrides?.mobile?.layer ?? dL;
-                      return (
-                        (!item.hideOnDesktop && dL === 'stage') ||
-                        (!item.hideOnTablet && tL === 'stage') ||
-                        (!item.hideOnMobile && mL === 'stage')
-                      );
-                    });
-                    const primaryHasStage =
-                      primaryActive &&
-                      Boolean(theme.heroArtworkUrl?.trim()) &&
-                      ((!resp?.desktop?.hideHeroArtwork && heroDesk.artworkLayer === 'stage') ||
-                        (!resp?.tablet?.hideHeroArtwork && heroTab.artworkLayer === 'stage') ||
-                        (!resp?.mobile?.hideHeroArtwork && heroMob.artworkLayer === 'stage'));
-                    const hasStageImages = primaryHasStage || hasAnyStageArt;
-                    if (
-                      ((theme.hideHeroPrimaryArtwork && !heroShowHalo) || (!isLegacy && !theme.hideHeroPrimaryArtwork && (!showHeroStats || heroLayout === 'compact'))) &&
-                      !hasHeroRightBuilder &&
-                      !hasStageImages
-                    ) {
-                      return null;
-                    }
-                    const primaryBoxStyle = buildResponsiveBoxStyle(
-                      {
-                        positionMode: 'flow',
-                        offsetX: heroDesk.artworkOffsetX,
-                        offsetY: heroDesk.artworkOffsetY,
-                        zIndex: heroDesk.artworkZIndex ?? 10,
-                        opacity: heroDesk.artworkOpacity,
-                      },
-                      {
-                        tablet: {
-                          offsetX: heroTab.artworkOffsetX,
-                          offsetY: heroTab.artworkOffsetY,
-                          zIndex: heroTab.artworkZIndex,
-                          opacity: heroTab.artworkOpacity,
-                        },
-                        mobile: {
-                          offsetX: heroMob.artworkOffsetX,
-                          offsetY: heroMob.artworkOffsetY,
-                          zIndex: heroMob.artworkZIndex,
-                          opacity: heroMob.artworkOpacity,
-                        },
-                      }
-                    );
-                    const deskAllHeroRightHidden = (theme.builderSections || [])
-                      .filter(s => s.placement === 'hero-right' && s.visible !== false)
-                      .every(s => s.hideOnDesktop || s.widgets.every(w => w.visible === false || w.hideOnDesktop));
-                    const tabAllHeroRightHidden = (theme.builderSections || [])
-                      .filter(s => s.placement === 'hero-right' && s.visible !== false)
-                      .every(s => s.hideOnTablet || s.widgets.every(w => w.visible === false || w.hideOnTablet));
-                    const mobAllHeroRightHidden = (theme.builderSections || [])
-                      .filter(s => s.placement === 'hero-right' && s.visible !== false)
-                      .every(s => s.hideOnMobile || s.widgets.every(w => w.visible === false || w.hideOnMobile));
-
-                    const deskHasStageVisual =
-                      !resp?.desktop?.hideHeroArtwork &&
-                      ((hasHeroRightBuilder && !deskAllHeroRightHidden) ||
-                        (primaryActive &&
-                          (heroDesk.artworkLayer === 'stage' && Boolean(theme.heroArtworkUrl?.trim()) || isLegacy)) ||
-                        (theme.heroArtworks || []).some(
-                          it => Boolean(it?.url?.trim()) && !it.hideOnDesktop && (it.layer || 'stage') === 'stage'
-                        ));
-                    const tabHasStageVisual =
-                      !resp?.tablet?.hideHeroArtwork &&
-                      ((hasHeroRightBuilder && !tabAllHeroRightHidden) ||
-                        (primaryActive &&
-                          (heroTab.artworkLayer === 'stage' && Boolean(theme.heroArtworkUrl?.trim()) || isLegacy)) ||
-                        (theme.heroArtworks || []).some(
-                          it =>
-                            Boolean(it?.url?.trim()) &&
-                            !it.hideOnTablet &&
-                            (it.responsiveOverrides?.tablet?.layer ?? it.layer ?? 'stage') === 'stage'
-                        ));
-                    const mobHasStageVisual =
-                      !resp?.mobile?.hideHeroArtwork &&
-                      ((hasHeroRightBuilder && !mobAllHeroRightHidden) ||
-                        (primaryActive &&
-                          (heroMob.artworkLayer === 'stage' && Boolean(theme.heroArtworkUrl?.trim()) || isLegacy)) ||
-                        (theme.heroArtworks || []).some(
-                          it =>
-                            Boolean(it?.url?.trim()) &&
-                            !it.hideOnMobile &&
-                            (it.responsiveOverrides?.mobile?.layer ?? it.layer ?? 'stage') === 'stage'
-                        ));
-
-                    return (
-                  <div
-                    data-mob-hide={!mobHasStageVisual ? 'true' : undefined}
-                    data-tab-hide={!tabHasStageVisual ? 'true' : undefined}
-                    data-desk-hide={!deskHasStageVisual ? 'true' : undefined}
-                    className={`${heroLayout === 'centered' ? 'w-full max-w-md' : 'lg:col-span-5'} relative flex flex-col items-center justify-center gap-4 min-w-0`}
-                  >
-                    {heroShowHalo && (
-                      <div className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center">
-                        <div className="sm:w-[450px] sm:h-[450px] rounded-full border border-[rgba(var(--fest-accent-rgb,253,191,15),0.3)] opacity-50 w-[460px] h-[460px] animated-halo" />
-                        <div className="rounded-full border border-[rgba(var(--fest-accent-rgb,253,191,15),0.15)] opacity-30 w-[520px] h-[520px]" />
-                      </div>
-                    )}
-                    {hasHeroRightBuilder && (
-                      <div className="w-full">
-                        <ElementorSectionRenderer
-                          sections={theme.builderSections}
-                          placement="hero-right"
-                          locale={activeLocale}
-                        />
-                      </div>
-                    )}
-                    {hasStageImages ? (
-                      <div className="w-full flex flex-col items-center gap-4 max-w-lg">
-                        {primaryHasStage && theme.heroArtworkUrl?.trim() && (
-                          <div
-                            data-resp-box="true"
-                            data-desk-hide={Boolean(resp?.desktop?.hideHeroArtwork) || heroDesk.artworkLayer !== 'stage' ? 'true' : undefined}
-                            data-tab-hide={Boolean(resp?.tablet?.hideHeroArtwork) || heroTab.artworkLayer !== 'stage' ? 'true' : undefined}
-                            data-mob-hide={Boolean(resp?.mobile?.hideHeroArtwork) || heroMob.artworkLayer !== 'stage' ? 'true' : undefined}
-                            className="w-full flex flex-col items-center"
-                            style={primaryBoxStyle}
-                          >
-                            <img
-                              src={theme.heroArtworkUrl}
-                              alt={`${festivalTitle} Artwork`}
-                              data-resp-media="true"
-                              className="h-auto object-contain select-none drop-shadow-2xl"
-                              style={{
-                                ['--rm-w' as string]: `${Math.min(100, Math.round(88 * (heroDesk.artworkScalePercent / 100)))}%`,
-                                ['--rm-mh' as string]: `${Math.round(380 * (heroDesk.artworkScalePercent / 100))}px`,
-                                ['--rm-tab-w' as string]: `${Math.min(100, Math.round(88 * (heroTab.artworkScalePercent / 100)))}%`,
-                                ['--rm-tab-mh' as string]: `${Math.round(380 * (heroTab.artworkScalePercent / 100))}px`,
-                                ['--rm-mob-w' as string]: `${Math.min(100, Math.round(88 * (heroMob.artworkScalePercent / 100)))}%`,
-                                ['--rm-mob-mh' as string]: `${Math.round(380 * (heroMob.artworkScalePercent / 100))}px`,
-                                ...buildWidgetAnimationStyle(
-                                  theme.heroArtworkAnimation || {
-                                    preset: 'float-slow',
-                                    durationMs: 3800,
-                                    delayMs: 0,
-                                    iteration: 'infinite',
-                                  }
-                                ),
-                              }}
-                            />
-                          </div>
-                        )}
-                        {hasAnyStageArt && (
-                          <div className="w-full flex flex-wrap items-center justify-center gap-4">
-                            {(theme.heroArtworks || []).map((artItem, idx) => {
-                              if (!artItem?.url?.trim()) return null;
-                              const deskL = artItem.layer || 'stage';
-                              const tabL = artItem.responsiveOverrides?.tablet?.layer ?? deskL;
-                              const mobL = artItem.responsiveOverrides?.mobile?.layer ?? deskL;
-                              const sVis = {
-                                hideOnDesktop: Boolean(artItem.hideOnDesktop) || deskL !== 'stage',
-                                hideOnTablet: Boolean(artItem.hideOnTablet) || tabL !== 'stage',
-                                hideOnMobile: Boolean(artItem.hideOnMobile) || mobL !== 'stage',
-                              };
-                              if (sVis.hideOnDesktop && sVis.hideOnTablet && sVis.hideOnMobile) return null;
-                              return (
-                                <div
-                                  key={artItem.id || `hero-art-${idx}`}
-                                  data-resp-box="true"
-                                  {...getDeviceHideAttrs(sVis)}
-                                  className="flex items-center justify-center"
-                                  style={{
-                                    ...buildResponsiveBoxStyle(
-                                      {
-                                        positionMode: 'flow',
-                                        offsetX: artItem.offsetX ?? 0,
-                                        offsetY: artItem.offsetY ?? 0,
-                                        zIndex: artItem.zIndex ?? 10,
-                                        opacity: artItem.opacity ?? 100,
-                                      },
-                                      artItem.responsiveOverrides
-                                    ),
-                                    width: `${Math.min(100, Math.max(10, Math.round(Number(artItem.widthPct) || 85)))}%`,
-                                  }}
+                          {theme.heroTitleImageUrl ? (
+                            <div className="w-full max-w-3xl mb-6 space-y-3 min-w-0">
+                              <img
+                                src={theme.heroTitleImageUrl}
+                                alt={festivalTitle}
+                                className="w-full h-auto max-h-52 object-contain object-left select-none"
+                              />
+                              {taglineTitle && (
+                                <p
+                                  className="text-base sm:text-xl font-bold tracking-wide break-words [overflow-wrap:anywhere]"
+                                  style={{ color: 'var(--fest-hero-tagline-color, var(--fest-accent, #E6B450))' }}
                                 >
-                                  <img
-                                    src={artItem.url}
-                                    alt={artItem.alt || `${festivalTitle} Artwork ${idx + 1}`}
-                                    data-resp-media="true"
-                                    className={`w-full h-auto object-contain select-none ${
-                                      artItem.dropShadow !== false ? 'drop-shadow-2xl' : ''
-                                    }`}
+                                  {taglineTitle}
+                                </p>
+                              )}
+                              {heroNarrative && heroLayout !== 'compact' && (
+                                <p
+                                  className="fest-hero-body opacity-90 leading-relaxed max-w-2xl whitespace-pre-line break-words [overflow-wrap:anywhere]"
+                                  style={{ color: 'var(--fest-hero-body-color, #E5DDD1)' }}
+                                >
+                                  {heroNarrative}
+                                </p>
+                              )}
+                            </div>
+                          ) : isThemeLoading ? (
+                            <div className="w-full max-w-2xl mb-6 space-y-4">
+                              <div className="h-12 sm:h-16 w-3/4 rounded-xl bg-white/10 animate-pulse" />
+                              <div className="h-5 w-1/2 rounded-lg bg-white/10 animate-pulse" />
+                            </div>
+                          ) : (
+                            <div className="w-full max-w-3xl mb-6 space-y-3 min-w-0">
+                              <h1
+                                className="font-brand festival-name fest-hero-title font-extrabold tracking-tight leading-[1.06] break-words [overflow-wrap:anywhere]"
+                                style={{ color: 'var(--fest-hero-title-color, #FFFDF8)' }}
+                              >
+                                {festivalTitle}
+                              </h1>
+                              {taglineTitle && (
+                                <p
+                                  data-desk-hide={resp?.desktop?.hideHeroTagline ? 'true' : undefined}
+                                  data-tab-hide={resp?.tablet?.hideHeroTagline ? 'true' : undefined}
+                                  data-mob-hide={resp?.mobile?.hideHeroTagline ? 'true' : undefined}
+                                  className="text-base sm:text-xl font-bold tracking-wide break-words [overflow-wrap:anywhere]"
+                                  style={{ color: 'var(--fest-hero-tagline-color, var(--fest-accent, #E6B450))' }}
+                                >
+                                  {taglineTitle}
+                                </p>
+                              )}
+                              {heroNarrative && heroLayout !== 'compact' && (
+                                <p
+                                  data-desk-hide={resp?.desktop?.hideHeroBannerText ? 'true' : undefined}
+                                  data-tab-hide={resp?.tablet?.hideHeroBannerText ? 'true' : undefined}
+                                  data-mob-hide={resp?.mobile?.hideHeroBannerText ? 'true' : undefined}
+                                  className="fest-hero-body opacity-90 leading-relaxed max-w-2xl whitespace-pre-line break-words [overflow-wrap:anywhere]"
+                                  style={{ color: 'var(--fest-hero-body-color, #E5DDD1)' }}
+                                >
+                                  {heroNarrative}
+                                </p>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Editorial Torn-Chip Dates & Outlined Location Badges */}
+                          <div
+                            data-desk-hide={resp?.desktop?.hideHeroChips ? 'true' : undefined}
+                            data-tab-hide={resp?.tablet?.hideHeroChips ? 'true' : undefined}
+                            data-mob-hide={resp?.mobile?.hideHeroChips ? 'true' : undefined}
+                            className="flex flex-wrap items-center gap-3 mb-7"
+                          >
+                            <div
+                              className="fest-torn-chip inline-flex items-center gap-2 py-2 px-4 text-xs font-extrabold uppercase tracking-wider shadow-md"
+                              style={{
+                                backgroundColor: 'var(--fest-hero-chip-bg, var(--fest-accent, #E6B450))',
+                                color: '#1E1B19',
+                              }}
+                            >
+                              <CalendarDays className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                              <span>{formattedDays}</span>
+                            </div>
+
+                            <div
+                              className="inline-flex items-center gap-2 py-2 px-4 rounded-lg border text-xs font-semibold uppercase tracking-wider"
+                              style={{
+                                backgroundColor: 'rgba(0, 0, 0, 0.25)',
+                                borderColor: 'var(--fest-hero-chip-border, rgba(255, 255, 255, 0.16))',
+                                color: 'var(--fest-hero-body-color, #F4EFE6)',
+                              }}
+                            >
+                              <MapPin className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--fest-accent, #E6B450)' }} aria-hidden="true" />
+                              <span className="truncate max-w-[260px]">
+                                {localizedTheme.location?.trim() ? locationTitle : locationTitle}
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Editorial Primary Torn CTA & Secondary Programme / Championship CTA */}
+                          {(() => {
+                            const showPrimaryHeroCta =
+                              showResultsPage ||
+                              Boolean(
+                                theme.heroPrimaryCtaLabel?.trim() ||
+                                  theme.heroPrimaryCtaHref?.trim()
+                              );
+                            const showSecondaryHeroCta =
+                              showSchedulePage ||
+                              showChampionshipPage ||
+                              Boolean(
+                                theme.heroSecondaryCtaLabel?.trim() ||
+                                  theme.heroSecondaryCtaHref?.trim()
+                              );
+                            if (!showPrimaryHeroCta && !showSecondaryHeroCta) return null;
+                            return (
+                              <div
+                                data-desk-hide={resp?.desktop?.hideHeroCtas ? 'true' : undefined}
+                                data-tab-hide={resp?.tablet?.hideHeroCtas ? 'true' : undefined}
+                                data-mob-hide={resp?.mobile?.hideHeroCtas ? 'true' : undefined}
+                                className="flex flex-wrap items-center gap-3.5"
+                              >
+                                {showPrimaryHeroCta && (
+                                  <Link
+                                    className="fest-torn-btn px-6 py-3 text-xs sm:text-sm uppercase tracking-[0.14em] font-extrabold shadow-lg inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
                                     style={{
-                                      ['--rm-w' as string]: '100%',
-                                      ['--rm-mh' as string]: `${Math.min(900, Math.max(40, Math.round(Number(artItem.maxHeightPx) || 320)))}px`,
-                                      ...(artItem.responsiveOverrides?.tablet?.maxHeightPx !== undefined
-                                        ? { ['--rm-tab-mh' as string]: `${artItem.responsiveOverrides.tablet.maxHeightPx}px` }
-                                        : {}),
-                                      ...(artItem.responsiveOverrides?.mobile?.maxHeightPx !== undefined
-                                        ? { ['--rm-mob-mh' as string]: `${artItem.responsiveOverrides.mobile.maxHeightPx}px` }
-                                        : {}),
-                                      ...buildWidgetAnimationStyle(
-                                        artItem.animation || {
-                                          preset: 'float-slow',
-                                          durationMs: 3600,
-                                          delayMs: 0,
-                                          iteration: 'infinite',
-                                        }
-                                      ),
+                                      backgroundColor: 'var(--fest-hero-cta-bg, var(--fest-secondary, #C63D2F))',
+                                      color: 'var(--fest-hero-cta-text, #FFFDF8)',
                                     }}
+                                    data-path="results-directory"
+                                    href={theme.heroPrimaryCtaHref?.trim() || (showResultsPage ? portalUrls.publicDirectory : '#latest-results')}
+                                  >
+                                    <span>{theme.heroPrimaryCtaLabel?.trim() || t.exploreResults}</span>
+                                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                                  </Link>
+                                )}
+
+                                {showSecondaryHeroCta && (
+                                  <Link
+                                    className="px-5 py-3 rounded-lg text-xs sm:text-sm uppercase tracking-[0.14em] font-bold border inline-flex items-center justify-center gap-2 bg-black/20 hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap"
+                                    style={{
+                                      borderColor: 'var(--fest-hero-secondary-cta-border, rgba(255, 255, 255, 0.22))',
+                                      color: 'var(--fest-hero-secondary-cta-color, #F4EFE6)',
+                                    }}
+                                    data-path="programme"
+                                    href={
+                                      theme.heroSecondaryCtaHref?.trim() ||
+                                      (showSchedulePage ? portalUrls.publicSchedule : portalUrls.publicChampionship)
+                                    }
+                                  >
+                                    <span>
+                                      {theme.heroSecondaryCtaLabel?.trim() ||
+                                        (showSchedulePage ? t.navSchedule : t.teamChampionship)}
+                                    </span>
+                                  </Link>
+                                )}
+                              </div>
+                            );
+                          })()}
+
+                          {theme.heroAccentLine?.trim() && (
+                            <p
+                              className="mt-6 text-lg sm:text-2xl font-extrabold tracking-wide bg-clip-text text-transparent"
+                              style={{
+                                backgroundImage: `linear-gradient(90deg, ${theme.heroAccentGradientFrom || '#4D8F63'}, ${theme.heroAccentGradientTo || theme.accentColor || '#E6B450'})`,
+                              }}
+                            >
+                              {theme.heroAccentLine.trim()}
+                            </p>
+                          )}
+                        </div>
+
+                        {/* Right Hero Visual Stage */}
+                        {(() => {
+                          const hasHeroRightBuilder = (theme.builderSections || []).some(
+                            s => s.placement === 'hero-right' && s.visible !== false
+                          );
+                          const hasAnyStageArt = (theme.heroArtworks || []).some(item => {
+                            if (!item?.url?.trim()) return false;
+                            const dL = item.layer || 'stage';
+                            const tL = item.responsiveOverrides?.tablet?.layer ?? dL;
+                            const mL = item.responsiveOverrides?.mobile?.layer ?? dL;
+                            return (
+                              (!item.hideOnDesktop && dL === 'stage') ||
+                              (!item.hideOnTablet && tL === 'stage') ||
+                              (!item.hideOnMobile && mL === 'stage')
+                            );
+                          });
+                          const primaryHasStage =
+                            primaryActive &&
+                            Boolean(theme.heroArtworkUrl?.trim()) &&
+                            ((!resp?.desktop?.hideHeroArtwork && heroDesk.artworkLayer === 'stage') ||
+                              (!resp?.tablet?.hideHeroArtwork && heroTab.artworkLayer === 'stage') ||
+                              (!resp?.mobile?.hideHeroArtwork && heroMob.artworkLayer === 'stage'));
+                          const hasStageImages = primaryHasStage || hasAnyStageArt;
+                          if (
+                            ((theme.hideHeroPrimaryArtwork && !heroShowHalo) || (!isLegacy && !theme.hideHeroPrimaryArtwork && (!showHeroStats || heroLayout === 'compact'))) &&
+                            !hasHeroRightBuilder &&
+                            !hasStageImages
+                          ) {
+                            return null;
+                          }
+                          const primaryBoxStyle = buildResponsiveBoxStyle(
+                            {
+                              positionMode: 'flow',
+                              offsetX: heroDesk.artworkOffsetX,
+                              offsetY: heroDesk.artworkOffsetY,
+                              zIndex: heroDesk.artworkZIndex ?? 10,
+                              opacity: heroDesk.artworkOpacity,
+                            },
+                            {
+                              tablet: {
+                                offsetX: heroTab.artworkOffsetX,
+                                offsetY: heroTab.artworkOffsetY,
+                                zIndex: heroTab.artworkZIndex,
+                                opacity: heroTab.artworkOpacity,
+                              },
+                              mobile: {
+                                offsetX: heroMob.artworkOffsetX,
+                                offsetY: heroMob.artworkOffsetY,
+                                zIndex: heroMob.artworkZIndex,
+                                opacity: heroMob.artworkOpacity,
+                              },
+                            }
+                          );
+
+                          return (
+                            <div
+                              className={`${heroLayout === 'centered' ? 'w-full max-w-md' : 'lg:col-span-5'} relative flex flex-col items-center justify-center gap-4 min-w-0`}
+                            >
+                              {heroShowHalo && (
+                                <div className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center">
+                                  <div className="w-[380px] h-[380px] sm:w-[440px] sm:h-[440px] rounded-full border border-[rgba(var(--fest-accent-rgb,230,180,80),0.22)] fest-spin-slow" />
+                                </div>
+                              )}
+                              {hasHeroRightBuilder && (
+                                <div className="w-full">
+                                  <ElementorSectionRenderer
+                                    sections={theme.builderSections}
+                                    placement="hero-right"
+                                    locale={activeLocale}
                                   />
                                 </div>
-                              );
-                            })}
-                          </div>
-                        )}
+                              )}
+                              {hasStageImages ? (
+                                <div className="w-full flex flex-col items-center gap-4 max-w-lg">
+                                  {primaryHasStage && theme.heroArtworkUrl?.trim() && (
+                                    <div
+                                      data-resp-box="true"
+                                      data-desk-hide={Boolean(resp?.desktop?.hideHeroArtwork) || heroDesk.artworkLayer !== 'stage' ? 'true' : undefined}
+                                      data-tab-hide={Boolean(resp?.tablet?.hideHeroArtwork) || heroTab.artworkLayer !== 'stage' ? 'true' : undefined}
+                                      data-mob-hide={Boolean(resp?.mobile?.hideHeroArtwork) || heroMob.artworkLayer !== 'stage' ? 'true' : undefined}
+                                      className="w-full flex flex-col items-center"
+                                      style={primaryBoxStyle}
+                                    >
+                                      <img
+                                        src={theme.heroArtworkUrl}
+                                        alt={`${festivalTitle} Artwork`}
+                                        data-resp-media="true"
+                                        className="h-auto object-contain select-none drop-shadow-2xl"
+                                        style={{
+                                          ['--rm-w' as string]: `${Math.min(100, Math.round(88 * (heroDesk.artworkScalePercent / 100)))}%`,
+                                          ['--rm-mh' as string]: `${Math.round(380 * (heroDesk.artworkScalePercent / 100))}px`,
+                                          ['--rm-tab-w' as string]: `${Math.min(100, Math.round(88 * (heroTab.artworkScalePercent / 100)))}%`,
+                                          ['--rm-tab-mh' as string]: `${Math.round(380 * (heroTab.artworkScalePercent / 100))}px`,
+                                          ['--rm-mob-w' as string]: `${Math.min(100, Math.round(88 * (heroMob.artworkScalePercent / 100)))}%`,
+                                          ['--rm-mob-mh' as string]: `${Math.round(380 * (heroMob.artworkScalePercent / 100))}px`,
+                                          ...(theme.heroArtworkAnimation
+                                            ? buildWidgetAnimationStyle(theme.heroArtworkAnimation)
+                                            : buildWidgetAnimationStyle({ preset: 'float-slow', durationMs: 3600, delayMs: 0, iteration: 'infinite' })),
+                                        }}
+                                      />
+                                    </div>
+                                  )}
+                                  {hasAnyStageArt && (
+                                    <div className="w-full flex flex-wrap items-center justify-center gap-4">
+                                      {(theme.heroArtworks || []).map((artItem, idx) => {
+                                        if (!artItem?.url?.trim()) return null;
+                                        const deskL = artItem.layer || 'stage';
+                                        const tabL = artItem.responsiveOverrides?.tablet?.layer ?? deskL;
+                                        const mobL = artItem.responsiveOverrides?.mobile?.layer ?? deskL;
+                                        const sVis = {
+                                          hideOnDesktop: Boolean(artItem.hideOnDesktop) || deskL !== 'stage',
+                                          hideOnTablet: Boolean(artItem.hideOnTablet) || tabL !== 'stage',
+                                          hideOnMobile: Boolean(artItem.hideOnMobile) || mobL !== 'stage',
+                                        };
+                                        if (sVis.hideOnDesktop && sVis.hideOnTablet && sVis.hideOnMobile) return null;
+                                        return (
+                                          <div
+                                            key={artItem.id || `hero-art-${idx}`}
+                                            data-resp-box="true"
+                                            {...getDeviceHideAttrs(sVis)}
+                                            className="flex items-center justify-center"
+                                            style={{
+                                              ...buildResponsiveBoxStyle(
+                                                {
+                                                  positionMode: 'flow',
+                                                  offsetX: artItem.offsetX ?? 0,
+                                                  offsetY: artItem.offsetY ?? 0,
+                                                  zIndex: artItem.zIndex ?? 10,
+                                                  opacity: artItem.opacity ?? 100,
+                                                },
+                                                artItem.responsiveOverrides
+                                              ),
+                                              width: `${Math.min(100, Math.max(10, Math.round(Number(artItem.widthPct) || 85)))}%`,
+                                            }}
+                                          >
+                                            <img
+                                              src={artItem.url}
+                                              alt={artItem.alt || `${festivalTitle} Artwork ${idx + 1}`}
+                                              data-resp-media="true"
+                                              className={`w-full h-auto object-contain select-none ${
+                                                artItem.dropShadow !== false ? 'drop-shadow-2xl' : ''
+                                              }`}
+                                              style={{
+                                                ['--rm-w' as string]: '100%',
+                                                ['--rm-mh' as string]: `${Math.min(900, Math.max(40, Math.round(Number(artItem.maxHeightPx) || 320)))}px`,
+                                                ...buildWidgetAnimationStyle(
+                                                  artItem.animation || {
+                                                    preset: 'float-slow',
+                                                    durationMs: 3600,
+                                                    delayMs: 0,
+                                                    iteration: 'infinite',
+                                                  }
+                                                ),
+                                              }}
+                                            />
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </div>
+                              ) : hasHeroRightBuilder ? null : isThemeLoading ? (
+                                <div className="w-full max-w-sm aspect-square rounded-3xl border border-white/10 bg-white/5 animate-pulse" />
+                              ) : primaryActive ? (
+                                <TornEdgeCard
+                                  className="w-full max-w-sm rounded-2xl bg-[#272320]/90 p-7 text-center shadow-2xl"
+                                  strokeColor="rgba(230, 180, 80, 0.45)"
+                                >
+                                  <div className="space-y-5">
+                                    {localizedTheme.logoUrl ? (
+                                      <img
+                                        src={localizedTheme.logoUrl}
+                                        alt={festivalTitle}
+                                        className="mx-auto h-32 w-32 rounded-2xl object-contain bg-white/95 p-3 shadow-lg"
+                                      />
+                                    ) : (
+                                      <div
+                                        className="mx-auto h-28 w-28 rounded-2xl flex items-center justify-center text-5xl font-extrabold text-[#1E1B19] shadow-xl"
+                                        style={{ backgroundColor: 'var(--fest-accent, #E6B450)' }}
+                                      >
+                                        {festivalTitle.charAt(0).toUpperCase()}
+                                      </div>
+                                    )}
+                                    <div className="space-y-1">
+                                      <p className="font-brand festival-name text-lg font-bold text-[#F4EFE6] uppercase tracking-wider">
+                                        {festivalTitle}
+                                      </p>
+                                      <p className="text-xs text-[#BDB4A6]">{formattedDates}</p>
+                                    </div>
+                                    <div className="grid grid-cols-3 gap-2 pt-4 border-t border-white/10 text-center">
+                                      <div>
+                                        <p className="text-lg font-extrabold tabular-nums text-[#F4EFE6]">{competitions.length}</p>
+                                        <p className="text-[10px] uppercase tracking-wider text-[#BDB4A6]">Events</p>
+                                      </div>
+                                      <div>
+                                        <p className="text-lg font-extrabold tabular-nums" style={{ color: 'var(--fest-accent, #E6B450)' }}>
+                                          {publishedResults.length}
+                                        </p>
+                                        <p className="text-[10px] uppercase tracking-wider text-[#BDB4A6]">{t.publishedBadge}</p>
+                                      </div>
+                                      <div>
+                                        <p className="text-lg font-extrabold tabular-nums text-[#F4EFE6]">{teams.length}</p>
+                                        <p className="text-[10px] uppercase tracking-wider text-[#BDB4A6]">Teams</p>
+                                      </div>
+                                    </div>
+                                  </div>
+                                </TornEdgeCard>
+                              ) : null}
+                            </div>
+                          );
+                        })()}
                       </div>
-                    ) : hasHeroRightBuilder ? null : isThemeLoading ? (
-                      <div className="w-full max-w-sm aspect-square rounded-3xl border border-white/10 bg-white/5 animate-pulse" />
-                    ) : isLegacy && primaryActive ? (
-                      <>
-                        <div
-                          data-resp-box="true"
-                          className="w-full flex flex-col items-center max-w-lg"
-                          style={primaryBoxStyle}
-                        >
-                          <div
-                            className="w-full flex justify-center pendulum-lamp"
-                            style={
-                              theme.heroArtworkAnimation
-                                ? {
-                                    transformOrigin: 'center top',
-                                    ...buildWidgetAnimationStyle(theme.heroArtworkAnimation),
-                                  }
-                                : {
-                                    transformOrigin: 'center top',
-                                    animation: '4.2s ease-in-out 0s infinite alternate none running lampSwing',
-                                  }
-                            }
-                          >
-                            <Image
-                              src="/images/lamp.png"
-                              alt={`The Scholar's Lamp of ${festivalTitle}`}
-                              width={512}
-                              height={512}
-                              priority
-                              className="w-full h-auto object-contain select-none animated-lamp"
-                              style={{
-                                transformOrigin: 'top center',
-                                animation: 'lampFlameGlow 3.6s ease-in-out infinite',
-                              }}
-                            />
-                          </div>
-                        </div>
-                      </>
-                    ) : primaryActive ? (
-                      <div
-                        className="public-dynamic-card w-full max-w-sm border p-8 bg-[rgba(var(--fest-surface-rgb,18,6,10),0.75)] text-center shadow-2xl space-y-5"
-                        style={{
-                          borderRadius: 'var(--fest-radius, 1.5rem)',
-                          borderColor: 'var(--fest-container-border, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.45))',
-                        }}
-                      >
-                        {localizedTheme.logoUrl ? (
-                          <img
-                            src={localizedTheme.logoUrl}
-                            alt={festivalTitle}
-                            className="mx-auto h-36 w-36 rounded-2xl object-contain bg-white/95 p-3 shadow-lg"
-                          />
-                        ) : (
-                          <div
-                            className="mx-auto h-32 w-32 rounded-3xl flex items-center justify-center text-5xl font-extrabold text-[var(--fest-on-accent,#1A080B)] shadow-xl"
-                            style={{ backgroundColor: 'var(--fest-accent, #FDBF0F)' }}
-                          >
-                            {festivalTitle.charAt(0).toUpperCase()}
-                          </div>
-                        )}
-                        <div className="space-y-1">
-                          <p className="font-brand festival-name text-xl font-bold text-white uppercase tracking-wider">
-                            {festivalTitle}
-                          </p>
-                          <p className="text-xs text-white/70">{formattedDates}</p>
-                        </div>
-                        <div className="grid grid-cols-3 gap-2 pt-3 border-t border-white/10 text-center">
-                          <div>
-                            <p className="text-lg font-extrabold text-white">{competitions.length}</p>
-                            <p className="text-[10px] uppercase tracking-wider text-white/60">Events</p>
-                          </div>
-                          <div>
-                            <p className="text-lg font-extrabold" style={{ color: 'var(--fest-accent, #FDBF0F)' }}>
-                              {publishedResults.length}
-                            </p>
-                            <p className="text-[10px] uppercase tracking-wider text-white/60">{t.publishedBadge}</p>
-                          </div>
-                          <div>
-                            <p className="text-lg font-extrabold text-white">{teams.length}</p>
-                            <p className="text-[10px] uppercase tracking-wider text-white/60">Teams</p>
-                          </div>
-                        </div>
-                      </div>
-                    ) : null}
-                  </div>
-                    );
-                  })()}
-                </div>
-              </div>
+                    </div>
 
-              {renderHeroFloatingLayer('in-front')}
+                    {renderHeroFloatingLayer('in-front')}
                   </>
                 );
               })()}
@@ -1117,126 +999,155 @@ export default function FestivalPublicHomePage() {
             </section>
           )}
 
-          {/* Thematic Exposition Band ("The Idea Behind the Theme") */}
-          {showExpositionBand && (
-            <section
-              className={`relative z-0 w-full border-b border-black/15 pb-12 sm:pb-16 overflow-x-clip ${
-                hasAnyRibbon ? 'pt-24 sm:pt-28' : 'pt-12 sm:pt-16'
-              }`}
-              style={{
-                backgroundColor: exposition?.backgroundColor || 'var(--fest-accent, #FDBF0F)',
-                color: exposition?.textColor || '#1A080B',
-              }}
-            >
-              <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
-                <div
-                  data-mob-align={resp?.mobile?.section2TextAlign || sec2Align}
-                  data-tab-align={resp?.tablet?.section2TextAlign || sec2Align}
-                  data-desk-align={resp?.desktop?.section2TextAlign || sec2Align}
-                  className={`${sec2ContainerMax} mx-auto flex flex-col min-w-0 ${
-                    sec2Align === 'left'
-                      ? 'text-left items-start'
-                      : sec2Align === 'right'
-                        ? 'text-right items-end'
-                        : 'text-center items-center'
-                  }`}
-                >
-                  <div className="inline-flex items-center gap-2.5 mb-4 max-w-full">
-                    <span className="w-1.5 h-1.5 rounded-full bg-current opacity-80 shrink-0" />
-                    <span className="font-body text-[11px] sm:text-xs uppercase tracking-[0.16em] sm:tracking-[0.24em] font-extrabold px-3 py-1 rounded border border-current/25 bg-black/5 break-words [overflow-wrap:anywhere]">
-                      {exposition?.eyebrow?.trim() || 'The Idea Behind the Theme'}
-                    </span>
-                    <span className="w-1.5 h-1.5 rounded-full bg-current opacity-80 shrink-0" />
-                  </div>
-                  <h2
-                    className="font-cinematic-editorial fest-sec2-head font-extrabold tracking-[0.06em] sm:tracking-[0.14em] mb-4 uppercase drop-shadow-sm max-w-full break-words [overflow-wrap:anywhere]"
-                    style={
-                      exposition?.headingFont
-                        ? { fontFamily: resolveGoogleFontFamily(exposition.headingFont, 'var(--fest-heading-font)') }
-                        : undefined
-                    }
-                  >
-                    {exposition?.heading?.trim() || (isLegacy ? 'Proactive Paradigms' : festivalTitle)}
-                  </h2>
-                  <div className="w-16 h-1 bg-current mb-6 sm:mb-8 rounded-full opacity-30" />
-                  <p
-                    className="font-editorial fest-sec2-body opacity-90 leading-relaxed max-w-3xl font-medium whitespace-pre-line break-words [overflow-wrap:anywhere]"
-                    style={
-                      exposition?.bodyFont
-                        ? { fontFamily: resolveGoogleFontFamily(exposition.bodyFont, 'var(--fest-body-font)') }
-                        : undefined
-                    }
-                  >
-                    {exposition?.body?.trim() ||
-                      (isLegacy
-                        ? '“Proactive Paradigms” represents a shift from reacting to problems after they emerge to anticipating challenges and preparing meaningful solutions in advance. It calls upon Ulama to understand changing realities and create relevant approaches across education, public life, human rights and media.'
-                        : heroNarrative || `${festivalTitle} celebrates creativity, literature, stage artistry, and healthy team competition.`)}
-                  </p>
-
-                  {Array.isArray(exposition?.blocks) && exposition.blocks.length > 0 && (
+          {/* ========================================================= */}
+          {/* 2. EDITORIAL THEME MANIFESTO BAND                         */}
+          {/* ========================================================= */}
+          {showExpositionBand && (() => {
+            const customExpoBg = exposition?.backgroundColor?.trim();
+            const isLegacyYellowExpo = customExpoBg?.toUpperCase() === '#FDBF0F';
+            const effectiveBg = isLegacyYellowExpo || !customExpoBg ? 'var(--fest-surface, #1E1B19)' : customExpoBg;
+            const effectiveText = isLegacyYellowExpo || !exposition?.textColor?.trim() ? 'var(--fest-text, #F4EFE6)' : exposition.textColor.trim();
+            return (
+              <section
+                className={`relative z-0 w-full border-b border-white/10 pb-16 sm:pb-20 overflow-x-clip ${
+                  hasAnyRibbon ? 'pt-28 sm:pt-32' : 'pt-14 sm:pt-20'
+                }`}
+                style={{
+                  backgroundColor: effectiveBg,
+                  color: effectiveText,
+                }}
+              >
+                <div className={`${sec2ContainerMax} mx-auto px-4 sm:px-6 lg:px-8`}>
+                  <div className={`grid grid-cols-1 gap-10 lg:gap-14 items-center ${sec2Align === 'center' ? 'text-center justify-items-center' : 'lg:grid-cols-[1.15fr_1fr]'}`}>
                     <div
-                      className={`mt-8 w-full grid grid-cols-1 gap-4 ${
-                        exposition.blocks.length >= 2 ? 'md:grid-cols-2' : ''
+                      data-mob-align={resp?.mobile?.section2TextAlign || sec2Align}
+                      data-tab-align={resp?.tablet?.section2TextAlign || sec2Align}
+                      data-desk-align={resp?.desktop?.section2TextAlign || sec2Align}
+                      className={`flex flex-col min-w-0 ${
+                        sec2Align === 'center'
+                          ? 'text-center items-center max-w-3xl'
+                          : sec2Align === 'right'
+                            ? 'text-right items-end'
+                            : 'text-left items-start'
                       }`}
                     >
-                      {exposition.blocks.map(blk => (
-                        <div
-                          key={blk.id}
-                          {...getDeviceHideAttrs(blk)}
-                          data-resp-box="true"
-                          className={`min-w-0 rounded-2xl border border-black/15 p-5 shadow-sm overflow-hidden ${
-                            blk.align === 'left'
-                              ? 'text-left'
-                              : blk.align === 'right'
-                                ? 'text-right'
-                                : 'text-center'
-                          }`}
-                          style={{
-                            ...buildResponsiveBoxStyle(
-                              {
-                                positionMode: 'flow',
-                                offsetX: blk.offsetX ?? 0,
-                                offsetY: blk.offsetY ?? 0,
-                                zIndex: blk.zIndex ?? 10,
-                              },
-                              blk.responsiveOverrides
-                            ),
-                            backgroundColor: blk.backgroundColor || 'rgba(255,255,255,0.28)',
-                            color: blk.textColor || exposition?.textColor || '#1A080B',
-                          }}
-                        >
-                          {blk.heading && (
-                            <h3
-                              className="font-cinematic-editorial text-base sm:text-lg font-extrabold uppercase tracking-wide mb-2 break-words [overflow-wrap:anywhere]"
-                              style={
-                                exposition?.headingFont
-                                  ? { fontFamily: resolveGoogleFontFamily(exposition.headingFont, 'var(--fest-heading-font)') }
-                                  : undefined
-                              }
+                      <span className="fest-kicker mb-3">
+                        {exposition?.eyebrow?.trim() || 'The Theme'}
+                      </span>
+                      <h2
+                        className="fest-sec2-head font-extrabold tracking-tight leading-[1.08] mb-5 max-w-full break-words [overflow-wrap:anywhere] bg-clip-text text-transparent"
+                        style={{
+                          backgroundImage: `linear-gradient(95deg, #4D8F63 0%, ${theme.accentColor || '#E6B450'} 55%, #DF6B43 100%)`,
+                          ...(exposition?.headingFont
+                            ? { fontFamily: resolveGoogleFontFamily(exposition.headingFont, 'var(--fest-heading-font)') }
+                            : {}),
+                        }}
+                      >
+                        {exposition?.heading?.trim() || festivalTitle}
+                      </h2>
+                      <p
+                        className="fest-sec2-body opacity-85 leading-[1.85] max-w-2xl whitespace-pre-line break-words [overflow-wrap:anywhere]"
+                        style={
+                          exposition?.bodyFont
+                            ? { fontFamily: resolveGoogleFontFamily(exposition.bodyFont, 'var(--fest-body-font)') }
+                            : undefined
+                        }
+                      >
+                        {exposition?.body?.trim() ||
+                          heroNarrative ||
+                          `${festivalTitle} brings together youth artistry, literary dialogue, stage performance, and live competition standings across every division.`}
+                      </p>
+
+                      {Array.isArray(exposition?.blocks) && exposition.blocks.length > 0 && (
+                        <div className={`mt-7 w-full grid grid-cols-1 gap-4 ${exposition.blocks.length >= 2 ? 'md:grid-cols-2' : ''}`}>
+                          {exposition.blocks.map(blk => (
+                            <div
+                              key={blk.id}
+                              {...getDeviceHideAttrs(blk)}
+                              data-resp-box="true"
+                              className="min-w-0 rounded-xl border border-white/10 p-5"
+                              style={{
+                                ...buildResponsiveBoxStyle(
+                                  {
+                                    positionMode: 'flow',
+                                    offsetX: blk.offsetX ?? 0,
+                                    offsetY: blk.offsetY ?? 0,
+                                    zIndex: blk.zIndex ?? 10,
+                                  },
+                                  blk.responsiveOverrides
+                                ),
+                                backgroundColor: blk.backgroundColor || 'rgba(255,255,255,0.04)',
+                                color: blk.textColor || effectiveText,
+                              }}
                             >
-                              {blk.heading}
-                            </h3>
-                          )}
-                          {blk.body && (
-                            <p
-                              className="font-editorial text-sm sm:text-base leading-relaxed opacity-90 whitespace-pre-line break-words [overflow-wrap:anywhere]"
-                              style={
-                                exposition?.bodyFont
-                                  ? { fontFamily: resolveGoogleFontFamily(exposition.bodyFont, 'var(--fest-body-font)') }
-                                  : undefined
-                              }
-                            >
-                              {blk.body}
-                            </p>
-                          )}
+                              {blk.heading && (
+                                <h3 className="text-base font-bold uppercase tracking-wide mb-1.5">
+                                  {blk.heading}
+                                </h3>
+                              )}
+                              {blk.body && (
+                                <p className="text-sm opacity-80 leading-relaxed whitespace-pre-line">
+                                  {blk.body}
+                                </p>
+                              )}
+                            </div>
+                          ))}
                         </div>
-                      ))}
+                      )}
                     </div>
-                  )}
+
+                    {sec2Align !== 'center' && (
+                      <div className="relative flex items-center justify-center">
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 260 260"
+                          className="pointer-events-none absolute w-[300px] h-[300px] sm:w-[360px] sm:h-[360px] opacity-[0.14] fest-spin-slow"
+                        >
+                          <circle cx="130" cy="130" r="120" fill="none" stroke="currentColor" strokeWidth="1" strokeDasharray="4 6" />
+                          <circle cx="130" cy="130" r="92" fill="none" stroke="currentColor" strokeWidth="0.9" strokeDasharray="2 8" />
+                          <circle cx="130" cy="130" r="64" fill="none" stroke="currentColor" strokeWidth="0.8" />
+                        </svg>
+                        <TornEdgeCard
+                          className="w-full max-w-md rounded-2xl bg-[#26221F] p-7 sm:p-8 shadow-2xl"
+                          strokeColor="rgba(244, 239, 230, 0.35)"
+                        >
+                          <div className="space-y-4">
+                            <span className="fest-kicker block">Festival Snapshot</span>
+                            <div className="grid grid-cols-2 gap-4">
+                              <div className="rounded-xl bg-black/25 p-4 border border-white/10">
+                                <p className="text-2xl sm:text-3xl font-extrabold tabular-nums text-[#F4EFE6]">
+                                  {competitions.length}
+                                </p>
+                                <p className="text-[11px] uppercase tracking-wider text-[#BDB4A6] mt-1">Competitions</p>
+                              </div>
+                              <div className="rounded-xl bg-black/25 p-4 border border-white/10">
+                                <p className="text-2xl sm:text-3xl font-extrabold tabular-nums" style={{ color: 'var(--fest-accent, #E6B450)' }}>
+                                  {publishedResults.length}
+                                </p>
+                                <p className="text-[11px] uppercase tracking-wider text-[#BDB4A6] mt-1">Results Live</p>
+                              </div>
+                              <div className="rounded-xl bg-black/25 p-4 border border-white/10">
+                                <p className="text-2xl sm:text-3xl font-extrabold tabular-nums text-[#F4EFE6]">
+                                  {teams.length}
+                                </p>
+                                <p className="text-[11px] uppercase tracking-wider text-[#BDB4A6] mt-1">Competing Teams</p>
+                              </div>
+                              <div className="rounded-xl bg-black/25 p-4 border border-white/10">
+                                <p className="text-2xl sm:text-3xl font-extrabold tabular-nums text-[#F4EFE6]">
+                                  {stages.length}
+                                </p>
+                                <p className="text-[11px] uppercase tracking-wider text-[#BDB4A6] mt-1">Active Stages</p>
+                              </div>
+                            </div>
+                          </div>
+                        </TornEdgeCard>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </section>
-          )}
+              </section>
+            );
+          })()}
 
           {/* AFTER-HERO ELEMENTOR BUILDER CONTAINERS */}
           <ElementorSectionRenderer
@@ -1245,174 +1156,146 @@ export default function FestivalPublicHomePage() {
             locale={activeLocale}
           />
 
-          {/* RESULTS & STANDINGS CONSOLE */}
+          {/* ========================================================= */}
+          {/* 3. WHO'S LEADING + FIND A RESULT (MIDNIGHT NAVY BAND)     */}
+          {/* ========================================================= */}
           {(showChampionship || showResults) && (() => {
             const champStyle = theme.sectionStyles?.championship;
             return (
-            <section
-              className="w-full console-dark-bg border-b border-black/40 py-10 sm:py-12"
-              style={{
-                color: champStyle?.textColor || 'var(--fest-section-heading, #FFF8EE)',
-                ...buildSectionSurfaceStyle(champStyle),
-              }}
-              id="team-championship"
-            >
-              <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
-                <div
-                  className="flex items-center justify-between mb-8 pb-4 border-b"
-                  style={{ borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.25)' }}
-                >
-                  <div>
-                    <span
-                      className="text-sm uppercase tracking-[0.2em] font-bold"
-                      style={{ color: champStyle?.accentColor || 'var(--fest-accent, #FDBF0F)' }}
-                    >
-                      {champStyle?.eyebrow?.trim() || t.ratifiedPortal}
-                    </span>
-                    <h2 className="font-cinematic-editorial text-lg sm:text-2xl font-bold mt-1 tracking-[0.12em] uppercase">
-                      {champStyle?.heading?.trim() || t.resultsAndStandings}
-                    </h2>
+              <section
+                className="w-full fest-editorial-navy border-b border-white/10 py-14 sm:py-20"
+                style={{
+                  color: champStyle?.textColor || 'var(--fest-section-heading, #F4EFE6)',
+                  ...buildSectionSurfaceStyle(champStyle),
+                }}
+                id="team-championship"
+              >
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                  <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
+                    <div>
+                      <span
+                        className="fest-kicker block mb-2"
+                        style={champStyle?.accentColor ? { color: champStyle.accentColor } : undefined}
+                      >
+                        {champStyle?.eyebrow?.trim() || t.ratifiedPortal}
+                      </span>
+                      <h2 className="text-3xl sm:text-4xl lg:text-[2.75rem] font-extrabold tracking-tight leading-tight">
+                        {champStyle?.heading?.trim() || "Who's leading"}
+                      </h2>
+                    </div>
+                    {showChampionship && showChampionshipPage && (
+                      <Link
+                        href={portalUrls.publicChampionship}
+                        className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] hover:opacity-80 transition-opacity"
+                        style={{ color: champStyle?.accentColor || 'var(--fest-accent, #E6B450)' }}
+                      >
+                        <span>{t.viewAllTeams}</span>
+                        <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                      </Link>
+                    )}
                   </div>
-                  <div className="hidden sm:flex items-center gap-2 text-[13px] opacity-80 font-medium">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
-                    <span>
-                      {t.officialLiveStanding} • {localizedTheme.year || localizedTheme.festivalStartDate?.slice(0, 4) || 'Live'}
-                    </span>
-                  </div>
-                </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-                  {/* House Championship Standings */}
-                  {showChampionship && (
-                    <div className={`${showResults ? 'lg:col-span-6' : 'lg:col-span-12'} flex flex-col gap-4`}>
-                      <div className="flex items-center justify-between mb-1">
-                        <h3 className="font-cinematic-editorial text-lg font-bold flex items-center gap-2 tracking-[0.1em] uppercase">
-                          <PublicIcon name="trophy" className="text-[var(--fest-accent,#FDBF0F)] text-[24px]" />
-                          <span>{t.houseStandings}</span>
-                        </h3>
-                        <Link
-                          href={portalUrls.publicChampionship}
-                          className="text-sm font-bold uppercase tracking-wider hover:underline"
-                          style={{ color: champStyle?.accentColor || 'var(--fest-accent, #FDBF0F)' }}
-                        >
-                          {t.viewAllTeams} &rarr;
-                        </Link>
-                      </div>
-
-                      {teamsSyncState === 'loading' ? (
-                        <div className="public-dynamic-card p-5 sm:p-6 rounded-lg bg-[rgba(var(--fest-primary-rgb,74,10,28),0.6)] border border-white/15 text-center">
-                          <p className="text-sm font-semibold">{t.loadingText}</p>
-                        </div>
-                      ) : teamsSyncState === 'error' ? (
-                        <div className="public-dynamic-card p-5 sm:p-6 rounded-lg bg-[rgba(var(--fest-primary-rgb,74,10,28),0.6)] border border-white/15 text-center">
-                          <p className="text-sm font-semibold">Championship standings are temporarily unavailable.</p>
-                        </div>
-                      ) : sortedTeams.length === 0 ? (
-                        <div className="public-dynamic-card p-5 sm:p-6 rounded-lg bg-[rgba(var(--fest-primary-rgb,74,10,28),0.6)] border border-white/15 text-center">
-                          <PublicIcon name="leaderboard" className="text-[var(--fest-accent,#FDBF0F)] text-[36px] mb-2 inline-block" />
-                          <h4 className="text-base font-bold">Championship Standings Awaiting Tabulation</h4>
-                        </div>
-                      ) : (
-                        sortedTeams.slice(0, 4).map((team, idx) => {
-                          const isLeader = idx === 0;
-                          const pct = maxTeamPoints > 0 ? Math.max(8, Math.round(((team.totalPoints || 0) / maxTeamPoints) * 100)) : 0;
-                          return (
-                            <div
-                              key={team.id}
-                              className={`public-dynamic-card p-3 sm:p-4 shadow-lg flex flex-col gap-2.5 ${
-                                isLeader ? 'border-2' : 'border'
-                              }`}
-                              style={{
-                                backgroundColor: champStyle?.cardBgColor || 'var(--fest-card, rgba(var(--fest-primary-rgb,74,10,28),0.85))',
-                                color: champStyle?.cardTextColor || 'var(--fest-card-text, #FFF8EE)',
-                                borderRadius: 'var(--fest-radius, 0.5rem)',
-                                borderColor: isLeader
-                                  ? champStyle?.accentColor || 'var(--fest-accent, #FDBF0F)'
-                                  : champStyle?.cardBorderColor || 'var(--fest-container-border, rgba(var(--fest-accent-rgb, 253, 191, 15), 0.3))',
-                              }}
-                            >
-                              <div className="flex items-center justify-between gap-3">
-                                <div className="flex min-w-0 items-center gap-3">
-                                  <div
-                                    className={`w-12 h-12 shrink-0 rounded-lg flex flex-col items-center justify-center font-bold ${
-                                      isLeader ? 'text-[var(--fest-on-accent,#1A080B)]' : 'bg-[var(--fest-surface,#1D0B0F)] text-[var(--fest-accent,#FDBF0F)] border border-white/20'
-                                    }`}
-                                    style={isLeader ? { backgroundColor: champStyle?.accentColor || 'var(--fest-accent, #FDBF0F)' } : undefined}
-                                  >
-                                    <span className="text-[10px] uppercase leading-none font-bold">{t.rankLabel}</span>
-                                    <span className="text-lg font-extrabold leading-none mt-1">
-                                      {String(idx + 1).padStart(2, '0')}
+                  <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)] gap-10 lg:gap-12 items-start">
+                    {/* Left: Sleek Leaderboard Rows */}
+                    {showChampionship && (
+                      <div className="space-y-5">
+                        {teamsSyncState === 'loading' ? (
+                          <div className="rounded-xl border border-white/10 bg-white/5 p-6 text-center text-sm opacity-75">
+                            {t.loadingText}
+                          </div>
+                        ) : teamsSyncState === 'error' ? (
+                          <div className="rounded-xl border border-white/10 bg-white/5 p-6 text-center text-sm opacity-75">
+                            Championship standings are temporarily unavailable.
+                          </div>
+                        ) : sortedTeams.length === 0 ? (
+                          <div className="rounded-xl border border-white/10 bg-white/5 p-8 text-center space-y-2">
+                            <Trophy className="w-8 h-8 mx-auto opacity-70" style={{ color: 'var(--fest-accent, #E6B450)' }} />
+                            <h3 className="text-base font-bold">Championship Standings Awaiting Tabulation</h3>
+                          </div>
+                        ) : (
+                          sortedTeams.slice(0, 4).map((team, idx) => {
+                            const isLeader = idx === 0;
+                            const pct = maxTeamPoints > 0 ? Math.max(8, Math.round(((team.totalPoints || 0) / maxTeamPoints) * 100)) : 0;
+                            return (
+                              <div
+                                key={team.id}
+                                className="border-b border-white/10 pb-4 last:border-b-0"
+                              >
+                                <div className="flex items-baseline justify-between gap-4 mb-2.5">
+                                  <div className="flex items-baseline gap-4 min-w-0">
+                                    <span
+                                      className="text-lg sm:text-xl font-extrabold tabular-nums shrink-0"
+                                      style={{ color: isLeader ? (champStyle?.accentColor || 'var(--fest-accent, #E6B450)') : 'rgba(244,239,230,0.45)' }}
+                                    >
+                                      {idx + 1}
+                                    </span>
+                                    <div className="min-w-0">
+                                      <h3 className="text-base sm:text-xl font-bold tracking-tight truncate">
+                                        {team.name}
+                                      </h3>
+                                      <p className="text-xs opacity-65 truncate">
+                                        {team.zone || team.code || 'House'}
+                                        {isLeader && leaderMargin > 0 ? ` · +${leaderMargin} pts ahead` : ''}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <div className="text-right shrink-0 tabular-nums">
+                                    <span
+                                      className="text-xl sm:text-2xl font-extrabold"
+                                      style={{ color: isLeader ? (champStyle?.accentColor || 'var(--fest-accent, #E6B450)') : '#F4EFE6' }}
+                                    >
+                                      {team.totalPoints || 0}
+                                    </span>
+                                    <span className="ml-1.5 text-[10px] uppercase tracking-wider opacity-60 font-semibold">
+                                      {t.pointsLabel}
                                     </span>
                                   </div>
-                                  <div className="min-w-0 flex-1">
-                                    <h4 className="truncate text-sm sm:text-lg font-bold">{team.name}</h4>
-                                    <p className="truncate text-xs opacity-75 mt-0.5 font-medium">
-                                      {team.zone || team.code || 'House'} {isLeader && leaderMargin > 0 ? `• +${leaderMargin} pts` : ''}
-                                    </p>
+                                </div>
+                                {maxTeamPoints > 0 && (
+                                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                                    <div
+                                      className="h-full rounded-full transition-all duration-500"
+                                      style={{
+                                        width: `${pct}%`,
+                                        backgroundColor: champStyle?.accentColor || 'var(--fest-accent, #E6B450)',
+                                        opacity: isLeader ? 1 : 0.65,
+                                      }}
+                                    />
                                   </div>
-                                </div>
-                                <div className="shrink-0 text-right tabular-nums">
-                                  <span
-                                    className="block text-xl sm:text-2xl leading-none font-extrabold"
-                                    style={{ color: isLeader ? (champStyle?.accentColor || 'var(--fest-accent, #FDBF0F)') : undefined }}
-                                  >
-                                    {team.totalPoints || 0}
-                                  </span>
-                                  <span className="block text-[10px] sm:text-xs opacity-75 uppercase tracking-wider font-bold">
-                                    {t.pointsLabel}
-                                  </span>
-                                </div>
+                                )}
                               </div>
-                              {maxTeamPoints > 0 && (
-                                <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/25">
-                                  <div
-                                    className="h-full rounded-full transition-all"
-                                    style={{
-                                      width: `${pct}%`,
-                                      backgroundColor: champStyle?.accentColor || 'var(--fest-accent, #FDBF0F)',
-                                      opacity: isLeader ? 1 : 0.72,
-                                    }}
-                                  />
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })
-                      )}
-                    </div>
-                  )}
-
-                  {/* Quick Competition Result Finder */}
-                  {showResults && (
-                    <div className={`${showChampionship ? 'lg:col-span-6' : 'lg:col-span-12'} flex flex-col`}>
-                      <div className="flex items-center justify-between mb-1">
-                        <h3 className="font-cinematic-editorial text-lg font-bold text-[#FFF8EE] flex items-center gap-2 tracking-[0.1em] uppercase">
-                          <PublicIcon name="manage_search" className="text-[var(--fest-accent,#FDBF0F)] text-[24px]" />
-                          <span>{t.quickResultFinder}</span>
-                        </h3>
-                        <span className="text-sm font-bold" style={{ color: 'var(--fest-accent, #FDBF0F)' }}>
-                          {t.instantTabulation}
-                        </span>
+                            );
+                          })
+                        )}
                       </div>
+                    )}
 
-                      <div
-                        className="public-dynamic-card bg-[rgba(var(--fest-primary-rgb,74,10,28),0.9)] text-[#FFF8EE] rounded-lg p-4 sm:p-5 border shadow-lg mt-1"
-                        style={{ borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35)' }}
+                    {/* Right: Torn-Edge Framed "Find a result" Widget */}
+                    {showResults && (
+                      <TornEdgeCard
+                        className="w-full rounded-lg p-5 sm:p-6 shadow-2xl"
+                        style={{
+                          backgroundColor: champStyle?.cardBgColor || '#151B30',
+                          color: champStyle?.cardTextColor || '#F4EFE6',
+                        }}
+                        strokeColor="rgba(244, 239, 230, 0.45)"
                       >
-                        <p className="text-[13px] text-[#FFF8EE]/90 mb-4">{t.finderHelp}</p>
+                        <div className="space-y-4">
+                          <div>
+                            <span
+                              className="fest-kicker block mb-1"
+                              style={champStyle?.accentColor ? { color: champStyle.accentColor } : undefined}
+                            >
+                              {t.instantTabulation}
+                            </span>
+                            <h3 className="text-lg font-bold tracking-tight">{t.quickResultFinder}</h3>
+                          </div>
 
-                        <form className="space-y-4" onSubmit={handleQuickSearch}>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <form className="space-y-3" onSubmit={handleQuickSearch}>
                             <div>
-                              <label
-                                className="block text-xs uppercase tracking-wider font-bold mb-1.5"
-                                style={{ color: 'var(--fest-accent, #FDBF0F)' }}
-                                htmlFor="finder-category"
-                              >
-                                {t.categoryDivision}
-                              </label>
+                              <label className="sr-only" htmlFor="finder-category">{t.categoryDivision}</label>
                               <select
-                                className="w-full bg-[var(--fest-surface,#1A080B)] border border-white/25 rounded px-3.5 py-3 text-sm font-body text-[#FFF8EE] font-medium focus:outline-none cursor-pointer"
+                                className="w-full rounded-md border border-white/15 bg-black/35 px-3 py-2.5 text-sm text-[#F4EFE6] focus:border-[var(--fest-accent,#E6B450)] focus:outline-none cursor-pointer"
                                 id="finder-category"
                                 value={finderCategory}
                                 onChange={e => {
@@ -1430,15 +1313,9 @@ export default function FestivalPublicHomePage() {
                             </div>
 
                             <div>
-                              <label
-                                className="block text-xs uppercase tracking-wider font-bold mb-1.5"
-                                style={{ color: 'var(--fest-accent, #FDBF0F)' }}
-                                htmlFor="finder-event"
-                              >
-                                {t.competitionEvent}
-                              </label>
+                              <label className="sr-only" htmlFor="finder-event">{t.competitionEvent}</label>
                               <select
-                                className="w-full bg-[var(--fest-surface,#1A080B)] border border-white/25 rounded px-3.5 py-3 text-sm font-body text-[#FFF8EE] font-medium focus:outline-none cursor-pointer"
+                                className="w-full rounded-md border border-white/15 bg-black/35 px-3 py-2.5 text-sm text-[#F4EFE6] focus:border-[var(--fest-accent,#E6B450)] focus:outline-none cursor-pointer"
                                 id="finder-event"
                                 value={finderEvent}
                                 onChange={e => setFinderEvent(e.target.value)}
@@ -1451,12 +1328,11 @@ export default function FestivalPublicHomePage() {
                                 ))}
                               </select>
                             </div>
-                          </div>
 
-                          <div className="flex gap-2 pt-1">
-                            <div className="relative flex-1">
+                            <div>
+                              <label className="sr-only" htmlFor="finder-input">{t.finderPlaceholder}</label>
                               <input
-                                className="w-full bg-[var(--fest-surface,#1A080B)] border border-white/25 rounded px-4 py-3 text-sm font-body text-[#FFF8EE] placeholder:text-[#FFF8EE]/50 focus:outline-none"
+                                className="w-full rounded-md border border-white/15 bg-black/35 px-3.5 py-2.5 text-sm text-[#F4EFE6] placeholder:text-white/40 focus:border-[var(--fest-accent,#E6B450)] focus:outline-none"
                                 id="finder-input"
                                 placeholder={t.finderPlaceholder}
                                 type="text"
@@ -1464,265 +1340,222 @@ export default function FestivalPublicHomePage() {
                                 onChange={e => setFinderInput(e.target.value)}
                               />
                             </div>
-                            <button
-                              className="px-5 sm:px-7 py-3 border rounded font-body text-sm font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-md cursor-pointer text-[var(--fest-on-accent,#1A080B)] whitespace-nowrap"
-                              style={{
-                                backgroundColor: 'var(--fest-accent, #FDBF0F)',
-                                borderColor: 'var(--fest-accent, #FDBF0F)',
-                              }}
-                              type="submit"
-                            >
-                              <PublicIcon name="search" className="text-[20px] text-[var(--fest-on-accent,#1A080B)]" />
-                              <span>{t.lookupButton}</span>
-                            </button>
-                          </div>
-                        </form>
 
-                        <div
-                          className="mt-4 sm:mt-5 p-3 sm:p-4 rounded bg-[var(--fest-surface,#1A080B)] border"
-                          style={{ borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35)' }}
-                          id="finder-preview"
-                        >
-                          {matchedRecord ? (
-                            <div>
-                              <div className="flex items-center justify-between pb-2 border-b border-white/10 mb-3">
-                                <span
-                                  className="text-xs uppercase font-bold tracking-wider"
-                                  style={{ color: 'var(--fest-accent, #FDBF0F)' }}
-                                >
-                                  {t.matchedRecord}
-                                </span>
-                                <span className="px-2.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-bold uppercase">
-                                  {t.publishedBadge}
-                                </span>
-                              </div>
-                              <div className="flex items-start justify-between gap-4">
-                                <div>
-                                  <h5 className="text-lg font-bold text-[#FFF8EE]">{matchedRecord.rank.candidateName}</h5>
-                                  <p className="text-[13px] text-[#FFF8EE]/90 mt-0.5 font-medium">
-                                    Chest #{matchedRecord.rank.bib} • {matchedRecord.rank.teamName} • {matchedRecord.result.categoryName}
-                                  </p>
-                                  <p className="text-sm font-semibold mt-1" style={{ color: 'var(--fest-accent, #FDBF0F)' }}>
+                            <button
+                              type="submit"
+                              className="w-full py-2.5 px-4 rounded-md text-xs font-extrabold uppercase tracking-[0.16em] inline-flex items-center justify-center gap-2 transition-opacity hover:opacity-90 cursor-pointer"
+                              style={{
+                                backgroundColor: 'var(--fest-secondary, #C63D2F)',
+                                color: '#FFFDF8',
+                              }}
+                            >
+                              <Search className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>{t.lookupButton}</span>
+                              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
+                          </form>
+
+                          <div className="rounded-md border border-white/10 bg-black/30 p-3.5" id="finder-preview">
+                            {matchedRecord ? (
+                              <div className="space-y-1.5">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--fest-accent, #E6B450)' }}>
                                     {matchedRecord.result.competitionName}
-                                  </p>
-                                </div>
-                                <div className="text-right shrink-0">
-                                  <span
-                                    className="inline-block px-3 py-1 text-[var(--fest-on-accent,#1A080B)] text-sm font-bold rounded shadow-sm"
-                                    style={{ backgroundColor: 'var(--fest-accent, #FDBF0F)' }}
-                                  >
-                                    {matchedRecord.rank.rank ? `${t.rankLabel} ${matchedRecord.rank.rank}` : 'Contestant'} • {t.gradeLabel} {matchedRecord.rank.grade || '—'}
+                                  </span>
+                                  <span className="rounded px-2 py-0.5 text-[10px] font-bold bg-white/10 text-[#F4EFE6]">
+                                    {matchedRecord.rank.rank ? `${t.rankLabel} ${matchedRecord.rank.rank}` : 'Contestant'} · {t.gradeLabel} {matchedRecord.rank.grade || '—'}
                                   </span>
                                 </div>
+                                <p className="text-sm font-bold text-[#F4EFE6]">{matchedRecord.rank.candidateName}</p>
+                                <p className="text-xs opacity-75">
+                                  Chest #{matchedRecord.rank.bib} · {matchedRecord.rank.teamName}
+                                </p>
                               </div>
-                            </div>
-                          ) : finderHasSearched && (finderInput.trim() || finderCategory !== 'all' || finderEvent !== 'all') ? (
-                            <div className="text-center py-4">
-                              <PublicIcon name="search_off" className="text-[var(--fest-accent,#FDBF0F)] text-[32px] block mb-1" />
-                              <p className="text-[13px] font-bold text-[#FFF8EE]">{t.noMatchingRecord}</p>
-                              <p className="text-xs text-[#FFF8EE]/70 mt-1">{t.noMatchingHint}</p>
-                            </div>
-                          ) : (
-                            <div className="text-center py-4">
-                              <PublicIcon name="manage_search" className="text-[var(--fest-accent,#FDBF0F)] text-[30px] block mb-1 opacity-60" />
-                              <p className="text-xs text-[#FFF8EE]/80 font-medium">{t.finderPrompt}</p>
-                            </div>
-                          )}
+                            ) : finderHasSearched && (finderInput.trim() || finderCategory !== 'all' || finderEvent !== 'all') ? (
+                              <p className="text-xs opacity-75 text-center">{t.noMatchingRecord}</p>
+                            ) : (
+                              <p className="text-xs opacity-65 text-center">{t.finderPrompt}</p>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    </div>
-                  )}
+                      </TornEdgeCard>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </section>
+              </section>
             );
           })()}
 
-          {/* LATEST RESULTS GAZETTE */}
+          {/* ========================================================= */}
+          {/* 4. LATEST PUBLISHED RESULTS (DARK EDITORIAL BAND)         */}
+          {/* ========================================================= */}
           {showResults && (() => {
             const resStyle = theme.sectionStyles?.results;
-            const resBgStyle = buildSectionSurfaceStyle(resStyle);
-            const resHeadingColor = resStyle?.textColor || 'var(--fest-on-accent, #1A080B)';
-            const resAccent = resStyle?.accentColor || 'var(--fest-primary, #4A0A1C)';
-            return (
-            <section
-              className="w-full border-b border-black/15 py-10 sm:py-12"
-              style={{
-                backgroundColor: 'var(--fest-accent, #FDBF0F)',
-                ...resBgStyle,
-              }}
-              id="results-directory"
-            >
-              <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
-                <div className="text-center max-w-3xl mx-auto mb-10">
-                  <div className="inline-flex items-center gap-2 mb-3">
-                    <span className="w-2 h-2 rounded-full animate-pulse" style={{ backgroundColor: resAccent }} />
-                    <span
-                      className="font-body text-xs uppercase tracking-[0.2em] font-extrabold bg-black/5 px-3.5 py-1 rounded border border-current/20"
-                      style={{ color: resHeadingColor }}
-                    >
-                      {resStyle?.eyebrow?.trim() || t.latestResultsEyebrow}
-                    </span>
-                    <span className="w-2 h-2 rounded-full animate-pulse" style={{ backgroundColor: resAccent }} />
-                  </div>
-                  <h2
-                    className="font-cinematic-editorial text-2xl sm:text-4xl font-extrabold tracking-[0.12em] uppercase"
-                    style={{ color: resHeadingColor }}
-                  >
-                    {resStyle?.heading?.trim() || t.latestResultsTitle}
-                  </h2>
-                  <div className="w-16 h-1 mx-auto my-3 rounded-full opacity-30" style={{ backgroundColor: resAccent }} />
-                  <p
-                    className="font-body text-sm sm:text-base font-medium leading-relaxed opacity-85"
-                    style={{ color: resStyle?.mutedTextColor || resHeadingColor }}
-                  >
-                    {resStyle?.subtitle?.trim() || t.latestResultsSubtitle}
-                  </p>
+            const customResBg = resStyle?.backgroundColor?.trim();
+            const isLegacyYellowRes = customResBg?.toUpperCase() === '#FDBF0F';
+            const effectiveResBg = isLegacyYellowRes ? undefined : resStyle;
+            const resHeadingColor = effectiveResBg?.textColor || 'var(--fest-section-heading, #F4EFE6)';
+            const resAccent = effectiveResBg?.accentColor || 'var(--fest-accent, #E6B450)';
 
-                  <div className="flex flex-wrap items-center justify-center gap-2 mt-6">
+            return (
+              <section
+                className="w-full fest-editorial-hero border-b border-white/10 py-14 sm:py-20"
+                style={{
+                  color: resHeadingColor,
+                  ...buildSectionSurfaceStyle(effectiveResBg),
+                }}
+                id="results-directory"
+              >
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                  <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8">
+                    <div>
+                      <span className="fest-kicker block mb-2" style={{ color: resAccent }}>
+                        {resStyle?.eyebrow?.trim() || t.latestResultsEyebrow}
+                      </span>
+                      <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight">
+                        {resStyle?.heading?.trim() || t.latestResultsTitle}
+                      </h2>
+                      <p className="mt-1.5 text-sm opacity-75 max-w-2xl">
+                        {resStyle?.subtitle?.trim() || t.latestResultsSubtitle}
+                      </p>
+                    </div>
+                    {showDirectory && showResultsPage && (
+                      <Link
+                        href={portalUrls.publicDirectory}
+                        className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] hover:opacity-80 transition-opacity shrink-0"
+                        style={{ color: resAccent }}
+                      >
+                        <span>{t.viewAllResults} ({publishedResults.length})</span>
+                        <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                      </Link>
+                    )}
+                  </div>
+
+                  {/* Division Filter Pills */}
+                  <div className="flex flex-wrap items-center gap-2 mb-8">
                     <button
                       type="button"
                       onClick={() => setActiveDivisionTab('ALL')}
-                      className={`px-4 py-1.5 rounded-full font-body text-xs uppercase tracking-wider transition-all cursor-pointer ${
+                      className={`px-3.5 py-1.5 rounded-full text-xs uppercase tracking-wider font-bold transition-colors cursor-pointer ${
                         activeDivisionTab === 'ALL'
-                          ? 'bg-[var(--fest-surface,#1A080B)] text-white font-bold shadow-sm'
-                          : 'bg-black/10 text-[var(--fest-on-accent,#1A080B)] hover:bg-[var(--fest-surface,#1A080B)] hover:text-white font-semibold'
+                          ? 'text-[#1E1B19]'
+                          : 'bg-white/5 text-white/75 border border-white/10 hover:bg-white/10'
                       }`}
+                      style={activeDivisionTab === 'ALL' ? { backgroundColor: resAccent } : undefined}
                     >
                       {t.allEventsTab}
                     </button>
-
                     {categories.map(cat => (
                       <button
                         key={cat.id}
                         type="button"
                         onClick={() => setActiveDivisionTab(cat.name)}
-                        className={`px-4 py-1.5 rounded-full font-body text-xs uppercase tracking-wider transition-all cursor-pointer ${
+                        className={`px-3.5 py-1.5 rounded-full text-xs uppercase tracking-wider font-bold transition-colors cursor-pointer ${
                           activeDivisionTab === cat.name
-                            ? 'bg-[var(--fest-surface,#1A080B)] text-white font-bold shadow-sm'
-                            : 'bg-black/10 text-[var(--fest-on-accent,#1A080B)] hover:bg-[var(--fest-surface,#1A080B)] hover:text-white font-semibold'
+                            ? 'text-[#1E1B19]'
+                            : 'bg-white/5 text-white/75 border border-white/10 hover:bg-white/10'
                         }`}
+                        style={activeDivisionTab === cat.name ? { backgroundColor: resAccent } : undefined}
                       >
                         {cat.name}
                       </button>
                     ))}
                   </div>
-                </div>
 
-                {resultsSyncState === 'loading' ? (
-                  <div className="max-w-md mx-auto text-center py-12 px-6 rounded-xl bg-black/10 border border-black/15">
-                    <p className="text-sm font-semibold text-[var(--fest-on-accent,#1A080B)]">{t.loadingText}</p>
-                  </div>
-                ) : filteredLatestResults.length === 0 ? (
-                  <div className="max-w-md mx-auto text-center py-12 px-6 rounded-xl bg-black/10 border border-black/15">
-                    <PublicIcon name="rate_review" className="text-[var(--fest-on-accent,#1A080B)] text-[40px] block mb-2" />
-                    <h4 className="text-lg font-bold text-[var(--fest-on-accent,#1A080B)]">{t.noResultsTitle}</h4>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-6xl mx-auto">
-                    {filteredLatestResults.slice(0, 6).map(res => {
-                      const podiumRanks = getPodiumResultRanks(res.ranks);
-                      return (
-                        <div
-                          key={res.id}
-                          className="public-dynamic-card text-[#FFF8EE] rounded-xl p-4 sm:p-5 border shadow-xl flex flex-col justify-between"
-                          style={{
-                            background: 'linear-gradient(145deg, var(--fest-primary, #4A0A1C) 0%, var(--fest-surface, #1F0D12) 100%)',
-                            borderColor: 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.35)',
-                          }}
-                        >
-                          <div>
-                            <div className="flex items-center justify-between pb-3 border-b border-white/15 mb-4">
-                              <span
-                                className="text-xs uppercase font-extrabold tracking-wider"
-                                style={{ color: 'var(--fest-accent, #FDBF0F)' }}
-                              >
-                                {res.categoryName} • #{res.competitionCode}
-                              </span>
-                              <span className="px-2.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-bold uppercase">
-                                {t.publishedBadge}
-                              </span>
-                            </div>
+                  {resultsSyncState === 'loading' ? (
+                    <div className="rounded-xl border border-white/10 bg-white/5 p-10 text-center text-sm opacity-75">
+                      {t.loadingText}
+                    </div>
+                  ) : resultsSyncState === 'error' ? (
+                    <div role="alert" className="rounded-xl border border-red-500/35 bg-red-950/30 p-8 text-center text-sm text-red-200">
+                      Unable to synchronize published results live.
+                    </div>
+                  ) : filteredLatestResults.length === 0 ? (
+                    <div className="rounded-xl border border-white/10 bg-white/5 p-10 text-center">
+                      <h3 className="text-base font-bold opacity-85">{t.noResultsTitle}</h3>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                      {filteredLatestResults.slice(0, 6).map(res => {
+                        const podiumRanks = getPodiumResultRanks(res.ranks);
+                        return (
+                          <article
+                            key={res.id}
+                            className="fest-editorial-card rounded-xl p-5 flex flex-col justify-between transition-colors hover:border-white/25"
+                            style={{
+                              backgroundColor: effectiveResBg?.cardBgColor || '#25211E',
+                              borderColor: effectiveResBg?.cardBorderColor || 'rgba(255, 255, 255, 0.1)',
+                            }}
+                          >
+                            <div>
+                              <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-white/10">
+                                <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: resAccent }}>
+                                  {res.categoryName} · #{res.competitionCode}
+                                </span>
+                                <span className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold uppercase bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
+                                  {t.publishedBadge}
+                                </span>
+                              </div>
+                              <h3 className="text-lg font-bold tracking-tight mb-3">{res.competitionName}</h3>
 
-                            <h3 className="font-cinematic-editorial text-lg font-bold text-[#FFF8EE] mb-2 tracking-[0.08em] uppercase">
-                              {res.competitionName}
-                            </h3>
-
-                            <div className="space-y-2 mt-3">
-                              {podiumRanks.map(rk => (
-                                <div
-                                  key={rk.registrationId}
-                                  className="flex items-center justify-between p-2 rounded bg-[rgba(var(--fest-surface-rgb,26,8,11),0.8)] border border-white/10"
-                                >
-                                  <div className="flex items-center gap-2.5 min-w-0">
-                                    <span
-                                      className={`w-6 h-6 rounded-full font-bold text-xs flex items-center justify-center shrink-0 ${
-                                        rk.rank === 1 ? 'text-[var(--fest-on-accent,#1A080B)]' : rk.rank === 2 ? 'bg-[#D8C8B7] text-[var(--fest-on-accent,#1A080B)]' : 'bg-white/15 text-white'
-                                      }`}
-                                      style={rk.rank === 1 ? { backgroundColor: 'var(--fest-accent, #FDBF0F)' } : undefined}
-                                    >
-                                      {rk.rank}
-                                    </span>
-                                    <div className="min-w-0">
-                                      <h4 className="text-[13px] font-bold text-[#FFF8EE] truncate">{rk.candidateName}</h4>
-                                      <p className="text-xs text-[#FFF8EE]/80 truncate">
-                                        Chest #{rk.bib} • {rk.teamName}
-                                      </p>
+                              <div className="space-y-2">
+                                {podiumRanks.map(rk => (
+                                  <div
+                                    key={rk.registrationId}
+                                    className="flex items-center justify-between gap-3 rounded-lg bg-black/25 px-3 py-2 border border-white/5"
+                                  >
+                                    <div className="flex items-center gap-2.5 min-w-0">
+                                      <span
+                                        className={`w-6 h-6 rounded-md text-xs font-extrabold flex items-center justify-center shrink-0 ${
+                                          rk.rank === 1 ? 'text-[#1E1B19]' : 'bg-white/10 text-[#F4EFE6]'
+                                        }`}
+                                        style={rk.rank === 1 ? { backgroundColor: resAccent } : undefined}
+                                      >
+                                        {rk.rank}
+                                      </span>
+                                      <div className="min-w-0">
+                                        <p className="text-xs font-bold truncate">{rk.candidateName}</p>
+                                        <p className="text-[11px] opacity-65 truncate">
+                                          Chest #{rk.bib} · {rk.teamName}
+                                        </p>
+                                      </div>
                                     </div>
-                                  </div>
-                                  <div className="text-right shrink-0 pl-2">
                                     <span
-                                      className="text-xs font-bold block"
-                                      style={rk.rank === 1 ? { color: 'var(--fest-accent, #FDBF0F)' } : undefined}
+                                      className="text-xs font-bold shrink-0"
+                                      style={rk.rank === 1 ? { color: resAccent } : undefined}
                                     >
                                       {t.gradeLabel} {rk.grade || '—'}
                                     </span>
-                                    <span className="text-[11px] text-[#FFF8EE]/70 font-medium">
-                                      {t.rankLabel} {rk.rank}
-                                    </span>
                                   </div>
-                                </div>
-                              ))}
+                                ))}
+                              </div>
                             </div>
-                          </div>
 
-                          <div className="mt-6 pt-4 border-t border-white/15 flex flex-wrap items-center justify-between gap-3">
-                            <span className="text-[11px] text-[#FFF8EE]/70">
-                              {res.publishedDate ? `${t.publishedLabel}: ${res.publishedDate}` : t.publishedBadge}
-                            </span>
-                            <div className="flex items-center gap-4">
-                              {showPosters && <PosterDownloadDialog result={res} theme={localizedTheme} />}
-                              <Link
-                                href={`${portalUrls.publicCompetition}/${res.competitionId}`}
-                                className="text-xs font-bold hover:text-white flex items-center gap-1 group transition-colors"
-                                style={{ color: 'var(--fest-accent, #FDBF0F)' }}
-                              >
-                                <span>{t.fullResultLabel}</span>
-                                <PublicIcon name="arrow_forward" className="text-[16px]" />
-                              </Link>
+                            <div className="mt-4 pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
+                              <span className="text-[11px] opacity-60">
+                                {res.publishedDate ? `${t.publishedLabel}: ${res.publishedDate}` : t.publishedBadge}
+                              </span>
+                              <div className="flex items-center gap-3">
+                                {showPosters && <PosterDownloadDialog result={res} theme={localizedTheme} />}
+                                {showResultsPage && (
+                                  <Link
+                                    href={`${portalUrls.publicCompetition}/${res.competitionId}`}
+                                    className="text-xs font-bold hover:opacity-80 inline-flex items-center gap-1 transition-opacity"
+                                    style={{ color: resAccent }}
+                                  >
+                                    <span>{t.fullResultLabel}</span>
+                                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                                  </Link>
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {showDirectory && (
-                  <div className="text-center mt-10">
-                    <Link
-                      className="inline-flex items-center justify-center gap-2 px-6 sm:px-8 py-3.5 rounded bg-[var(--fest-surface,#1A080B)] hover:bg-black text-white border-2 border-[var(--fest-surface,#1A080B)] font-body text-xs sm:text-sm font-bold uppercase tracking-wider shadow-lg transition-colors cursor-pointer max-w-full"
-                      href={portalUrls.publicDirectory}
-                    >
-                      <PublicIcon name="menu_book" className="text-[20px] shrink-0" />
-                      <span className="whitespace-nowrap">
-                        {t.viewAllResults} ({publishedResults.length})
-                      </span>
-                    </Link>
-                  </div>
-                )}
-              </div>
-            </section>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </section>
             );
           })()}
 
@@ -1733,143 +1566,82 @@ export default function FestivalPublicHomePage() {
             locale={activeLocale}
           />
 
-          {/* ORDERED DYNAMIC FEATURE SECTIONS (SCHEDULE / STAGES / TOP SCORERS / POSTERS & GALLERY) */}
+          {/* ========================================================= */}
+          {/* 5. ORDERED DYNAMIC FEATURE SECTIONS                       */}
+          {/* ========================================================= */}
           {(() => {
-            const defaultOrder = ['schedule', 'stages', 'topScorers', 'gallery'] as const;
+            const defaultOrder = ['stages', 'schedule', 'topScorers', 'gallery'] as const;
             const customOrder = (theme.sectionOrder || []).filter((k): k is 'schedule' | 'stages' | 'topScorers' | 'gallery' =>
               (defaultOrder as readonly string[]).includes(k)
             );
             const orderedKeys = [...customOrder, ...defaultOrder.filter(k => !customOrder.includes(k))];
 
             return orderedKeys.map(sectionKey => {
-              if (sectionKey === 'schedule') {
-                if (!showSchedule || upcomingSchedules.length === 0) return null;
-                const sStyle = theme.sectionStyles?.schedule;
-                return (
-                  <section
-                    key="schedule"
-                    className="w-full bg-[var(--fest-surface,#15080C)] border-b border-white/10 py-10 sm:py-12"
-                    style={{
-                      color: sStyle?.textColor || 'var(--fest-section-heading, #FFF8EE)',
-                      ...buildSectionSurfaceStyle(sStyle),
-                    }}
-                  >
-                    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
-                      <div className="mb-7">
-                        {sStyle?.eyebrow && (
-                          <span
-                            className="block text-[11px] font-bold uppercase tracking-[0.2em] mb-1"
-                            style={{ color: sStyle.accentColor || 'var(--fest-accent, #FDBF0F)' }}
-                          >
-                            {sStyle.eyebrow}
-                          </span>
-                        )}
-                        <h2 className="font-cinematic-editorial text-xl sm:text-2xl font-bold uppercase tracking-wider">
-                          {sStyle?.heading?.trim() || t.scheduleSectionTitle}
-                        </h2>
-                        <p
-                          className="mt-1 text-xs sm:text-sm opacity-75"
-                          style={sStyle?.mutedTextColor ? { color: sStyle.mutedTextColor } : undefined}
-                        >
-                          {sStyle?.subtitle?.trim() || t.scheduleSectionSubtitle}
-                        </p>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {upcomingSchedules.map(slot => (
-                          <div
-                            key={slot.id}
-                            className="public-dynamic-card border p-4 space-y-2"
-                            style={{
-                              backgroundColor: sStyle?.cardBgColor || 'rgba(255,255,255,0.05)',
-                              color: sStyle?.cardTextColor || 'var(--fest-card-text, #FFF8EE)',
-                              borderColor: sStyle?.cardBorderColor || 'var(--fest-container-border, rgba(255,255,255,0.15))',
-                              borderRadius: 'var(--fest-radius, 0.75rem)',
-                            }}
-                          >
-                            <div className="flex items-center justify-between gap-2 text-xs">
-                              <span
-                                className="font-bold uppercase tracking-wider"
-                                style={{ color: sStyle?.accentColor || 'var(--fest-accent, #FDBF0F)' }}
-                              >
-                                {slot.stageName}
-                              </span>
-                              <span className="rounded px-2 py-0.5 text-[10px] font-bold uppercase bg-white/10">
-                                {slot.status}
-                              </span>
-                            </div>
-                            <h3 className="text-sm font-bold">{slot.competitionName}</h3>
-                            <p className="text-xs opacity-75">
-                              {slot.categoryName} • {slot.date} {slot.startTime}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </section>
-                );
-              }
-
               if (sectionKey === 'stages') {
                 if (!showStages || stages.length === 0) return null;
                 const stStyle = theme.sectionStyles?.stages;
+                const stAccent = stStyle?.accentColor || 'var(--fest-accent, #E6B450)';
                 return (
                   <section
                     key="stages"
-                    className="w-full bg-[var(--fest-primary,#2B0F13)] border-b border-white/10 py-10 sm:py-14"
+                    className="w-full fest-editorial-crimson border-b border-white/10 py-14 sm:py-20"
                     style={{
-                      color: stStyle?.textColor || 'var(--fest-section-heading, #FFF8EE)',
+                      color: stStyle?.textColor || 'var(--fest-section-heading, #F4EFE6)',
                       ...buildSectionSurfaceStyle(stStyle),
                     }}
                     id="stages"
                   >
-                    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
-                      <div className="mb-8 max-w-2xl">
-                        <span
-                          className="inline-block rounded-full border px-3 py-1 text-[11px] font-bold uppercase tracking-[0.2em] mb-2"
-                          style={{
-                            borderColor: stStyle?.accentColor || 'var(--fest-accent, #FDBF0F)',
-                            color: stStyle?.accentColor || 'var(--fest-accent, #FDBF0F)',
-                          }}
-                        >
-                          {stStyle?.eyebrow?.trim() || 'Festival Venues'}
-                        </span>
-                        <h2 className="font-cinematic-editorial text-2xl sm:text-3xl font-extrabold uppercase tracking-wide">
-                          {stStyle?.heading?.trim() || 'Themed Stages'}
-                        </h2>
-                        {stStyle?.subtitle?.trim() && (
-                          <p
-                            className="mt-1.5 text-xs sm:text-sm opacity-80"
-                            style={stStyle?.mutedTextColor ? { color: stStyle.mutedTextColor } : undefined}
+                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+                        <div className="max-w-2xl">
+                          <span
+                            className="fest-torn-chip inline-block border px-3 py-1 text-[11px] font-bold uppercase tracking-[0.2em] mb-3"
+                            style={{
+                              borderColor: stAccent,
+                              color: stAccent,
+                              backgroundColor: 'rgba(0,0,0,0.2)',
+                            }}
                           >
-                            {stStyle.subtitle.trim()}
-                          </p>
+                            {stStyle?.eyebrow?.trim() || 'Festival Venues'}
+                          </span>
+                          <h2 className="text-3xl sm:text-4xl lg:text-[2.75rem] font-extrabold tracking-tight">
+                            {stStyle?.heading?.trim() || 'Themed Stages'}
+                          </h2>
+                          {stStyle?.subtitle?.trim() && (
+                            <p className="mt-2 text-sm opacity-80">{stStyle.subtitle.trim()}</p>
+                          )}
+                        </div>
+                        {showSchedulePage && (
+                          <Link
+                            href={portalUrls.publicSchedule}
+                            className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] hover:opacity-80 shrink-0"
+                            style={{ color: stAccent }}
+                          >
+                            <span>{t.navSchedule}</span>
+                            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                          </Link>
                         )}
                       </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-8">
                         {stages.map((stage, idx) => {
                           const detail = theme.stageDescriptions?.[stage.id];
                           return (
                             <div
                               key={stage.id}
-                              className="public-dynamic-card border p-5 flex items-start gap-4 transition-colors"
-                              style={{
-                                backgroundColor: stStyle?.cardBgColor || 'rgba(0,0,0,0.28)',
-                                color: stStyle?.cardTextColor || 'var(--fest-card-text, #FFF8EE)',
-                                borderColor: stStyle?.cardBorderColor || 'var(--fest-container-border, rgba(253,191,15,0.28))',
-                                borderRadius: 'var(--fest-radius, 0.75rem)',
-                              }}
+                              className="flex items-start gap-5 border-b border-white/10 pb-6"
                             >
                               <span
-                                className="text-2xl sm:text-3xl font-black tabular-nums leading-none shrink-0"
-                                style={{ color: stStyle?.accentColor || 'var(--fest-accent, #FDBF0F)' }}
+                                className="text-3xl sm:text-4xl font-extrabold tabular-nums leading-none shrink-0"
+                                style={{ color: stAccent }}
                               >
                                 {String(idx + 1).padStart(2, '0')}
                               </span>
-                              <div className="min-w-0 space-y-1">
+                              <div className="min-w-0 space-y-1.5">
                                 <div className="flex flex-wrap items-baseline gap-2">
-                                  <h3 className="text-base sm:text-lg font-extrabold tracking-wide">{stage.name}</h3>
+                                  <h3 className="text-lg sm:text-xl font-bold tracking-tight">{stage.name}</h3>
                                   {detail?.subtitle && (
-                                    <span className="text-xs font-semibold uppercase tracking-wider opacity-70">
+                                    <span className="text-xs font-medium uppercase tracking-wider opacity-70">
                                       · {detail.subtitle}
                                     </span>
                                   )}
@@ -1878,7 +1650,7 @@ export default function FestivalPublicHomePage() {
                                   <p className="text-xs opacity-70">{stage.venue}</p>
                                 )}
                                 {detail?.description && (
-                                  <p className="text-xs sm:text-sm opacity-80 leading-relaxed whitespace-pre-line">
+                                  <p className="text-sm opacity-80 leading-relaxed whitespace-pre-line">
                                     {detail.description}
                                   </p>
                                 )}
@@ -1892,35 +1664,100 @@ export default function FestivalPublicHomePage() {
                 );
               }
 
+              if (sectionKey === 'schedule') {
+                if (!showSchedule || upcomingSchedules.length === 0) return null;
+                const sStyle = theme.sectionStyles?.schedule;
+                const sAccent = sStyle?.accentColor || 'var(--fest-accent, #E6B450)';
+                return (
+                  <section
+                    key="schedule"
+                    className="relative w-full fest-editorial-forest border-b border-white/10 py-14 sm:py-20"
+                    style={{
+                      color: sStyle?.textColor || 'var(--fest-section-heading, #F4EFE6)',
+                      ...buildSectionSurfaceStyle(sStyle),
+                    }}
+                  >
+                    <div aria-hidden="true" className="fest-paper-grain pointer-events-none absolute inset-0 opacity-60" />
+                    <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                      <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
+                        <div>
+                          <span className="fest-kicker block mb-2" style={{ color: sAccent }}>
+                            {sStyle?.eyebrow?.trim() || 'On Air & Timetable'}
+                          </span>
+                          <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight">
+                            {sStyle?.heading?.trim() || t.scheduleSectionTitle}
+                          </h2>
+                          <p className="mt-1.5 text-sm opacity-75">
+                            {sStyle?.subtitle?.trim() || t.scheduleSectionSubtitle}
+                          </p>
+                        </div>
+                        {showSchedulePage && (
+                          <Link
+                            href={portalUrls.publicSchedule}
+                            className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] hover:opacity-80 shrink-0"
+                            style={{ color: sAccent }}
+                          >
+                            <span>Full Programme</span>
+                            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                          </Link>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {upcomingSchedules.map(slot => (
+                          <div
+                            key={slot.id}
+                            className="fest-editorial-card rounded-xl p-4 space-y-2"
+                            style={{
+                              backgroundColor: sStyle?.cardBgColor || '#212B25',
+                              borderColor: sStyle?.cardBorderColor || 'rgba(255,255,255,0.12)',
+                            }}
+                          >
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                              <span className="font-bold uppercase tracking-wider" style={{ color: sAccent }}>
+                                {slot.stageName}
+                              </span>
+                              <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                                slot.status === 'LIVE'
+                                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                                  : 'bg-white/10 text-white/80'
+                              }`}>
+                                {slot.status}
+                              </span>
+                            </div>
+                            <h3 className="text-sm font-bold">{slot.competitionName}</h3>
+                            <p className="text-xs opacity-75">
+                              {slot.categoryName} · {slot.date} {slot.startTime}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </section>
+                );
+              }
+
               if (sectionKey === 'topScorers') {
                 if (!showTopScorers || topScorers.length === 0) return null;
                 const tsStyle = theme.sectionStyles?.topScorers;
+                const tsAccent = tsStyle?.accentColor || 'var(--fest-accent, #E6B450)';
                 return (
                   <section
                     key="topScorers"
-                    className="w-full bg-[var(--fest-card,#1C0B10)] border-b border-white/10 py-10 sm:py-12"
+                    className="w-full bg-[#191D26] border-b border-white/10 py-14 sm:py-20"
                     style={{
-                      color: tsStyle?.textColor || 'var(--fest-section-heading, #FFF8EE)',
+                      color: tsStyle?.textColor || 'var(--fest-section-heading, #F4EFE6)',
                       ...buildSectionSurfaceStyle(tsStyle),
                     }}
                   >
-                    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
-                      <div className="mb-7">
-                        {tsStyle?.eyebrow && (
-                          <span
-                            className="block text-[11px] font-bold uppercase tracking-[0.2em] mb-1"
-                            style={{ color: tsStyle.accentColor || 'var(--fest-accent, #FDBF0F)' }}
-                          >
-                            {tsStyle.eyebrow}
-                          </span>
-                        )}
-                        <h2 className="font-cinematic-editorial text-xl sm:text-2xl font-bold uppercase tracking-wider">
+                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                      <div className="mb-8">
+                        <span className="fest-kicker block mb-2" style={{ color: tsAccent }}>
+                          {tsStyle?.eyebrow?.trim() || 'Individual Honours'}
+                        </span>
+                        <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight">
                           {tsStyle?.heading?.trim() || t.topScorersSectionTitle}
                         </h2>
-                        <p
-                          className="mt-1 text-xs sm:text-sm opacity-75"
-                          style={tsStyle?.mutedTextColor ? { color: tsStyle.mutedTextColor } : undefined}
-                        >
+                        <p className="mt-1.5 text-sm opacity-75">
                           {tsStyle?.subtitle?.trim() || t.topScorersSectionSubtitle}
                         </p>
                       </div>
@@ -1928,36 +1765,31 @@ export default function FestivalPublicHomePage() {
                         {topScorers.map((entry, idx) => (
                           <div
                             key={entry.participantId || `${entry.bib}-${idx}`}
-                            className="public-dynamic-card border p-4 flex items-center justify-between gap-3"
+                            className="fest-editorial-card rounded-xl p-4 flex items-center justify-between gap-3"
                             style={{
-                              backgroundColor: tsStyle?.cardBgColor || 'rgba(0,0,0,0.35)',
-                              color: tsStyle?.cardTextColor || 'var(--fest-card-text, #FFF8EE)',
-                              borderColor: tsStyle?.cardBorderColor || 'var(--fest-container-border, rgba(255,255,255,0.15))',
-                              borderRadius: 'var(--fest-radius, 0.75rem)',
+                              backgroundColor: tsStyle?.cardBgColor || '#222733',
+                              borderColor: tsStyle?.cardBorderColor || 'rgba(255,255,255,0.12)',
                             }}
                           >
                             <div className="flex items-center gap-3 min-w-0">
                               <span
-                                className="h-9 w-9 rounded-full flex items-center justify-center font-extrabold text-xs text-[var(--fest-on-accent,#1A080B)] shrink-0"
-                                style={{ backgroundColor: tsStyle?.accentColor || 'var(--fest-accent, #FDBF0F)' }}
+                                className="h-9 w-9 rounded-full flex items-center justify-center font-extrabold text-xs text-[#1E1B19] shrink-0"
+                                style={{ backgroundColor: tsAccent }}
                               >
                                 #{idx + 1}
                               </span>
                               <div className="min-w-0">
                                 <h3 className="text-sm font-bold truncate">{entry.name}</h3>
-                                <p className="text-xs opacity-75 truncate">
-                                  {entry.bib} • {entry.teamName}
+                                <p className="text-xs opacity-70 truncate">
+                                  {entry.bib} · {entry.teamName}
                                 </p>
                               </div>
                             </div>
                             <div className="text-right shrink-0 tabular-nums">
-                              <p
-                                className="text-lg font-extrabold"
-                                style={{ color: tsStyle?.accentColor || 'var(--fest-accent, #FDBF0F)' }}
-                              >
+                              <p className="text-lg font-extrabold" style={{ color: tsAccent }}>
                                 {entry.totalPoints}
                               </p>
-                              <p className="text-[10px] uppercase opacity-65">{t.pointsLabel}</p>
+                              <p className="text-[10px] uppercase opacity-60">{t.pointsLabel}</p>
                             </div>
                           </div>
                         ))}
@@ -1970,113 +1802,97 @@ export default function FestivalPublicHomePage() {
               if (sectionKey === 'gallery') {
                 if (!showPosters && !showGallery) return null;
                 const galStyle = theme.sectionStyles?.gallery;
-                const useMasonry = showGallery && theme.galleryLayout === 'masonry' && masonryPhotos.length > 0;
+                const galAccent = galStyle?.accentColor || 'var(--fest-accent, #E6B450)';
+                const hasPhotos = showGallery && galleryPreviewPhotos.length > 0;
                 return (
                   <section
                     key="gallery"
-                    className="w-full bg-[var(--fest-footer,#12060A)] border-b border-white/10 py-10 sm:py-12"
+                    className="w-full fest-editorial-umber border-b border-white/10 py-14 sm:py-20"
                     style={{
-                      color: galStyle?.textColor || 'var(--fest-section-heading, #FFF8EE)',
+                      color: galStyle?.textColor || 'var(--fest-section-heading, #F4EFE6)',
                       ...buildSectionSurfaceStyle(galStyle),
                     }}
                   >
-                    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-                      {useMasonry && (
+                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+                      {hasPhotos && (
                         <div>
-                          <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
+                          <div className="flex flex-wrap items-end justify-between gap-4 mb-7">
                             <div>
-                              <span
-                                className="block text-[11px] font-bold uppercase tracking-[0.2em] mb-1"
-                                style={{ color: galStyle?.accentColor || 'var(--fest-accent, #FDBF0F)' }}
-                              >
-                                {galStyle?.eyebrow?.trim() || 'From The Ground'}
+                              <span className="fest-kicker block mb-2" style={{ color: galAccent }}>
+                                {galStyle?.eyebrow?.trim() || 'From the Ground'}
                               </span>
-                              <h2 className="font-cinematic-editorial text-xl sm:text-2xl font-bold uppercase tracking-wider">
+                              <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight">
                                 {galStyle?.heading?.trim() || t.gallerySectionTitle}
                               </h2>
                             </div>
-                            <Link
-                              href={portalUrls.publicGallery}
-                              className="text-xs font-bold uppercase tracking-wider hover:underline"
-                              style={{ color: galStyle?.accentColor || 'var(--fest-accent, #FDBF0F)' }}
-                            >
-                              {t.openPhotoGallery} &rarr;
-                            </Link>
-                          </div>
-                          <div className="columns-2 gap-3 sm:columns-3 lg:columns-4">
-                            {masonryPhotos.map(img => (
+                            {showGalleryPage && (
                               <Link
-                                key={img.id}
                                 href={portalUrls.publicGallery}
-                                className="group relative mb-3 block overflow-hidden border transition-colors break-inside-avoid"
-                                style={{
-                                  borderColor: galStyle?.cardBorderColor || 'var(--fest-container-border, rgba(255,255,255,0.16))',
-                                  borderRadius: 'var(--fest-radius, 0.375rem)',
-                                }}
+                                className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] hover:opacity-80"
+                                style={{ color: galAccent }}
                               >
-                                <img
-                                  src={img.imageUrl}
-                                  alt={img.altText || img.title || 'Festival moment'}
-                                  className="w-full h-auto object-cover transition-transform duration-300 group-hover:scale-[1.04]"
-                                />
+                                <span>{t.openPhotoGallery}</span>
+                                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                               </Link>
-                            ))}
+                            )}
+                          </div>
+                          <div className={theme.galleryLayout === 'masonry' ? 'columns-2 gap-3 sm:columns-3 lg:columns-4' : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3'}>
+                            {galleryPreviewPhotos.map(img =>
+                              showGalleryPage ? (
+                                <Link
+                                  key={img.id}
+                                  href={portalUrls.publicGallery}
+                                  className={`group relative block overflow-hidden rounded-sm border border-white/15 hover:border-[var(--fest-accent,#E6B450)] transition-colors ${
+                                    theme.galleryLayout === 'masonry' ? 'mb-3 break-inside-avoid' : 'aspect-video'
+                                  }`}
+                                >
+                                  <img
+                                    src={img.imageUrl}
+                                    alt={img.altText || img.title || 'Festival moment'}
+                                    className={`w-full object-cover transition-transform duration-300 group-hover:scale-[1.03] ${
+                                      theme.galleryLayout === 'masonry' ? 'h-auto' : 'h-full'
+                                    }`}
+                                  />
+                                </Link>
+                              ) : (
+                                <div
+                                  key={img.id}
+                                  className={`relative block overflow-hidden rounded-sm border border-white/15 ${
+                                    theme.galleryLayout === 'masonry' ? 'mb-3 break-inside-avoid' : 'aspect-video'
+                                  }`}
+                                >
+                                  <img
+                                    src={img.imageUrl}
+                                    alt={img.altText || img.title || 'Festival moment'}
+                                    className={`w-full object-cover ${
+                                      theme.galleryLayout === 'masonry' ? 'h-auto' : 'h-full'
+                                    }`}
+                                  />
+                                </div>
+                              )
+                            )}
                           </div>
                         </div>
                       )}
 
-                      {(showPosters || (showGallery && !useMasonry)) && (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                          {showPosters && (
-                            <div
-                              className="public-dynamic-card border p-6 flex flex-col justify-between gap-4"
-                              style={{
-                                backgroundColor: galStyle?.cardBgColor || 'rgba(255,255,255,0.05)',
-                                color: galStyle?.cardTextColor || 'var(--fest-card-text, #FFF8EE)',
-                                borderColor: galStyle?.cardBorderColor || 'var(--fest-container-border, rgba(255,255,255,0.15))',
-                                borderRadius: 'var(--fest-radius, 0.75rem)',
-                              }}
+                      {showGallery && !hasPhotos && (
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-white/10 bg-black/25 p-6">
+                          <div>
+                            <span className="fest-kicker block mb-1" style={{ color: galAccent }}>
+                              From the Ground
+                            </span>
+                            <h3 className="text-xl font-bold">{t.gallerySectionTitle}</h3>
+                            <p className="mt-1 text-sm opacity-75">{t.gallerySectionSubtitle}</p>
+                          </div>
+                          {showGalleryPage && (
+                            <Link
+                              href={portalUrls.publicGallery}
+                              className="inline-flex items-center gap-2 rounded-lg border px-4 py-2.5 text-xs font-bold uppercase tracking-wider hover:bg-white/10 shrink-0"
+                              style={{ borderColor: galAccent, color: galAccent }}
                             >
-                              <div>
-                                <h3 className="text-lg font-bold uppercase tracking-wide">{t.postersSectionTitle}</h3>
-                                <p className="mt-1 text-xs sm:text-sm opacity-75">{t.postersSectionSubtitle}</p>
-                              </div>
-                              <div>
-                                <Link
-                                  href={portalUrls.publicPosters}
-                                  className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold uppercase tracking-wider text-[var(--fest-on-accent,#1A080B)]"
-                                  style={{ backgroundColor: galStyle?.accentColor || 'var(--fest-accent, #FDBF0F)' }}
-                                >
-                                  <span>{t.openPostersGallery}</span>
-                                </Link>
-                              </div>
-                            </div>
-                          )}
-
-                          {showGallery && !useMasonry && (
-                            <div
-                              className="public-dynamic-card border p-6 flex flex-col justify-between gap-4"
-                              style={{
-                                backgroundColor: galStyle?.cardBgColor || 'rgba(255,255,255,0.05)',
-                                color: galStyle?.cardTextColor || 'var(--fest-card-text, #FFF8EE)',
-                                borderColor: galStyle?.cardBorderColor || 'var(--fest-container-border, rgba(255,255,255,0.15))',
-                                borderRadius: 'var(--fest-radius, 0.75rem)',
-                              }}
-                            >
-                              <div>
-                                <h3 className="text-lg font-bold uppercase tracking-wide">{t.gallerySectionTitle}</h3>
-                                <p className="mt-1 text-xs sm:text-sm opacity-75">{t.gallerySectionSubtitle}</p>
-                              </div>
-                              <div>
-                                <Link
-                                  href={portalUrls.publicGallery}
-                                  className="inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-xs font-bold uppercase tracking-wider hover:bg-white/10"
-                                  style={{ borderColor: galStyle?.accentColor || 'var(--fest-accent, #FDBF0F)' }}
-                                >
-                                  <span>{t.openPhotoGallery}</span>
-                                </Link>
-                              </div>
-                            </div>
+                              <span>{t.openPhotoGallery}</span>
+                              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                            </Link>
                           )}
                         </div>
                       )}
@@ -2096,57 +1912,60 @@ export default function FestivalPublicHomePage() {
             locale={activeLocale}
           />
 
-          {/* OFFICIAL PUBLISHED RESULTS DIRECTORY BANNER */}
+          {/* ========================================================= */}
+          {/* 6. OFFICIAL PUBLISHED RESULTS DIRECTORY CALLOUT           */}
+          {/* ========================================================= */}
           {showDirectory && (() => {
             const dirStyle = theme.sectionStyles?.directory;
+            const dirAccent = dirStyle?.accentColor || 'var(--fest-accent, #E6B450)';
             return (
-            <section
-              className="w-full banner-ruby-bg border-b border-black/30 py-8 sm:py-10"
-              style={{
-                color: dirStyle?.textColor || 'var(--fest-section-heading, #FFF8EE)',
-                ...buildSectionSurfaceStyle(dirStyle),
-              }}
-            >
-              <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
-                <div
-                  className="public-dynamic-card max-w-4xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6 border p-5 sm:p-6 backdrop-blur-sm shadow-2xl"
-                  style={{
-                    backgroundColor: dirStyle?.cardBgColor || 'rgba(0,0,0,0.35)',
-                    color: dirStyle?.cardTextColor || dirStyle?.textColor || '#FFF8EE',
-                    borderColor: dirStyle?.cardBorderColor || 'rgba(var(--fest-accent-rgb, 253, 191, 15), 0.55)',
-                    borderRadius: 'var(--fest-radius, 0.75rem)',
-                  }}
-                >
-                  <div>
-                    <div className="inline-flex items-center gap-2 mb-2">
-                      <PublicIcon name="badge" className="text-[var(--fest-accent,#FDBF0F)] text-[22px]" />
-                      <span
-                        className="text-sm uppercase tracking-widest font-bold"
-                        style={{ color: dirStyle?.accentColor || 'var(--fest-accent, #FDBF0F)' }}
-                      >
-                        {dirStyle?.eyebrow?.trim() || t.directoryBannerEyebrow}
-                      </span>
-                    </div>
-                    <h3 className="font-cinematic-editorial text-lg sm:text-2xl font-bold tracking-[0.12em] uppercase">
-                      {dirStyle?.heading?.trim() || t.directoryBannerTitle}
-                    </h3>
-                    <p className="text-xs sm:text-[13px] opacity-85 font-normal mt-1 max-w-xl leading-relaxed">
-                      {dirStyle?.subtitle?.trim() || t.directoryBannerDesc}
-                    </p>
-                  </div>
-
-                  <Link
-                    className="px-8 py-4 whitespace-nowrap rounded bg-[var(--fest-surface,#1A080B)] border-2 text-white hover:text-[var(--fest-accent,#FDBF0F)] font-body text-sm uppercase tracking-wider font-bold shadow-lg flex items-center gap-2 group cursor-pointer transition-colors"
-                    style={{ borderColor: dirStyle?.accentColor || 'var(--fest-accent, #FDBF0F)' }}
-                    data-path="results-directory"
-                    href={portalUrls.publicDirectory}
+              <section
+                className="w-full fest-editorial-hero border-b border-white/10 py-12 sm:py-16"
+                style={{
+                  color: dirStyle?.textColor || 'var(--fest-section-heading, #F4EFE6)',
+                  ...buildSectionSurfaceStyle(dirStyle),
+                }}
+              >
+                <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+                  <TornEdgeCard
+                    className="rounded-xl p-6 sm:p-8 shadow-2xl"
+                    style={{
+                      backgroundColor: dirStyle?.cardBgColor || '#26221F',
+                      color: dirStyle?.cardTextColor || '#F4EFE6',
+                    }}
+                    strokeColor="rgba(244, 239, 230, 0.4)"
                   >
-                    <PublicIcon name="verified" className="text-[20px] text-[var(--fest-accent,#FDBF0F)]" />
-                    <span>{t.openDirectory}</span>
-                  </Link>
+                    <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+                      <div>
+                        <span className="fest-kicker block mb-2" style={{ color: dirAccent }}>
+                          {dirStyle?.eyebrow?.trim() || t.directoryBannerEyebrow}
+                        </span>
+                        <h3 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+                          {dirStyle?.heading?.trim() || t.directoryBannerTitle}
+                        </h3>
+                        <p className="text-sm opacity-75 mt-2 max-w-xl leading-relaxed">
+                          {dirStyle?.subtitle?.trim() || t.directoryBannerDesc}
+                        </p>
+                      </div>
+
+                      {showResultsPage && (
+                        <Link
+                          className="fest-torn-btn px-6 py-3 whitespace-nowrap text-xs sm:text-sm uppercase tracking-[0.14em] font-extrabold shadow-lg inline-flex items-center gap-2 shrink-0"
+                          style={{
+                            backgroundColor: 'var(--fest-secondary, #C63D2F)',
+                            color: '#FFFDF8',
+                          }}
+                          data-path="results-directory"
+                          href={portalUrls.publicDirectory}
+                        >
+                          <span>{t.openDirectory}</span>
+                          <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                        </Link>
+                      )}
+                    </div>
+                  </TornEdgeCard>
                 </div>
-              </div>
-            </section>
+              </section>
             );
           })()}
         </div>

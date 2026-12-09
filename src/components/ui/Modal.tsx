@@ -46,20 +46,20 @@ export const Modal: React.FC<ModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto overscroll-contain">
+    <div className="festio-modal-root fixed inset-0 z-50 overflow-y-auto overscroll-contain">
       <div
-        className="fixed inset-0 bg-[#1E1B4B]/45 backdrop-blur-[2px] transition-opacity animate-fade-in"
+        className="festio-modal-backdrop fixed inset-0 bg-[#1E1B4B]/45 backdrop-blur-[2px] transition-opacity animate-fade-in"
         onClick={onClose}
       />
 
-      <div className="flex min-h-dvh items-center justify-center p-2.5 sm:min-h-full sm:p-4">
+      <div className="festio-modal-viewport flex min-h-dvh items-center justify-center p-2.5 sm:min-h-full sm:p-4">
         <div
           role="dialog"
           aria-modal="true"
-          className={`relative my-auto flex max-h-[calc(100dvh-1.25rem)] w-full flex-col overflow-hidden rounded-2xl border border-[#DCE4F7] bg-white text-left shadow-2xl shadow-indigo-950/20 sm:my-8 sm:max-h-[calc(100vh-4rem)] ${widthClasses[maxWidth]}`}
+          className={`festio-modal-dialog relative my-auto flex max-h-[calc(100dvh-1.25rem)] w-full flex-col overflow-hidden rounded-2xl border border-[#DCE4F7] bg-white text-left shadow-2xl shadow-indigo-950/20 sm:my-8 sm:max-h-[calc(100vh-4rem)] ${widthClasses[maxWidth]}`}
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[#DCE4F7] bg-[#F8FAFF] px-4 py-4 sm:px-6 sm:py-5">
+          <div className="festio-modal-header flex shrink-0 items-start justify-between gap-3 border-b border-[#DCE4F7] bg-[#F8FAFF] px-4 py-4 sm:px-6 sm:py-5">
             <div className="min-w-0 flex-1">
               <h3 className="break-words text-base font-bold leading-6 text-[#1E1B4B] sm:text-lg" id="modal-title">
                 {title}
@@ -80,12 +80,12 @@ export const Modal: React.FC<ModalProps> = ({
             </button>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
+          <div className="festio-modal-body min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
             {children}
           </div>
 
           {footer && (
-            <div className="flex shrink-0 items-center justify-end gap-3 border-t border-[#DCE4F7] bg-[#F8FAFF] px-4 py-3.5 sm:px-6 sm:py-4">
+            <div className="festio-modal-footer flex shrink-0 items-center justify-end gap-3 border-t border-[#DCE4F7] bg-[#F8FAFF] px-4 py-3.5 sm:px-6 sm:py-4">
               {footer}
             </div>
           )}

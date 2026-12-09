@@ -293,7 +293,7 @@ export default function ResultManagementPage() {
         </div>
 
         {/* Results overview */}
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
+        <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
           <div className="flex min-w-0 items-center justify-between rounded-xl border border-[#E2E8F0] bg-white p-3.5 shadow-sm sm:p-4">
             <div className="min-w-0"><span className="text-[10px] font-bold uppercase tracking-wider text-[#64748B] sm:text-xs">Total results</span><h3 className="mt-1 text-2xl font-bold tabular-nums text-[#0F172A]">{results.length}</h3></div>
             <div className="ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600 sm:h-10 sm:w-10"><Trophy className="h-5 w-5" /></div>
@@ -310,7 +310,7 @@ export default function ResultManagementPage() {
             <div className="min-w-0"><span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 sm:text-xs">Published</span><h3 className="mt-1 text-2xl font-bold tabular-nums text-emerald-700">{publishedCount}</h3></div>
             <div className="ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 sm:h-10 sm:w-10"><CheckCircle2 className="h-5 w-5" /></div>
           </div>
-          <div className="col-span-2 flex min-w-0 items-center justify-between rounded-xl border border-purple-200 bg-white p-3.5 shadow-sm sm:p-4 lg:col-span-1">
+          <div className="min-[380px]:col-span-2 flex min-w-0 items-center justify-between rounded-xl border border-purple-200 bg-white p-3.5 shadow-sm sm:p-4 lg:col-span-1">
             <div className="min-w-0">
               <span className="text-[10px] font-bold uppercase tracking-wider text-purple-700 sm:text-xs">Announced</span>
               <h3 className="mt-1 text-2xl font-bold tabular-nums text-purple-700">{announcedCount}</h3>
@@ -366,7 +366,7 @@ export default function ResultManagementPage() {
                     </div>
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2">
                   <Button variant="outline" size="sm" className="w-full" leftIcon={<Eye className="h-3.5 w-3.5" />} onClick={() => setSelectedResult(res)}>Review details</Button>
                   {res.resultStatus === 'PUBLISHED' ? (
                     <Button variant="outline" size="sm" className="w-full" leftIcon={<RotateCcw className="h-3.5 w-3.5 text-red-600" />} onClick={() => void handleUnpublish(res.id, 'Admin unpublish from Results card')} disabled={savingResult} isLoading={savingResult}>Unpublish</Button>
@@ -375,13 +375,13 @@ export default function ResultManagementPage() {
                   ) : res.resultStatus === 'READY_FOR_REVIEW' || res.resultStatus === 'REVISION_REQUIRED' ? (
                     <Button variant="secondary" size="sm" className="w-full" leftIcon={<FileCheck className="h-3.5 w-3.5" />} onClick={() => setSelectedResult(res)} disabled={savingResult}>Audit &amp; confirm</Button>
                   ) : (
-                    <span className="flex items-center justify-center rounded-lg border border-dashed border-[#CBD5E1] px-2 text-center text-[11px] text-[#64748B]">Awaiting marks</span>
+                    <span className="flex min-h-8 items-center justify-center rounded-lg border border-dashed border-[#CBD5E1] px-2 py-1 text-center text-[11px] text-[#64748B]">Awaiting marks</span>
                   )}
                   {canTrackAnnouncement(res.resultStatus) && (
                     <Button
                       variant={res.announced ? 'outline' : 'secondary'}
                       size="sm"
-                      className="col-span-2 w-full"
+                      className="min-[380px]:col-span-2 w-full"
                       leftIcon={<Megaphone className={`h-3.5 w-3.5 ${res.announced ? 'text-purple-600' : 'text-[#2563EB]'}`} />}
                       onClick={() => void handleToggleAnnounced(res)}
                       disabled={savingResult || announcingResultId === res.id}
@@ -608,7 +608,7 @@ export default function ResultManagementPage() {
         >
           {selectedResult && (
             <div className="space-y-4">
-              <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#E2E8F0] bg-slate-50 p-3.5 text-xs sm:grid-cols-4 sm:p-4">
+              <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#E2E8F0] bg-slate-50 p-3.5 text-xs sm:grid-cols-2 md:grid-cols-4 sm:p-4">
                 <div>
                   <span className="text-[#526070] font-medium block">Adjudication Category:</span>
                   <span className="font-bold text-[#111111]">{selectedResult.categoryName} ({selectedResult.type === 'SOLO' ? 'Individual' : 'Group'})</span>
