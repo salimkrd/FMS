@@ -74,6 +74,11 @@ function createSession(participantId: string, festivalId: string): string {
   return payload + '.' + sign(payload);
 }
 
+/** Issues an HMAC-signed participant session cookie token for the public demo participant only. */
+export function createDemoParticipantSessionToken(participantId: string, festivalId: string): string {
+  return createSession(participantId, festivalId);
+}
+
 function verifySession(token: string | undefined): { participantId: string; festivalId?: string } | null {
   if (!token || token.length > 2048) return null;
   const parts = token.split('.');

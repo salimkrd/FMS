@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { useFest } from '@/context/FestContext';
 import { FestivalLogo, FestivalStatusBadge } from '@/components/domain/FestivalBrand';
+import { DemoSandboxBanner } from '@/components/domain/DemoSandboxBanner';
 import { FestioPlatformBadge } from '@/components/brand/FestioLogo';
 import { auth, db } from '@/lib/firebase/client';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
@@ -509,6 +510,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
           </div>
         </header>
 
+        <DemoSandboxBanner />
         <main className="festio-app-main min-w-0 flex-1 p-4 sm:p-6 lg:p-8 print:m-0 print:p-0">
           {children}
         </main>

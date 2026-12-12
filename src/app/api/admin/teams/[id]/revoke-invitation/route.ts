@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { TeamService } from '@/services/teamService';
 import { AuthService } from '@/services/authService';
 import { resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
+import { assertNotDemoProtectedTeamMutation } from '@/lib/demoGuard';
 import { handleApiError } from '@/lib/apiErrorHelper';
 
 function extractToken(req: NextRequest, body?: unknown): string {
@@ -36,6 +37,7 @@ export async function POST(
 
     const adminUser = await AuthService.assertAdmin(adminIdToken);
     const scope = resolveApiFestivalScope(req, adminUser);
+    assertNotDemoProtectedTeamMutation(scope, id, 'Revoking the Team Manager invitation');
     const result = await TeamService.revokeInvitation(adminIdToken, id, scope);
     return NextResponse.json(result, { status: 200 });
   } catch (err: unknown) {

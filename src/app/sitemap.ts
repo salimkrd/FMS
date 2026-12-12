@@ -14,5 +14,11 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: 'weekly',
       priority: 1.0,
     },
+    {
+      url: `${CANONICAL_HOME_URL}try-demo`,
+      lastModified: new Date('2026-12-12T00:00:00.000Z'),
+      changeFrequency: 'weekly',
+      priority: 0.9,
+    },
   ];
 }

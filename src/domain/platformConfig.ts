@@ -72,6 +72,7 @@ export const RESERVED_FESTIVAL_SLUGS = new Set([
   'public',
   'super-admin',
   'team',
+  'try-demo',
   'x',
 ]);
 

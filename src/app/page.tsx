@@ -10,6 +10,7 @@ import {
 import { FestioLogo } from '@/components/brand/FestioLogo';
 import { WhatsAppEnquiryButton } from '@/components/brand/WhatsAppEnquiryButton';
 import { TrackedLink } from '@/components/analytics/TrackedLink';
+import Link from 'next/link';
 import { LandingHeader } from '@/components/landing/LandingHeader';
 import { HeroPlatformVisual } from '@/components/landing/HeroPlatformVisual';
 import {
@@ -157,20 +158,27 @@ export default function PlatformLandingPage() {
                 </p>
 
                 <div className="mt-8 flex flex-wrap items-center gap-3.5">
+                  <Link
+                    href="/try-demo"
+                    className="inline-flex items-center justify-center gap-2 h-12 px-6 rounded-xl bg-gradient-to-r from-[#4F46E5] to-[#2563EB] text-sm font-semibold text-white hover:from-[#4338CA] hover:to-[#1D4ED8] transition-all shadow-[0_12px_28px_-10px_rgba(79,70,229,0.55)] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] focus-visible:ring-offset-2"
+                  >
+                    <Sparkles className="h-4 w-4 text-[#FDE68A]" aria-hidden="true" />
+                    Try Live Demo
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
                   <TrackedLink
                     href="/login"
                     useNextLink
                     redirectActiveSession
                     eventName="login_click"
                     location="hero"
-                    className="inline-flex items-center justify-center gap-2 h-12 px-6 rounded-xl bg-gradient-to-r from-[#4F46E5] to-[#2563EB] text-sm font-semibold text-white hover:from-[#4338CA] hover:to-[#1D4ED8] transition-all shadow-[0_12px_28px_-10px_rgba(79,70,229,0.55)] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] focus-visible:ring-offset-2"
+                    className="inline-flex items-center justify-center gap-2 h-12 px-6 rounded-xl border border-[#C7D2FE] bg-[#F8FAFF] text-sm font-semibold text-[#1E1B4B] hover:bg-[#E0E7FF] transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]"
                   >
                     Open Portal Login
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </TrackedLink>
                   <a
                     href="#architecture"
-                    className="inline-flex items-center justify-center h-12 px-6 rounded-xl border border-[#C7D2FE] bg-[#F8FAFF] text-sm font-semibold text-[#1E1B4B] hover:bg-[#E0E7FF] transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]"
+                    className="inline-flex items-center justify-center h-12 px-5 rounded-xl border border-transparent text-sm font-semibold text-[#475569] hover:text-[#0F172A] hover:bg-white/70 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5]"
                   >
                     Explore Architecture
                   </a>
@@ -372,6 +380,12 @@ export default function PlatformLandingPage() {
               >
                 Formats
               </a>
+              <Link
+                href="/try-demo"
+                className="text-sm font-semibold text-[#4F46E5] hover:text-[#4338CA] transition-colors whitespace-nowrap"
+              >
+                Live Demo
+              </Link>
               <TrackedLink
                 href="/login"
                 useNextLink
