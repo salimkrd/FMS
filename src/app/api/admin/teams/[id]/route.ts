@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { TeamService } from '@/services/teamService';
 import { AuthService } from '@/services/authService';
 import { resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
+import { assertNotDemoProtectedTeamMutation } from '@/lib/demoGuard';
 import { handleApiError } from '@/lib/apiErrorHelper';
 
 function extractToken(req: NextRequest, body?: unknown): string {
@@ -65,6 +66,9 @@ export async function PATCH(
     const scope = resolveApiFestivalScope(req, adminUser);
 
     if (body.action === 'SET_STATUS') {
+      if (!body.enabled) {
+        assertNotDemoProtectedTeamMutation(scope, id, 'Disabling portal access');
+      }
       const updated = await TeamService.setTeamStatus(adminIdToken, id, Boolean(body.enabled), scope);
       return NextResponse.json({ success: true, team: updated }, { status: 200 });
     }

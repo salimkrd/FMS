@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useFest } from '@/context/FestContext';
 import { FestivalLogo, FestivalStatusBadge } from '@/components/domain/FestivalBrand';
+import { DemoSandboxBanner } from '@/components/domain/DemoSandboxBanner';
 import { FestioPlatformBadge } from '@/components/brand/FestioLogo';
 import { auth } from '@/lib/firebase/client';
 import { signOut } from 'firebase/auth';
@@ -323,6 +324,7 @@ export const TeamLayout: React.FC<TeamLayoutProps> = ({ children }) => {
         </div>
       </header>
 
+      <DemoSandboxBanner />
       <main className="festio-app-main mx-auto w-full max-w-7xl flex-1 px-3 py-5 sm:px-6 sm:py-7 lg:px-8 lg:py-8 print:m-0 print:max-w-none print:p-0">
         {children}
       </main>

@@ -26,6 +26,8 @@ import { auth, db } from '@/lib/firebase/client';
 import { FestioLogo } from '@/components/brand/FestioLogo';
 import { ManageFestDrawer } from '@/components/super-admin/ManageFestDrawer';
 import { AuditLogsDrawer } from '@/components/super-admin/AuditLogsDrawer';
+import { DemoSandboxCard } from '@/components/super-admin/DemoSandboxCard';
+import { isDemoFestivalContext } from '@/lib/demoConfig';
 import styles from '@/components/landing/landing.module.css';
 import type { FestivalConsoleRecord, FestivalLocale } from '@/types/fest';
 
@@ -707,6 +709,14 @@ export default function SuperAdminPage() {
             </div>
           </form>
         )}
+
+        <DemoSandboxCard
+          currentUser={currentUser}
+          demoInitialized={festivals.some((f) => isDemoFestivalContext(f))}
+          onDemoReset={async () => {
+            if (currentUser) await loadFestivals(currentUser);
+          }}
+        />
 
         <section className="space-y-4">
           {(() => {

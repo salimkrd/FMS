@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { ArrowRight, Menu, X } from 'lucide-react';
+import Link from 'next/link';
+import { ArrowRight, Menu, Sparkles, X } from 'lucide-react';
 import { FestioLogo } from '@/components/brand/FestioLogo';
 import { SmartStaffLoginLink } from '@/components/auth/SmartLoginLink';
 import { trackContactClick, trackLoginClick } from '@/lib/analytics';
@@ -57,7 +58,7 @@ export function LandingHeader() {
           <FestioLogo variant="horizontal" size="md" />
         </a>
 
-        <nav aria-label="Primary" className="hidden lg:flex items-center gap-6">
+        <nav aria-label="Primary" className="hidden lg:flex items-center gap-5">
           {NAV_ITEMS.map((item) => (
             <a
               key={item.href}
@@ -68,6 +69,13 @@ export function LandingHeader() {
               {item.label}
             </a>
           ))}
+          <Link
+            href="/try-demo"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#4338CA] hover:text-[#312E81] transition-colors whitespace-nowrap shrink-0 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] rounded-xs"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-[#F59E0B]" aria-hidden="true" />
+            Live Demo
+          </Link>
         </nav>
 
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
@@ -123,6 +131,14 @@ export function LandingHeader() {
                 {item.label}
               </a>
             ))}
+            <Link
+              href="/try-demo"
+              onClick={() => setMobileMenuOpen(false)}
+              className="mt-1 min-h-[44px] flex items-center gap-2 px-3 rounded-xl text-sm font-semibold text-[#4338CA] hover:bg-[#EEF2FF] transition-colors"
+            >
+              <Sparkles className="h-4 w-4 text-[#F59E0B]" aria-hidden="true" />
+              <span>Live Demo Hub</span>
+            </Link>
             <a
               href="#contact"
               onClick={(e) => {
