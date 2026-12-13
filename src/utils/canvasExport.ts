@@ -7,7 +7,7 @@ import { CompetitionResult, Participant, PublicThemeSettings, PosterConfig } fro
 import QRCode from 'qrcode';
 import { loadPosterFonts } from '@/domain/posterFonts';
 import { getParticipantInitials } from '@/components/domain/ParticipantPhoto';
-import { ID_CARD_DIMENSIONS, type IdCardPalette } from '@/domain/idCardDesign';
+import { ID_CARD_DIMENSIONS, ID_CARD_QR_OPTIONS, type IdCardPalette } from '@/domain/idCardDesign';
 import { extractIdCardData, buildIdCardSvg, type IdCardAssets } from '@/domain/idCardSvg';
 
 /**
@@ -120,10 +120,8 @@ export async function exportDigitalIdAsPng(
   let qrDataUri: string;
   try {
     qrDataUri = await QRCode.toDataURL(options.qrPayload, {
-      width: 800,
-      margin: 4,
-      errorCorrectionLevel: 'Q',
-      color: { dark: '#000000', light: '#FFFFFF' }
+      ...ID_CARD_QR_OPTIONS,
+      color: { ...ID_CARD_QR_OPTIONS.color },
     });
   } catch (qrErr) {
     console.error('[canvasExport] QR rendering error:', qrErr);

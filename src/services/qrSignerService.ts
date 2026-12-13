@@ -7,7 +7,11 @@
  * 3. Constant-time token verification to prevent timing attacks.
  */
 
-import { generateQrVerificationToken, verifyQrVerificationToken } from '@/domain/greenRoom';
+import {
+  encodeCompactParticipantQrPayload,
+  generateQrVerificationToken,
+  verifyQrVerificationToken
+} from '@/domain/greenRoom';
 
 export class QrSignerService {
   /**
@@ -28,9 +32,14 @@ export class QrSignerService {
   }
 
   /**
-   * Cryptographically signs participant accreditation credentials into an opaque, server-verified token.
+   * Cryptographically signs participant accreditation credentials into an opaque, server-verified token,
+   * returning both the legacy JSON payload and a low-density compact v4 payload for fast QR scanning.
    */
-  static signParticipantQr(participantId: string, bib: string): { token: string; payload: string } {
+  static signParticipantQr(participantId: string, bib: string): {
+    token: string;
+    payload: string;
+    compactPayload: string;
+  } {
     if (!participantId || !bib) {
       throw new Error('Validation Error: participantId and bib are required to sign QR credentials.');
     }
@@ -45,8 +54,13 @@ export class QrSignerService {
       token,
       version: 3
     });
+    const compactPayload = encodeCompactParticipantQrPayload({
+      id: participantId,
+      bib,
+      token,
+    });
 
-    return { token, payload };
+    return { token, payload, compactPayload };
   }
 
   /**

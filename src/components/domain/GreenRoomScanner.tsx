@@ -13,8 +13,13 @@ interface GreenRoomScannerProps {
 interface Html5QrcodeInstance {
   isScanning: boolean;
   start: (
-    cameraConfig: { facingMode: string },
-    configuration: { fps: number; qrbox: { width: number; height: number }; aspectRatio: number },
+    cameraConfig: MediaTrackConstraints,
+    configuration: {
+      fps: number;
+      qrbox: number | { width: number; height: number } | ((w: number, h: number) => { width: number; height: number });
+      aspectRatio?: number;
+      disableFlip?: boolean;
+    },
     onSuccess: (decodedText: string) => void,
     onError: () => void
   ) => Promise<unknown>;
@@ -88,10 +93,14 @@ export const GreenRoomScanner: React.FC<GreenRoomScannerProps> = ({
       return;
     }
     try {
-      const { Html5Qrcode } = await import('html5-qrcode');
+      const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import('html5-qrcode');
 
       if (!scannerRef.current) {
-        scannerRef.current = new Html5Qrcode(readerElementId);
+        scannerRef.current = new Html5Qrcode(readerElementId, {
+          formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+          useBarCodeDetectorIfSupported: true,
+          verbose: false,
+        }) as unknown as Html5QrcodeInstance;
       }
 
       const html5QrCode = scannerRef.current;
@@ -100,24 +109,41 @@ export const GreenRoomScanner: React.FC<GreenRoomScannerProps> = ({
         await html5QrCode.stop();
       }
 
-      await html5QrCode.start(
-        { facingMode: desiredFacingMode },
-        {
-          fps: 10,
-          qrbox: { width: 250, height: 250 },
-          aspectRatio: 1.0
+      const scanConfig = {
+        fps: 15,
+        qrbox: (viewfinderWidth: number, viewfinderHeight: number) => {
+          const side = Math.max(180, Math.min(320, Math.floor(Math.min(viewfinderWidth, viewfinderHeight) * 0.8)));
+          return { width: side, height: side };
         },
-        (decodedText: string) => {
-          const now = Date.now();
-          // Debounce 2 seconds between scans of identical data
-          if (!isPausedRef.current && !scanLockedRef.current && now - lastScannedTimeRef.current > 2000) {
-            emitDecodedQr(decodedText);
-          }
-        },
-        () => {
-          // Frame parse error (ignored during continuous scanning)
+        disableFlip: false,
+      };
+      const onFrameSuccess = (decodedText: string) => {
+        const now = Date.now();
+        // Debounce 2 seconds between scans of identical data
+        if (!isPausedRef.current && !scanLockedRef.current && now - lastScannedTimeRef.current > 2000) {
+          emitDecodedQr(decodedText);
         }
-      );
+      };
+      const onFrameIgnored = () => {
+        // Frame parse error (ignored during continuous scanning)
+      };
+
+      try {
+        await html5QrCode.start(
+          { facingMode: desiredFacingMode, width: { ideal: 1280 }, height: { ideal: 720 } },
+          scanConfig,
+          onFrameSuccess,
+          onFrameIgnored
+        );
+      } catch {
+        // Fallback if camera rejects explicit HD dimensions
+        await html5QrCode.start(
+          { facingMode: desiredFacingMode },
+          scanConfig,
+          onFrameSuccess,
+          onFrameIgnored
+        );
+      }
 
       setCameraActive(true);
     } catch (err: unknown) {
@@ -162,8 +188,14 @@ export const GreenRoomScanner: React.FC<GreenRoomScannerProps> = ({
     try {
       let decodedText = '';
       try {
-        const { Html5Qrcode } = await import('html5-qrcode');
-        const tempScanner = fileScannerRef.current || new Html5Qrcode(fileReaderElementId);
+        const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import('html5-qrcode');
+        const tempScanner =
+          fileScannerRef.current ||
+          (new Html5Qrcode(fileReaderElementId, {
+            formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+            useBarCodeDetectorIfSupported: true,
+            verbose: false,
+          }) as unknown as Html5QrcodeInstance);
         fileScannerRef.current = tempScanner;
         decodedText = await tempScanner.scanFile(file, false);
       } catch {

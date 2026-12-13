@@ -11,7 +11,7 @@ import { auth } from '@/lib/firebase/client';
 import { isStockPhotoPlaceholder } from '@/components/domain/ParticipantPhoto';
 import { useSafeFest, defaultTheme } from '@/context/FestContext';
 import { IdCardBadge } from '@/components/domain/IdCardBadge';
-import { ID_CARD_COLOR_PRESETS, resolveIdCardPalette } from '@/domain/idCardDesign';
+import { ID_CARD_COLOR_PRESETS, ID_CARD_QR_OPTIONS, resolveIdCardPalette } from '@/domain/idCardDesign';
 import { isValidHexColor } from '@/domain/platformConfig';
 
 interface DigitalIdCardProps {
@@ -132,6 +132,7 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = ({
         const data = await res.json() as {
           token?: string;
           payload?: string;
+          compactPayload?: string;
           registeredCompetitionsCount?: number;
         };
         if (!isMounted) return;
@@ -139,22 +140,18 @@ export const DigitalIdCard: React.FC<DigitalIdCardProps> = ({
         if (typeof registeredCount !== 'number' || !Number.isInteger(registeredCount) || registeredCount < 0) {
           throw new Error('Could not verify this participant’s registered competition count. Please reopen the ID card.');
         }
-        if (typeof data.token !== 'string' || typeof data.payload !== 'string') {
+        const preferredQrPayload = (data.compactPayload || data.payload || '').trim();
+        if (typeof data.token !== 'string' || !preferredQrPayload) {
           throw new Error('Could not retrieve the participant’s verified QR credentials.');
         }
 
         setRegisteredCompetitionsCount(registeredCount);
         setSignedToken(data.token);
-        setSignedPayload(data.payload);
+        setSignedPayload(preferredQrPayload);
 
-        const url = await QRCode.toDataURL(data.payload, {
-          width: 800,
-          margin: 4,
-          errorCorrectionLevel: 'Q',
-          color: {
-            dark: '#000000',
-            light: '#FFFFFF'
-          }
+        const url = await QRCode.toDataURL(preferredQrPayload, {
+          ...ID_CARD_QR_OPTIONS,
+          color: { ...ID_CARD_QR_OPTIONS.color },
         });
 
         if (isMounted) {

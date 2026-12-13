@@ -98,9 +98,11 @@ export class GreenRoomService {
 
     let resolvedMethod: 'QR_SCAN' | 'MANUAL_LOOKUP';
     let qrVerified = false;
+    const isSignedQrFormat =
+      (parsedQr.format === 'JSON_PAYLOAD' || parsedQr.format === 'COMPACT_V4') && Boolean(parsedQr.token);
 
     if (requestedMethod === 'QR_SCAN') {
-      if (parsedQr.format !== 'JSON_PAYLOAD' || !parsedQr.token) {
+      if (!isSignedQrFormat || !parsedQr.token) {
         throw new Error(
           'Validation Error: QR_SCAN requires an authentic server-signed QR payload. Plain identifiers and manual searches must use MANUAL_LOOKUP.'
         );
@@ -116,7 +118,7 @@ export class GreenRoomService {
       qrVerified = false;
     } else {
       // Inferred fallback if not explicitly provided
-      if (parsedQr.format === 'JSON_PAYLOAD' && parsedQr.token) {
+      if (isSignedQrFormat && parsedQr.token) {
         if (!QrSignerService.verifyParticipantQrToken(parsedQr.participantId || '', parsedQr.bib || '', parsedQr.token)) {
           throw new Error('Validation Error: Invalid or tampered QR verification token. Participant credentials could not be authenticated.');
         }

@@ -211,13 +211,23 @@ export const ID_CARD_LAYOUT = {
     x: 405,
     y: 718,
     size: 260,
-    innerX: 423,
-    innerY: 736,
-    innerSize: 224,
+    innerX: 413,
+    innerY: 726,
+    innerSize: 244,
   },
   footer: {
     y: 1018,
     height: 32,
+  },
+} as const;
+
+export const ID_CARD_QR_OPTIONS = {
+  width: 800,
+  margin: 2,
+  errorCorrectionLevel: 'M' as const,
+  color: {
+    dark: '#000000',
+    light: '#FFFFFF',
   },
 } as const;
 

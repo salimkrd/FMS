@@ -27,8 +27,11 @@ export async function GET(req: NextRequest) {
       session.id
     );
 
-    const { token, payload } = QrSignerService.signParticipantQr(session.id, bib);
-    return NextResponse.json({ success: true, token, payload, qrPayload: payload, registeredCompetitionsCount }, { headers: { 'Cache-Control': 'no-store' } });
+    const { token, payload, compactPayload } = QrSignerService.signParticipantQr(session.id, bib);
+    return NextResponse.json(
+      { success: true, token, payload, compactPayload, qrPayload: payload, registeredCompetitionsCount },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
   } catch (err) {
     console.warn('[ParticipantPortal] QR issue:', err instanceof Error ? err.message : 'unknown');
     return NextResponse.json({ error: 'Could not create a verified QR badge.' }, { status: 503 });

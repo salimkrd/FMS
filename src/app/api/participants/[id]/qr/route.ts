@@ -89,7 +89,7 @@ export async function GET(
     );
 
     // 4. Cryptographically sign QR credentials using the private server secret
-    const { token, payload } = QrSignerService.signParticipantQr(participantId, bib);
+    const { token, payload, compactPayload } = QrSignerService.signParticipantQr(participantId, bib);
 
     return NextResponse.json({
       success: true,
@@ -97,6 +97,7 @@ export async function GET(
       bib,
       token,
       payload,
+      compactPayload,
       qrPayload: payload,
       registeredCompetitionsCount
     });

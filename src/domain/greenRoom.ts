@@ -191,6 +191,40 @@ export function hmacSha256Hex(keyBytes: Uint8Array, messageBytes: Uint8Array): s
   return Array.from(outerHash).map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
+const BASE64URL_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const COMPACT_QR_HEX_CHARS = 24; // 12 bytes (96 bits) -> exact 16 Base64url chars without padding
+const COMPACT_QR_SIG_LENGTH = 16;
+
+function constantTimeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let mismatch = 0;
+  for (let i = 0; i < a.length; i++) {
+    mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return mismatch === 0;
+}
+
+/** Encodes the 96-bit prefix of an HMAC-SHA256 hex token into 16 URL-safe Base64url chars. */
+export function encodeCompactQrSignature(fullHexToken: string): string {
+  const cleanHex = (fullHexToken || '').trim().toLowerCase();
+  if (cleanHex.length < COMPACT_QR_HEX_CHARS || !/^[0-9a-f]+$/.test(cleanHex)) {
+    throw new Error('Validation Error: Valid 64-character hex HMAC token is required.');
+  }
+  let out = '';
+  for (let i = 0; i < COMPACT_QR_HEX_CHARS; i += 6) {
+    const b0 = parseInt(cleanHex.slice(i, i + 2), 16);
+    const b1 = parseInt(cleanHex.slice(i + 2, i + 4), 16);
+    const b2 = parseInt(cleanHex.slice(i + 4, i + 6), 16);
+    const triplet = (b0 << 16) | (b1 << 8) | b2;
+    out +=
+      BASE64URL_ALPHABET[(triplet >> 18) & 0x3f] +
+      BASE64URL_ALPHABET[(triplet >> 12) & 0x3f] +
+      BASE64URL_ALPHABET[(triplet >> 6) & 0x3f] +
+      BASE64URL_ALPHABET[triplet & 0x3f];
+  }
+  return out;
+}
+
 /**
  * Generates an opaque cryptographic HMAC-SHA256 verification token for participant credentials.
  * Requires an explicit secretKey. Never falls back to a public or hardcoded key.
@@ -211,7 +245,8 @@ export function generateQrVerificationToken(
 
 /**
  * Verifies the authenticity and integrity of a participant's QR verification token.
- * Requires an explicit secretKey. Performs constant-time comparison to prevent timing side-channels.
+ * Accepts both the full 64-char hex HMAC (JSON v3 badges) and 16-char compact Base64url tag (v4 badges).
+ * Performs constant-time comparison to prevent timing side-channels.
  */
 export function verifyQrVerificationToken(
   participantId: string,
@@ -221,13 +256,30 @@ export function verifyQrVerificationToken(
 ): boolean {
   if (!participantId || !bib || !token || typeof token !== 'string' || !secretKey) return false;
   const expected = generateQrVerificationToken(participantId, bib, secretKey);
-  if (expected.length !== token.trim().length) return false;
-  let mismatch = 0;
   const cleanToken = token.trim();
-  for (let i = 0; i < expected.length; i++) {
-    mismatch |= expected.charCodeAt(i) ^ cleanToken.charCodeAt(i);
+  if (cleanToken.length === expected.length) {
+    return constantTimeEqual(expected, cleanToken);
   }
-  return mismatch === 0;
+  if (cleanToken.length === COMPACT_QR_SIG_LENGTH) {
+    return constantTimeEqual(encodeCompactQrSignature(expected), cleanToken);
+  }
+  return false;
+}
+
+/**
+ * Encodes participant credentials into a compact signed v4 QR string (`F1:<id>:<bib>:<sig16>`)
+ * so printed/digital badges render low-density QR modules that scan rapidly.
+ */
+export function encodeCompactParticipantQrPayload(participant: {
+  id: string;
+  bib: string;
+  token: string;
+}): string {
+  if (!participant.id || !participant.bib || !participant.token) {
+    throw new Error('Validation Error: id, bib, and verified token are required to encode compact QR payload.');
+  }
+  const compactSig = encodeCompactQrSignature(participant.token);
+  return `F1:${participant.id.trim()}:${participant.bib.trim()}:${compactSig}`;
 }
 
 /**
@@ -259,7 +311,7 @@ export interface ParsedQrResult {
   bib?: string;
   token?: string;
   raw: string;
-  format: 'JSON_PAYLOAD' | 'URI_STRING' | 'PLAIN_IDENTIFIER';
+  format: 'JSON_PAYLOAD' | 'COMPACT_V4' | 'URI_STRING' | 'PLAIN_IDENTIFIER';
 }
 
 /**
@@ -271,7 +323,27 @@ export function parseParticipantQrPayload(rawInput: string): ParsedQrResult {
     return { isValid: false, raw: '', format: 'PLAIN_IDENTIFIER' };
   }
 
-  // 1. Try parsing JSON format
+  // 1. Try compact v4 signed format: F1:{id}:{bib}:{sig16}
+  if (raw.startsWith('F1:')) {
+    const parts = raw.split(':');
+    if (parts.length >= 4) {
+      const token = parts[parts.length - 1]?.trim() || undefined;
+      const bib = parts[parts.length - 2]?.trim() || undefined;
+      const participantId = parts.slice(1, -2).join(':').trim() || undefined;
+      if (participantId && bib && token) {
+        return {
+          isValid: true,
+          participantId,
+          bib,
+          token,
+          raw,
+          format: 'COMPACT_V4'
+        };
+      }
+    }
+  }
+
+  // 2. Try parsing JSON format
   if (raw.startsWith('{') && raw.endsWith('}')) {
     try {
       const data = JSON.parse(raw);
@@ -290,7 +362,7 @@ export function parseParticipantQrPayload(rawInput: string): ParsedQrResult {
     }
   }
 
-  // 2. Try URI prefix format: INSPIRATH:PARTICIPANT:{id}:{bib}:{token?}
+  // 3. Try URI prefix format: INSPIRATH:PARTICIPANT:{id}:{bib}:{token?}
   if (raw.toUpperCase().startsWith('INSPIRATH:PARTICIPANT:')) {
     const parts = raw.split(':');
     const participantId = parts[2] || undefined;
@@ -306,7 +378,7 @@ export function parseParticipantQrPayload(rawInput: string): ParsedQrResult {
     };
   }
 
-  // 3. Fallback: treat as plain identifier (Participant ID or Bib number)
+  // 4. Fallback: treat as plain identifier (Participant ID or Bib number)
   return {
     isValid: true,
     participantId: raw.startsWith('#') ? undefined : raw,

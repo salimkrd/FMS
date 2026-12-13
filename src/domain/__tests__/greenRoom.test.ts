@@ -4,6 +4,7 @@ import {
   codeLetterToIndex,
   isValidCodeLetter,
   getNextAvailableCodeLetter,
+  encodeCompactParticipantQrPayload,
   encodeParticipantQrPayload,
   parseParticipantQrPayload,
   generateQrVerificationToken,
@@ -150,6 +151,32 @@ describe('Green Room Domain: Code Letter Math & QR Payload Utilities', () => {
       const res2 = parseParticipantQrPayload('p-999');
       expect(res2.isValid).toBe(true);
       expect(res2.participantId).toBe('p-999');
+    });
+
+    it('encodes and verifies compact v4 QR payload (F1:<id>:<bib>:<sig16>) with zero leaked names', () => {
+      const secret = 'TEST_SECRET_KEY_12345';
+      const token = generateQrVerificationToken('aBcDeFgHiJkLmNoPqRsT', '#1042', secret);
+      const compact = encodeCompactParticipantQrPayload({
+        id: 'aBcDeFgHiJkLmNoPqRsT',
+        bib: '#1042',
+        token,
+      });
+
+      expect(compact.startsWith('F1:aBcDeFgHiJkLmNoPqRsT:#1042:')).toBe(true);
+      expect(compact.length).toBeLessThanOrEqual(50);
+
+      const res = parseParticipantQrPayload(compact);
+      expect(res.isValid).toBe(true);
+      expect(res.format).toBe('COMPACT_V4');
+      expect(res.participantId).toBe('aBcDeFgHiJkLmNoPqRsT');
+      expect(res.bib).toBe('#1042');
+      expect(res.token).toHaveLength(16);
+
+      expect(verifyQrVerificationToken('aBcDeFgHiJkLmNoPqRsT', '#1042', res.token!, secret)).toBe(true);
+      expect(verifyQrVerificationToken('tampered-id-12345678', '#1042', res.token!, secret)).toBe(false);
+      expect(verifyQrVerificationToken('aBcDeFgHiJkLmNoPqRsT', '#9999', res.token!, secret)).toBe(false);
+      const alteredSig = (res.token![0] === 'A' ? 'B' : 'A') + res.token!.slice(1);
+      expect(verifyQrVerificationToken('aBcDeFgHiJkLmNoPqRsT', '#1042', alteredSig, secret)).toBe(false);
     });
 
     it('handles empty input gracefully', () => {
