@@ -232,6 +232,52 @@
   line-height: 1.5;
 }
 
+.participant-login__notice {
+  margin: 16px 0 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(var(--fest-accent-rgb, 230, 180, 80), 0.45);
+  border-radius: 2px;
+  background: rgba(var(--fest-accent-rgb, 230, 180, 80), 0.14);
+  color: var(--participant-ivory);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.participant-login__pw-wrap {
+  position: relative;
+}
+
+.participant-login__input--pw {
+  padding-right: 44px;
+}
+
+.participant-login__pw-toggle {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--participant-muted);
+  cursor: pointer;
+  transition: color 150ms ease;
+}
+
+.participant-login__pw-toggle:hover {
+  color: var(--participant-ivory);
+}
+
+.participant-login__pw-toggle:focus-visible {
+  outline: 2px solid var(--participant-gold);
+  outline-offset: 2px;
+}
+
 .participant-login__submit {
   display: inline-flex;
   width: 100%;

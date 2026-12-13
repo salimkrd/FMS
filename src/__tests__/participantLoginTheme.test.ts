@@ -68,5 +68,11 @@ describe('Participant login Editorial 2026 & PublicLayout integration', () => {
     expect(portalPage).toContain('festio-workspace-canvas');
     expect(portalPage).toContain('FestioPlatformBadge');
     expect(portalPage).not.toContain('min-h-screen bg-[#F5F7FC]');
+
+    const staffFestLoginPage = readProjectFile('src/components/auth/FestivalThemedLoginPage.tsx');
+    expect(staffFestLoginPage).toContain("import '@/app/participant/login/participant-login.css'");
+    expect(staffFestLoginPage).toContain('className="participant-login"');
+    expect(staffFestLoginPage).toContain('className="participant-login__card"');
+    expect(staffFestLoginPage).toContain('className="participant-login__submit"');
   });
 });
