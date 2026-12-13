@@ -7,6 +7,7 @@ import { getAdminDb } from '@/lib/firebase/admin';
 import { getAdminFestivalCollection, getAdminFestivalDoc } from '@/lib/firebase/festivalApiScope';
 import { resolveFestivalScope, type FestivalScopeTarget } from '@/lib/firebase/festivalScope';
 import { AuthService } from '@/services/authService';
+import { ThemeService } from '@/services/themeService';
 
 export interface ApplyCompetitionLimitResult {
   success: true;
@@ -95,6 +96,10 @@ export class CompetitionLimitService {
         }
         await batch.commit();
       }
+    }
+
+    if (targetType === 'ALL') {
+      ThemeService.invalidatePublishedThemeCache(scope);
     }
 
     return {

@@ -3,7 +3,7 @@ import { syncWorkloadIdentityToken } from '@/lib/firebase/admin';
 import { resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import { AuthService } from '@/services/authService';
 import { PosterService } from '@/services/posterService';
-import { adminToken, posterError, privateHeaders } from './_helpers';
+import { adminToken, posterError, privateHeaders, publicPosterHeaders } from './_helpers';
 
 export async function GET(request: NextRequest) {
   try {
@@ -17,6 +17,6 @@ export async function GET(request: NextRequest) {
     }
     const scope = resolveApiFestivalScope(request);
     const posters = await PosterService.listReleased(scope);
-    return NextResponse.json({ posters }, { headers: privateHeaders });
+    return NextResponse.json({ posters }, { headers: publicPosterHeaders });
   } catch (error) { return posterError(error); }
 }

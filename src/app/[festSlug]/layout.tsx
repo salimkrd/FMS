@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import '@/app/public/public.css';
@@ -8,6 +9,11 @@ import { resolveFestivalScope } from '@/lib/firebase/festivalScope';
 import { RESERVED_FESTIVAL_SLUGS } from '@/domain/platformConfig';
 
 export const dynamic = 'force-dynamic';
+
+/** Deduplicates festival lookups across generateMetadata and ScopedFestivalLayout within one request. */
+const getFestivalForLayout = cache(async (festSlug: string) => {
+  return FestivalService.getFestivalBySlug(festSlug);
+});
 
 type LayoutProps = {
   children: React.ReactNode;
@@ -23,7 +29,7 @@ export async function generateMetadata({
   if (RESERVED_FESTIVAL_SLUGS.has(festSlug.trim().toLowerCase())) {
     return { title: 'Festival Portal' };
   }
-  const festival = await FestivalService.getFestivalBySlug(festSlug);
+  const festival = await getFestivalForLayout(festSlug);
   if (!festival) {
     return { title: 'Festival Not Found' };
   }
@@ -47,7 +53,7 @@ export default async function ScopedFestivalLayout({ children, params }: LayoutP
     notFound();
   }
 
-  const festival = await FestivalService.getFestivalBySlug(festSlug);
+  const festival = await getFestivalForLayout(festSlug);
   if (!festival) {
     notFound();
   }

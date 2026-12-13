@@ -139,18 +139,22 @@ export function PosterTemplateEditor() {
       }
       void refreshTemplates(true).catch(() => undefined);
     });
-    const refreshWhenVisible = () => {
-      if (document.visibilityState === 'visible' && auth?.currentUser) {
-        void refreshTemplates(false).catch(() => undefined);
-      }
+    let lastRefreshAt = Date.now();
+    const refreshWhenVisible = (forceCheck = false) => {
+      if (document.visibilityState !== 'visible' || !auth?.currentUser) return;
+      const now = Date.now();
+      if (!forceCheck && now - lastRefreshAt < 30_000) return;
+      lastRefreshAt = now;
+      void refreshTemplates(false).catch(() => undefined);
     };
-    window.addEventListener('focus', refreshWhenVisible);
-    document.addEventListener('visibilitychange', refreshWhenVisible);
-    const interval = window.setInterval(refreshWhenVisible, 45000);
+    const onFocusOrVisible = () => refreshWhenVisible(false);
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    const interval = window.setInterval(() => refreshWhenVisible(true), 120_000);
     return () => {
       unsubscribe();
-      window.removeEventListener('focus', refreshWhenVisible);
-      document.removeEventListener('visibilitychange', refreshWhenVisible);
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
       window.clearInterval(interval);
     };
   }, [refreshTemplates]);

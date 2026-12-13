@@ -7,10 +7,25 @@
 import { getAdminDb } from '@/lib/firebase/admin';
 import { getAdminFestivalCollection, getAdminFestivalDoc } from '@/lib/firebase/festivalApiScope';
 import { resolveFestivalScope, type FestivalScopeTarget } from '@/lib/firebase/festivalScope';
+import { TtlCache } from '@/lib/cache/ttlCache';
 import { PublicThemeSettings } from '@/types/fest';
 import { AuthService } from './authService';
 
+const THEME_CACHE_TTL_MS = 30_000;
+const publishedThemeCache = new TtlCache<PublicThemeSettings | null>(64);
+
+function themeCacheKey(scope: FestivalScopeTarget): string {
+  return scope.isLegacyRoot ? 'default' : scope.festivalId;
+}
+
 export class ThemeService {
+  static invalidatePublishedThemeCache(scope?: FestivalScopeTarget | null): void {
+    if (!scope) {
+      publishedThemeCache.clear();
+      return;
+    }
+    publishedThemeCache.invalidate(themeCacheKey(scope));
+  }
   static async listStages(
     scope: FestivalScopeTarget = resolveFestivalScope(null)
   ): Promise<Array<{ id: string; code: string; name: string; venue: string }>> {
@@ -42,10 +57,15 @@ export class ThemeService {
     const db = getAdminDb();
     if (!db) return null;
 
-    const doc = await getAdminFestivalDoc(db, scope, 'settings', 'publicTheme').get();
-    if (!doc.exists) return null;
-
-    return doc.data() as PublicThemeSettings;
+    return publishedThemeCache.getOrLoad(
+      themeCacheKey(scope),
+      async () => {
+        const doc = await getAdminFestivalDoc(db, scope, 'settings', 'publicTheme').get();
+        if (!doc.exists) return null;
+        return doc.data() as PublicThemeSettings;
+      },
+      THEME_CACHE_TTL_MS
+    );
   }
 
   /**
@@ -78,6 +98,7 @@ export class ThemeService {
       },
       { merge: true }
     );
+    this.invalidatePublishedThemeCache(scope);
 
     return true;
   }

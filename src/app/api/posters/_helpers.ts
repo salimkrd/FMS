@@ -2,6 +2,9 @@ import { NextResponse } from 'next/server';
 import { handleApiError } from '@/lib/apiErrorHelper';
 
 export const privateHeaders = { 'Cache-Control': 'no-store, max-age=0' };
+export const publicPosterHeaders = {
+  'Cache-Control': 'public, max-age=0, s-maxage=60, stale-while-revalidate=300',
+};
 
 export function adminToken(request: Request): string {
   const header = request.headers.get('authorization');

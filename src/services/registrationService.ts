@@ -286,7 +286,6 @@ export class RegistrationService {
       transaction.set(competitionRef, {
         entriesCount: Number(competition.entriesCount || 0) + registrations.length
       }, { merge: true });
-      transaction.update(getAdminFestivalDoc(db, scope, 'categories', competition.categoryId), { updatedAt: now });
 
       registrations.forEach((registration, index) => {
         transaction.create(registrationRefs[index], registration);

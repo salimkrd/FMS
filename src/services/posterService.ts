@@ -54,15 +54,21 @@ function storedConfig(value: unknown): PosterConfig | undefined {
 /** Poster artwork is deliberately stored apart from official results and scoring. */
 export class PosterService {
   static async listReleased(
-    scope: FestivalScopeTarget = resolveFestivalScope(null)
+    scope: FestivalScopeTarget = resolveFestivalScope(null),
+    preloadedPublishedResults?: FirebaseFirestore.QueryDocumentSnapshot[]
   ): Promise<ReleasedPoster[]> {
     const db = database();
-    const [media, publishedResults] = await Promise.all([
+    const [media, publishedResultDocs] = await Promise.all([
       getAdminFestivalCollection(db, scope, 'resultPosters').get(),
-      getAdminFestivalCollection(db, scope, 'results').where('resultStatus', '==', 'PUBLISHED').get(),
+      preloadedPublishedResults
+        ? Promise.resolve(preloadedPublishedResults)
+        : getAdminFestivalCollection(db, scope, 'results')
+            .where('resultStatus', '==', 'PUBLISHED')
+            .get()
+            .then(snap => snap.docs),
     ]);
     const mediaById = new Map(media.docs.map(item => [item.id, item.data()]));
-    return publishedResults.docs.flatMap(result => {
+    return publishedResultDocs.flatMap(result => {
       const entry = mediaById.get(result.id);
       const legacy = result.data();
       // A modern tombstone takes precedence over legacy poster flags after withdrawal.

@@ -10,6 +10,7 @@ import {
   computeNextCategoryChestNumber,
   formatChestNumber,
   getParticipantChestCounterDocId,
+  resolveCategoryChestStarts,
   type CategoryChestConfigLike,
 } from '@/domain/chestNumbering';
 import { sanitizeForFirestore } from '@/lib/firebase/sanitize';
@@ -52,13 +53,12 @@ export class ParticipantService {
     const participantRef = getAdminFestivalDoc(db, scope, 'participants', participantId);
 
     return db.runTransaction(async transaction => {
-      const [teamSnapshot, categorySnapshot, counterSnapshot, allCategoriesSnap, existingParticipantsSnap] =
+      const [teamSnapshot, categorySnapshot, counterSnapshot, allCategoriesSnap] =
         await Promise.all([
           transaction.get(teamRef),
           transaction.get(categoryRef),
           transaction.get(counterRef),
           transaction.get(getAdminFestivalCollection(db, scope, 'categories')),
-          transaction.get(getAdminFestivalCollection(db, scope, 'participants')),
         ]);
       if (!teamSnapshot.exists || teamSnapshot.data()?.status === 'DISABLED') {
         throw new Error('Validation Error: The assigned team is unavailable.');
@@ -70,16 +70,45 @@ export class ParticipantService {
       const allCategories = allCategoriesSnap.docs.map(
         d => ({ id: d.id, ...(d.data() as Omit<CategoryChestConfigLike, 'id'>) })
       );
-      const existingParticipants = existingParticipantsSnap.docs.map(d => ({
-        categoryId: String(d.data().categoryId || ''),
-        bib: String(d.data().bib || ''),
-      }));
-      const nextChestNum = computeNextCategoryChestNumber({
-        categoryId: categorySnapshot.id,
-        allCategories,
-        existingParticipants,
-        counterLastValue: Number(counterSnapshot.data()?.value),
-      });
+
+      let nextChestNum: number | null = null;
+      const counterVal = Number(counterSnapshot.data()?.value);
+      if (counterSnapshot.exists && Number.isInteger(counterVal) && counterVal >= 1) {
+        const starts = resolveCategoryChestStarts(allCategories);
+        let categoryStart = starts.get(categorySnapshot.id);
+        if (!categoryStart) {
+          const maxAssignedBlock = Array.from(starts.values()).reduce(
+            (maxB, s) => Math.max(maxB, Math.floor((s - 1) / 1000)),
+            0
+          );
+          categoryStart = (maxAssignedBlock + 1) * 1000 + 1;
+        }
+        const candidate = Math.max(categoryStart, counterVal + 1);
+        const collisionSnap = await transaction.get(
+          getAdminFestivalCollection(db, scope, 'participants')
+            .where('bib', '==', formatChestNumber(candidate))
+            .limit(1)
+        );
+        if (collisionSnap.empty) {
+          nextChestNum = candidate;
+        }
+      }
+
+      if (nextChestNum === null) {
+        const existingParticipantsSnap = await transaction.get(
+          getAdminFestivalCollection(db, scope, 'participants')
+        );
+        const existingParticipants = existingParticipantsSnap.docs.map(d => ({
+          categoryId: String(d.data().categoryId || ''),
+          bib: String(d.data().bib || ''),
+        }));
+        nextChestNum = computeNextCategoryChestNumber({
+          categoryId: categorySnapshot.id,
+          allCategories,
+          existingParticipants,
+          counterLastValue: counterVal,
+        });
+      }
 
       const team = teamSnapshot.data()!;
       const category = categorySnapshot.data()!;

@@ -31,20 +31,39 @@ export class CompetitionScheduleService {
     const todayDate = getKolkataDateInput(now);
     const dueSnapshot = await getAdminFestivalCollection(db, scope, 'schedules').where('date', '==', todayDate).get();
     const dueCompetitionIds = new Set<string>();
+    const liveSlotCompetitionIds = new Set<string>();
 
     for (const slotDoc of dueSnapshot.docs) {
       const slot = slotDoc.data();
+      const compId = String(slot.competitionId || '').trim();
+      if (!compId) continue;
       const slotStatus = String(slot.status || '');
-      if (slot.competitionId && (
-        slotStatus === 'LIVE' ||
+      if (
         shouldScheduleBecomeLive({
           date: String(slot.date || ''),
           startTime: String(slot.startTime || ''),
           status: slotStatus
         }, nowMs)
-      )) {
-        dueCompetitionIds.add(String(slot.competitionId));
+      ) {
+        dueCompetitionIds.add(compId);
+      } else if (slotStatus === 'LIVE') {
+        liveSlotCompetitionIds.add(compId);
       }
+    }
+
+    // Only verify already-LIVE slots that are missing from dueCompetitionIds, and avoid
+    // opening transactions when their parent competition is already marked LIVE/COMPLETED.
+    const unverifiedLiveIds = Array.from(liveSlotCompetitionIds).filter(id => !dueCompetitionIds.has(id));
+    if (unverifiedLiveIds.length > 0) {
+      const compRefs = unverifiedLiveIds.map(id => getAdminFestivalDoc(db, scope, 'competitions', id));
+      const compSnaps = await db.getAll(...compRefs);
+      compSnaps.forEach((snap, idx) => {
+        if (!snap.exists) return;
+        const scheduleStatus = String(snap.data()?.scheduleStatus || '');
+        if (scheduleStatus !== 'LIVE' && scheduleStatus !== 'COMPLETED') {
+          dueCompetitionIds.add(unverifiedLiveIds[idx]);
+        }
+      });
     }
 
     let activatedSlots = 0;

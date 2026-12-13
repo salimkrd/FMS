@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { syncWorkloadIdentityToken } from '@/lib/firebase/admin';
 import { resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import { PosterService } from '@/services/posterService';
-import { posterError, privateHeaders } from '../_helpers';
+import { posterError, publicPosterHeaders } from '../_helpers';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
     await syncWorkloadIdentityToken();
     const scope = resolveApiFestivalScope(request);
     const templates = await PosterService.listReleasedTemplates(scope);
-    return NextResponse.json({ templates }, { headers: privateHeaders });
+    return NextResponse.json({ templates }, { headers: publicPosterHeaders });
   } catch (error) {
     return posterError(error);
   }

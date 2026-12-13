@@ -79,16 +79,22 @@ export default function ParticipantDashboard() {
   // Participant data stays behind the authenticated API. Refresh on focus and
   // periodically so new registrations and published results appear without reload.
   useEffect(() => {
-    const refreshWhenVisible = () => {
-      if (document.visibilityState === 'visible') void refresh();
+    let lastSyncedMs = Date.now();
+    const refreshWhenVisible = (force = false) => {
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (!force && now - lastSyncedMs < 25_000) return;
+      lastSyncedMs = now;
+      void refresh();
     };
-    const interval = window.setInterval(refreshWhenVisible, 30_000);
-    window.addEventListener('focus', refreshWhenVisible);
-    document.addEventListener('visibilitychange', refreshWhenVisible);
+    const onFocusOrVisible = () => refreshWhenVisible(false);
+    const interval = window.setInterval(() => refreshWhenVisible(true), 60_000);
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
     return () => {
       window.clearInterval(interval);
-      window.removeEventListener('focus', refreshWhenVisible);
-      document.removeEventListener('visibilitychange', refreshWhenVisible);
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
     };
   }, [refresh]);
 

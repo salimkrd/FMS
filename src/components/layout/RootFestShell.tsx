@@ -31,6 +31,7 @@ export function RootFestShell({ children }: { children: React.ReactNode }) {
 
   const isPlatformRoute =
     pathname === '/login' ||
+    pathname === '/try-demo' ||
     pathname === '/super-admin' ||
     pathname.startsWith('/super-admin/');
 

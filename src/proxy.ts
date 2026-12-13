@@ -2,8 +2,11 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { isLegacyRootFestivalEnabled } from './lib/firebase/festivalScope';
 import { CANONICAL_ORIGIN } from './lib/seo';
+import { TtlCache } from './lib/cache/ttlCache';
 
 const LEGACY_PRODUCTION_PROJECT_ID = 'inspirath-d6778';
+const MAINTENANCE_LOCK_CACHE_TTL_MS = 20_000;
+const maintenanceLockCache = new TtlCache<boolean>(8);
 
 const LEGACY_ROOT_PAGE_PREFIXES = [
   '/public',
@@ -100,8 +103,16 @@ export async function proxy(request: NextRequest) {
       );
     }
 
-    const lock = await db.doc('settings/bootstrapLock').get();
-    if (lock.exists && lock.get('maintenanceMode') === true) {
+    const maintenanceEnabled = await maintenanceLockCache.getOrLoad(
+      configuredProject || 'default',
+      async () => {
+        const lock = await db.doc('settings/bootstrapLock').get();
+        return Boolean(lock.exists && lock.get('maintenanceMode') === true);
+      },
+      MAINTENANCE_LOCK_CACHE_TTL_MS
+    );
+
+    if (maintenanceEnabled) {
       const errorMessage = configuredProject === LEGACY_PRODUCTION_PROJECT_ID
         ? 'INSPIRATH is temporarily unavailable for a controlled festival reset.'
         : 'Festival platform is temporarily unavailable for scheduled maintenance.';

@@ -33,6 +33,8 @@ import {
   type FestivalCollectionName,
 } from '@/lib/firebase/festivalScope';
 import { AuthService } from '@/services/authService';
+import { TtlCache } from '@/lib/cache/ttlCache';
+import { ThemeService } from '@/services/themeService';
 import type {
   AuditLogEntry,
   FestivalAdminSummary,
@@ -75,7 +77,18 @@ function buildNeutralBlankScoringProfile(): ScoringProfileSettings {
   };
 }
 
+const FESTIVAL_SLUG_CACHE_TTL_MS = 30_000;
+const festivalBySlugCache = new TtlCache<FestivalRecord | null>(128);
+
 export class FestivalService {
+  static invalidateFestivalSlugCache(slug?: string): void {
+    if (!slug) {
+      festivalBySlugCache.clear();
+      return;
+    }
+    festivalBySlugCache.invalidate(slug.trim().toLowerCase());
+  }
+
   static async listFestivals(requesterIdToken?: string): Promise<FestivalRecord[]> {
     await syncWorkloadIdentityToken().catch(() => {});
     const db = getAdminDb();
@@ -104,16 +117,22 @@ export class FestivalService {
     const cleanSlug = slug.trim().toLowerCase();
     if (!cleanSlug) return null;
 
-    const slugDoc = await db.collection('festivalSlugs').doc(cleanSlug).get();
-    if (!slugDoc.exists) return null;
+    return festivalBySlugCache.getOrLoad(
+      cleanSlug,
+      async () => {
+        const slugDoc = await db.collection('festivalSlugs').doc(cleanSlug).get();
+        if (!slugDoc.exists) return null;
 
-    const festivalId = String(slugDoc.data()?.festivalId || '');
-    if (!festivalId) return null;
+        const festivalId = String(slugDoc.data()?.festivalId || '');
+        if (!festivalId) return null;
 
-    const festDoc = await db.collection('festivals').doc(festivalId).get();
-    if (!festDoc.exists) return null;
+        const festDoc = await db.collection('festivals').doc(festivalId).get();
+        if (!festDoc.exists) return null;
 
-    return { ...(festDoc.data() as FestivalRecord), id: festDoc.id };
+        return { ...(festDoc.data() as FestivalRecord), id: festDoc.id };
+      },
+      FESTIVAL_SLUG_CACHE_TTL_MS
+    );
   }
 
   static async getPrimaryRootFestival(): Promise<FestivalRecord> {
@@ -437,6 +456,8 @@ export class FestivalService {
       });
 
       await batch.commit();
+      this.invalidateFestivalSlugCache(slug);
+      ThemeService.invalidatePublishedThemeCache(scope);
 
       return {
         festival: festivalRecord,
@@ -477,6 +498,7 @@ export class FestivalService {
 
     const updatedAt = new Date().toISOString();
     await festRef.update({ status, updatedAt });
+    this.invalidateFestivalSlugCache(String(snap.data()?.slug || ''));
     await db.collection('auditLogs').doc().set({
       action: 'UPDATE_FESTIVAL_STATUS',
       actorId: superAdmin.uid,
@@ -845,6 +867,8 @@ export class FestivalService {
     });
 
     await batch.commit();
+    this.invalidateFestivalSlugCache(base.slug);
+    ThemeService.invalidatePublishedThemeCache(scope);
 
     return {
       ...base,
@@ -1102,6 +1126,8 @@ export class FestivalService {
     // 3. Delete slug reservation and festival registry doc
     await db.collection('festivalSlugs').doc(festival.slug).delete().catch(() => {});
     await festRef.delete();
+    this.invalidateFestivalSlugCache(festival.slug);
+    ThemeService.invalidatePublishedThemeCache(scope);
 
     await db.collection('auditLogs').doc().set({
       action: 'DELETE_FESTIVAL',

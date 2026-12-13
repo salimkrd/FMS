@@ -17,6 +17,7 @@ import {
   resolveFestivalScope,
   type FestivalScopeTarget,
 } from '@/lib/firebase/festivalScope';
+import { ThemeService } from '@/services/themeService';
 import {
   DEFAULT_FESTIVAL_TIMEZONE,
   PLATFORM_CONFIG_SCHEMA_VERSION,
@@ -786,6 +787,7 @@ export class DemoFestivalService {
     });
 
     await batch.commit();
+    ThemeService.invalidatePublishedThemeCache(scope);
 
     return {
       success: true,

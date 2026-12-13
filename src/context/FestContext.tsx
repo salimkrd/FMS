@@ -4,6 +4,15 @@ import React, { createContext, useContext, useState, useEffect, useMemo, useRef,
 import { auth, db } from '@/lib/firebase/client';
 import { onAuthStateChanged } from 'firebase/auth';
 import { collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, query, where, getDocs, runTransaction, type CollectionReference, type DocumentReference, type Firestore, type DocumentData } from 'firebase/firestore';
+import {
+  mapStoredCategory,
+  mapStoredCompetition,
+  mapStoredResult,
+  mapStoredSchedule,
+  mapStoredStage,
+  mapStoredTeam,
+} from '@/domain/festMappers';
+import type { PublicFestivalSnapshot } from '@/services/publicSnapshotService';
 import { sanitizeForFirestore } from '@/lib/firebase/sanitize';
 import { festivalNameFontFamily, festivalFontStylesheet } from '@/domain/festivalFonts';
 import { createUnloadedFestivalTheme, mergePublishedFestivalTheme } from '@/domain/festivalSettings';
@@ -718,40 +727,6 @@ const initialPointsLedger: PointsLedgerEntry[] = [
 
 const FestContext = createContext<FestContextType | undefined>(undefined);
 
-// Older imported results use category/name/points rather than the current field names.
-function readStoredResult(id: string, data: DocumentData): CompetitionResult {
-  return {
-    id,
-    competitionId: data.competitionId || '',
-    competitionCode: data.competitionCode || '',
-    competitionName: data.competitionName || '',
-    categoryName: data.categoryName || data.category || '',
-    type: data.type === 'GROUP' ? 'GROUP' : 'SOLO',
-    stageName: data.stageName || '',
-    marksStatus: data.marksStatus === 'PARTIAL' ? 'PARTIAL' : 'COMPLETE',
-    resultStatus: data.resultStatus,
-    publishedDate: data.publishedDate === null ? undefined : (data.publishedDate || data.publishedAt),
-    announced: data.announced === true,
-    announcedAt: typeof data.announcedAt === 'string' && data.announcedAt ? data.announcedAt : undefined,
-    announcedBy: typeof data.announcedBy === 'string' && data.announcedBy ? data.announcedBy : undefined,
-    posterReleased: false,
-    ranks: Array.isArray(data.ranks) ? data.ranks.map((rank: DocumentData) => ({
-      rank: [1, 2, 3].includes(rank.rank) ? rank.rank : null,
-      registrationId: rank.registrationId || '',
-      bib: rank.bib || '',
-      candidateName: rank.candidateName || rank.name || '',
-      teamId: rank.teamId || '',
-      teamCode: rank.teamCode || '',
-      teamName: rank.teamName || '',
-      teamColor: rank.teamColor || '#2563EB',
-      score: typeof rank.score === 'number' ? rank.score : 0,
-      grade: rank.grade || 'NO_GRADE',
-      officialPoints: rank.officialPoints ?? rank.points ?? rank.totalEarnedPoints ?? 0,
-      totalEarnedPoints: rank.totalEarnedPoints ?? rank.officialPoints ?? rank.points ?? 0,
-    })) : [],
-  };
-}
-
 export function FestProvider({
   children,
   initialFestival = null,
@@ -797,6 +772,46 @@ export function FestProvider({
   // Isolated mock demo mode is strictly for offline showcase (NEXT_PUBLIC_DEMO_MODE=true) or tests without DB.
   const isIsolatedDemoOrTest = isDemoMode || (isTestEnv && !isEmulator);
   const hasInitialTheme = Boolean(initialTheme);
+
+  const [authSessionMode, setAuthSessionMode] = useState<'loading' | 'public' | 'staff'>(
+    isIsolatedDemoOrTest ? 'public' : (auth ? 'loading' : 'public')
+  );
+
+  useEffect(() => {
+    if (isIsolatedDemoOrTest) return;
+    if (!auth) {
+      setAuthSessionMode('public');
+      return;
+    }
+    let cancelled = false;
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        if (!cancelled) setAuthSessionMode('public');
+        return;
+      }
+      try {
+        let tokenResult = await user.getIdTokenResult();
+        if (!tokenResult.claims.role) {
+          tokenResult = await user.getIdTokenResult(true);
+        }
+        const role = String(tokenResult.claims.role || '');
+        const isStaff =
+          role === 'ADMIN' ||
+          role === 'SUPER_ADMIN' ||
+          role === 'TEAM_MANAGER' ||
+          role === 'GREEN_ROOM_STAFF';
+        if (!cancelled) {
+          setAuthSessionMode(isStaff ? 'staff' : 'public');
+        }
+      } catch {
+        if (!cancelled) setAuthSessionMode('public');
+      }
+    });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [isIsolatedDemoOrTest]);
 
   const [theme, setTheme] = useState<PublicThemeSettings>(() => {
     if (initialTheme) {
@@ -873,6 +888,7 @@ export function FestProvider({
       setThemeSyncState('ready');
       return;
     }
+    if (authSessionMode !== 'staff') return;
     if (!db) {
       setThemeSyncState('error');
       return;
@@ -896,7 +912,7 @@ export function FestProvider({
         console.warn('[FestContext] Festival settings synchronization failed:', error);
       }
     );
-  }, [isIsolatedDemoOrTest, festDoc]);
+  }, [isIsolatedDemoOrTest, authSessionMode, festDoc]);
 
   // Only branded festival name text changes fonts; no portal body/control typography is modified.
   useEffect(() => {
@@ -1217,11 +1233,115 @@ export function FestProvider({
     }
   }, [isIsolatedDemoOrTest]);
 
-  // Read official records from the same source the poster API checks before release.
-  // Public subscriptions cannot see unpublished results or private poster drafts.
+  // Public visitors consume the CDN-cached public snapshot instead of opening
+  // 8 live Firestore WebSocket listeners per browser tab.
   useEffect(() => {
+    if (isIsolatedDemoOrTest || authSessionMode !== 'public') return;
+    if (disableDocumentBranding) {
+      if (!hasInitialTheme) setThemeSyncState('ready');
+      setResultsSyncState('idle');
+      setTeamsSyncState('idle');
+      setCategoriesSyncState('idle');
+      setCompetitionsSyncState('idle');
+      setStagesSyncState('idle');
+      setSchedulesSyncState('idle');
+      return;
+    }
+
+    let cancelled = false;
+    let inFlight = false;
+    let lastLoadedAt = 0;
+
+    const loadPublicSnapshot = async () => {
+      if (cancelled || inFlight) return;
+      inFlight = true;
+      try {
+        const res = await fetch('/api/public/snapshot', {
+          headers: scopedHeaders(),
+        });
+        if (!res.ok) {
+          throw new Error(`Snapshot fetch failed (${res.status})`);
+        }
+        const snapshot = (await res.json()) as PublicFestivalSnapshot;
+        if (cancelled) return;
+
+        if (snapshot.theme) {
+          setTheme(mergePublishedFestivalTheme(defaultTheme, snapshot.theme));
+        }
+        setThemeSyncState('ready');
+
+        setTeams(Array.isArray(snapshot.teams) ? snapshot.teams : []);
+        setTeamsSyncState('ready');
+
+        setCategories(Array.isArray(snapshot.categories) ? snapshot.categories : []);
+        setCategoriesSyncState('ready');
+
+        setCompetitions(Array.isArray(snapshot.competitions) ? snapshot.competitions : []);
+        setCompetitionsSyncState('ready');
+
+        setStages(Array.isArray(snapshot.stages) ? snapshot.stages : []);
+        setStagesSyncState('ready');
+
+        setSchedules(Array.isArray(snapshot.schedules) ? snapshot.schedules : []);
+        setSchedulesSyncState('ready');
+
+        setResults(Array.isArray(snapshot.results) ? snapshot.results : []);
+        const posterRecords: Record<string, PosterMediaRecord> = {};
+        if (Array.isArray(snapshot.posters)) {
+          for (const item of snapshot.posters) {
+            posterRecords[item.resultId] = {
+              resultId: item.resultId,
+              posterReleased: true,
+              posterPublishedConfig: item.config,
+            };
+          }
+        }
+        setPosterMedia(posterRecords);
+        setResultsSyncState('ready');
+        lastLoadedAt = Date.now();
+      } catch (error) {
+        console.warn('[FestContext] Public snapshot fetch warning:', error);
+        if (!cancelled) {
+          if (!hasInitialTheme) setThemeSyncState('error');
+          setResultsSyncState('error');
+          setTeamsSyncState('error');
+          setCategoriesSyncState('error');
+          setCompetitionsSyncState('error');
+          setStagesSyncState('error');
+          setSchedulesSyncState('error');
+        }
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    void loadPublicSnapshot();
+
+    const refreshWhenVisible = (force = false) => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      if (!force && Date.now() - lastLoadedAt < 5_000) return;
+      void loadPublicSnapshot();
+    };
+
+    const interval = window.setInterval(() => refreshWhenVisible(true), 60_000);
+    const onFocusOrVisible = () => refreshWhenVisible(false);
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
+  }, [isIsolatedDemoOrTest, authSessionMode, disableDocumentBranding, hasInitialTheme, scopedHeaders]);
+
+  // Read official records from the same source the poster API checks before release.
+  // Public subscriptions use the snapshot above; authenticated staff keep realtime sync.
+  useEffect(() => {
+    if (isIsolatedDemoOrTest || authSessionMode !== 'staff') return;
     if (!db) {
-      setResultsSyncState(isIsolatedDemoOrTest ? 'ready' : 'error');
+      setResultsSyncState('error');
       return;
     }
     const firestore = db;
@@ -1229,16 +1349,19 @@ export function FestProvider({
     let generation = 0;
     let ready = false;
     let isAdmin = false;
+    let lastPosterRefreshAt = 0;
     let unsubscribeResults: (() => void) | undefined;
 
-    const refreshPosters = async () => {
+    const refreshPosters = async (force = false) => {
       if (!ready || stopped) return;
+      if (!force && typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      if (!force && Date.now() - lastPosterRefreshAt < 30_000) return;
       const currentGeneration = generation;
       const currentRevision = posterRevision.current;
       try {
         const token = isAdmin && auth?.currentUser ? await auth.currentUser.getIdToken() : null;
         const response = await fetch(isAdmin ? '/api/posters?view=admin' : '/api/posters', {
-          cache: 'no-store',
+          cache: isAdmin ? 'no-store' : 'default',
           headers: scopedHeaders(token ? { Authorization: `Bearer ${token}` } : {}),
         });
         if (!response.ok) throw new Error('Could not refresh saved posters.');
@@ -1251,6 +1374,7 @@ export function FestProvider({
             : item;
         }
         setPosterMedia(records);
+        lastPosterRefreshAt = Date.now();
       } catch (error) {
         if (!stopped && generation === currentGeneration && currentRevision === posterRevision.current) {
           // An expired or revoked session cannot retain a cached private draft.
@@ -1286,7 +1410,7 @@ export function FestProvider({
         : query(festCol(firestore, 'results'), where('resultStatus', '==', 'PUBLISHED'));
       unsubscribeResults = onSnapshot(source, snapshot => {
         if (stopped || currentGeneration !== generation) return;
-        const records = snapshot.docs.map(item => readStoredResult(item.id, item.data()));
+        const records = snapshot.docs.map(item => mapStoredResult(item.id, item.data()));
         setResults(records);
         setResultsSyncState('ready');
       }, error => {
@@ -1294,13 +1418,13 @@ export function FestProvider({
         console.warn('[FestContext] Official results synchronization failed:', error);
       });
       ready = true;
-      void refreshPosters();
+      void refreshPosters(true);
     };
 
     const unsubscribeAuth = auth ? onAuthStateChanged(auth, () => { void subscribe(); }) : undefined;
     if (!auth) void subscribe();
-    const interval = window.setInterval(() => { void refreshPosters(); }, 30_000);
-    const onFocus = () => { void refreshPosters(); };
+    const interval = window.setInterval(() => { void refreshPosters(false); }, 120_000);
+    const onFocus = () => { void refreshPosters(false); };
     window.addEventListener('focus', onFocus);
     return () => {
       stopped = true;
@@ -1310,14 +1434,15 @@ export function FestProvider({
       window.clearInterval(interval);
       window.removeEventListener('focus', onFocus);
     };
-  }, [isIsolatedDemoOrTest]);
+  }, [isIsolatedDemoOrTest, authSessionMode, festCol, scopedHeaders]);
 
-  // Realtime Firestore teams synchronization for live production.
+  // Realtime Firestore teams synchronization for authenticated staff.
   useEffect(() => {
     if (isIsolatedDemoOrTest) {
       setTeamsSyncState('ready');
       return;
     }
+    if (authSessionMode !== 'staff') return;
     if (!db) {
       setTeamsSyncState('error');
       return;
@@ -1329,34 +1454,9 @@ export function FestProvider({
       const unsubscribe = onSnapshot(
         teamsRef,
         snapshot => {
-          const liveTeams: Team[] = snapshot.docs.map((d, idx) => {
-            const dt = d.data();
-            return {
-              id: d.id,
-              name: dt.name || '',
-              code: dt.code || '',
-              color: dt.color || '#2563EB',
-              managerName: dt.managerName || '',
-              managerEmail: dt.managerEmail || '',
-              managerPhone: dt.managerPhone || '',
-              zone: dt.zone || '',
-              contestantsCount: dt.contestantsCount || 0,
-              eventsCount: dt.eventsCount || 0,
-              totalPoints: dt.totalPoints || 0,
-              soloPoints: dt.soloPoints || 0,
-              groupPoints: dt.groupPoints || 0,
-              rank: dt.rank || idx + 1,
-              firstCount: dt.firstCount || 0,
-              secondCount: dt.secondCount || 0,
-              thirdCount: dt.thirdCount || 0,
-              portalAccess: dt.portalAccess !== false && dt.status !== 'DISABLED',
-              status: dt.status || 'ACTIVE',
-              provisioningStatus: dt.provisioningStatus || (dt.managerEmail ? 'PROVISIONED' : 'AWAITING_MANAGER'),
-              invitationStatus: dt.invitationStatus || 'PENDING',
-              invitationSentAt: dt.invitationSentAt || '',
-              invitationExpiresAt: dt.invitationExpiresAt || ''
-            };
-          });
+          const liveTeams: Team[] = snapshot.docs.map((d, idx) =>
+            mapStoredTeam(d.id, d.data(), idx + 1)
+          );
           setTeams(liveTeams);
           setTeamsSyncState('ready');
         },
@@ -1370,14 +1470,15 @@ export function FestProvider({
       setTeamsSyncState('error');
       console.warn('[FestContext] Could not subscribe to realtime teams:', error);
     }
-  }, [isIsolatedDemoOrTest, db]);
+  }, [isIsolatedDemoOrTest, authSessionMode, festCol]);
 
-  // Realtime Firestore categories synchronization for live production.
+  // Realtime Firestore categories synchronization for authenticated staff.
   useEffect(() => {
     if (isIsolatedDemoOrTest) {
       setCategoriesSyncState('ready');
       return;
     }
+    if (authSessionMode !== 'staff') return;
     if (!db) {
       setCategoriesSyncState('error');
       return;
@@ -1390,23 +1491,9 @@ export function FestProvider({
       const unsubscribe = onSnapshot(
         catRef,
         snapshot => {
-          const liveCategories: Category[] = snapshot.docs.map(d => {
-            const dt = d.data();
-            return {
-              id: d.id,
-              name: dt.name || '',
-              code: dt.code || '',
-              eligibility: dt.eligibility || '',
-              ageRange: dt.ageRange || '',
-              classRange: dt.classRange || '',
-              enrolledCount: dt.enrolledCount || 0,
-              competitionsCount: dt.competitionsCount || 0,
-              status: dt.status || 'ACTIVE',
-              ...(dt.participantEligibility ? { participantEligibility: dt.participantEligibility } : {}),
-              ...(typeof dt.chestNumberStart === 'number' ? { chestNumberStart: dt.chestNumberStart } : {}),
-              ...(dt.chestNumberMode ? { chestNumberMode: dt.chestNumberMode } : {}),
-            };
-          });
+          const liveCategories: Category[] = snapshot.docs.map(d =>
+            mapStoredCategory(d.id, d.data())
+          );
           setCategories(liveCategories);
           setCategoriesSyncState('ready');
         },
@@ -1420,75 +1507,52 @@ export function FestProvider({
       setCategoriesSyncState('error');
       console.warn('[FestContext] Could not subscribe to categories:', error);
     }
-  }, [isIsolatedDemoOrTest, db]);
+  }, [isIsolatedDemoOrTest, authSessionMode, festCol]);
 
-  // Realtime Firestore competitions synchronization for live production
+  // Realtime Firestore competitions synchronization for authenticated staff.
   useEffect(() => {
-    if (isIsolatedDemoOrTest) return;
+    if (isIsolatedDemoOrTest || authSessionMode !== 'staff') return;
     if (!db) {
       setCompetitionsSyncState('error');
       return;
     }
     setCompetitionsSyncState('loading');
-    if (!isIsolatedDemoOrTest && db) {
-      const firestore = db;
-      try {
-        const compRef = festCol(firestore, 'competitions');
-        const unsubscribe = onSnapshot(
-          compRef,
-          (snapshot) => {
-            if (snapshot.empty) {
-              setCompetitions([]);
-              setCompetitionsSyncState('ready');
-              return;
-            }
-            const liveCompetitions: Competition[] = snapshot.docs.map(d => {
-              const dt = d.data();
-              return {
-                id: d.id,
-                code: dt.code || '',
-                name: dt.name || '',
-                categoryId: dt.categoryId || '',
-                categoryName: dt.categoryName || '',
-                type: dt.type || 'SOLO',
-                performanceMode: dt.performanceMode === 'STAGE' || dt.performanceMode === 'OFF_STAGE' ? dt.performanceMode : undefined,
-                groupSize: Number.isInteger(dt.groupSize) && dt.groupSize > 0 ? dt.groupSize : undefined,
-                entriesCount: dt.entriesCount || 0,
-                stageId: dt.stageId || '',
-                stageName: dt.stageName || '',
-                assignedJudges: dt.assignedJudges || [],
-                status: dt.status || 'SCHEDULED',
-                scheduleStatus: dt.scheduleStatus === 'LIVE' || dt.scheduleStatus === 'COMPLETED' ? dt.scheduleStatus : 'SCHEDULED',
-                date: dt.date || '',
-                timeSlot: dt.timeSlot || '',
-                durationMinutes: dt.durationMinutes || 60,
-                maxEntriesPerTeam: dt.maxEntriesPerTeam || 1,
-                criteria: dt.criteria || []
-              };
-            });
-            setCompetitions(liveCompetitions);
+    const firestore = db;
+    try {
+      const compRef = festCol(firestore, 'competitions');
+      const unsubscribe = onSnapshot(
+        compRef,
+        (snapshot) => {
+          if (snapshot.empty) {
+            setCompetitions([]);
             setCompetitionsSyncState('ready');
-          },
-          (err) => {
-            setCompetitionsSyncState('error');
-            console.warn('[FestContext] Firestore competitions sync warning:', err);
+            return;
           }
-        );
-        return () => unsubscribe();
-      } catch (e) {
-        setCompetitionsSyncState('error');
-        console.warn('[FestContext] Could not subscribe to competitions:', e);
-      }
+          const liveCompetitions: Competition[] = snapshot.docs.map(d =>
+            mapStoredCompetition(d.id, d.data())
+          );
+          setCompetitions(liveCompetitions);
+          setCompetitionsSyncState('ready');
+        },
+        (err) => {
+          setCompetitionsSyncState('error');
+          console.warn('[FestContext] Firestore competitions sync warning:', err);
+        }
+      );
+      return () => unsubscribe();
+    } catch (e) {
+      setCompetitionsSyncState('error');
+      console.warn('[FestContext] Could not subscribe to competitions:', e);
     }
-  }, [isIsolatedDemoOrTest]);
+  }, [isIsolatedDemoOrTest, authSessionMode, festCol]);
 
-  // Realtime Firestore stages synchronization for live production.
-  // The collection is publicly readable, while Firestore rules keep all writes Admin-only.
+  // Realtime Firestore stages synchronization for authenticated staff.
   useEffect(() => {
     if (isIsolatedDemoOrTest) {
       setStagesSyncState('ready');
       return;
     }
+    if (authSessionMode !== 'staff') return;
     if (!db) {
       setStagesSyncState('error');
       return;
@@ -1501,21 +1565,9 @@ export function FestProvider({
       const unsubscribe = onSnapshot(
         stagesRef,
         (snapshot) => {
-          const liveStages: Stage[] = snapshot.docs.map(d => {
-            const dt = d.data();
-            return {
-              id: d.id,
-              code: dt.code || '',
-              name: dt.name || '',
-              venue: dt.venue || '',
-              capacity: typeof dt.capacity === 'number' ? dt.capacity : Number(dt.capacity) || 0,
-              managerName: dt.managerName || '',
-              managerPhone: dt.managerPhone || '',
-              audioVisualStatus: dt.audioVisualStatus || 'OPERATIONAL',
-              currentEvent: dt.currentEvent || '',
-              nextEvent: dt.nextEvent || ''
-            };
-          });
+          const liveStages: Stage[] = snapshot.docs.map(d =>
+            mapStoredStage(d.id, d.data())
+          );
           setStages(liveStages);
           setStagesSyncState('ready');
         },
@@ -1529,15 +1581,16 @@ export function FestProvider({
       setStagesSyncState('error');
       console.warn('[FestContext] Could not subscribe to stages:', e);
     }
-  }, [isIsolatedDemoOrTest, db]);
+  }, [isIsolatedDemoOrTest, authSessionMode, festCol]);
 
-  // Realtime Firestore schedules synchronization for live production.
+  // Realtime Firestore schedules synchronization for authenticated staff.
   // Every snapshot, including an empty collection, is authoritative and marks the feed ready.
   useEffect(() => {
     if (isIsolatedDemoOrTest) {
       setSchedulesSyncState('ready');
       return;
     }
+    if (authSessionMode !== 'staff') return;
     if (!db) {
       setSchedulesSyncState('error');
       return;
@@ -1552,26 +1605,9 @@ export function FestProvider({
         schedulesRef,
         snapshot => {
           if (!active) return;
-          const liveSchedules: ScheduleSlot[] = snapshot.docs.map(d => {
-            const dt = d.data();
-            const rawStatus = dt.status;
-            const safeStatus = ['SCHEDULED', 'LIVE', 'COMPLETED', 'DELAYED'].includes(rawStatus)
-              ? rawStatus as ScheduleSlot['status']
-              : 'SCHEDULED';
-            return {
-              id: d.id,
-              competitionId: dt.competitionId || '',
-              competitionName: dt.competitionName || '',
-              categoryName: dt.categoryName || '',
-              type: dt.type || 'SOLO',
-              stageId: dt.stageId || '',
-              stageName: dt.stageName || '',
-              date: dt.date || '',
-              startTime: dt.startTime || '',
-              endTime: dt.endTime || '',
-              status: safeStatus
-            };
-          });
+          const liveSchedules: ScheduleSlot[] = snapshot.docs.map(d =>
+            mapStoredSchedule(d.id, d.data())
+          );
           setSchedules(liveSchedules);
           setSchedulesSyncState('ready');
         },
@@ -1590,7 +1626,7 @@ export function FestProvider({
       setSchedulesSyncState('error');
       console.warn('[FestContext] Could not subscribe to schedules:', error);
     }
-  }, [isIsolatedDemoOrTest, db]);
+  }, [isIsolatedDemoOrTest, authSessionMode, festCol]);
 
   // Keep timetable status accurate while an Admin or Green Room Staff portal is open.
   // The server performs the authoritative Asia/Kolkata time check and Firestore writes.
@@ -1601,10 +1637,13 @@ export function FestProvider({
     let active = true;
     let intervalId: number | undefined;
     let syncInFlight = false;
+    let lastSyncAt = 0;
 
-    const syncDueSchedules = async () => {
+    const syncDueSchedules = async (force = false) => {
       const user = firebaseAuth.currentUser;
       if (!active || !user || syncInFlight) return;
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      if (!force && Date.now() - lastSyncAt < 30_000) return;
       syncInFlight = true;
       try {
         const idToken = await user.getIdToken();
@@ -1613,6 +1652,7 @@ export function FestProvider({
           headers: scopedHeaders({ Authorization: `Bearer ${idToken}` }),
           cache: 'no-store'
         });
+        lastSyncAt = Date.now();
         if (!response.ok && response.status >= 500) {
           console.warn('[FestContext] Automatic schedule status sync failed:', response.status);
         }
@@ -1633,14 +1673,14 @@ export function FestProvider({
       try {
         const tokenResult = await user.getIdTokenResult();
         if (!active || !['ADMIN', 'GREEN_ROOM_STAFF'].includes(String(tokenResult.claims.role || ''))) return;
-        void syncDueSchedules();
-        intervalId = window.setInterval(() => { void syncDueSchedules(); }, 30_000);
+        void syncDueSchedules(true);
+        intervalId = window.setInterval(() => { void syncDueSchedules(false); }, 120_000);
       } catch (error) {
         console.warn('[FestContext] Could not initialize automatic schedule sync:', error);
       }
     });
 
-    const handleFocus = () => { void syncDueSchedules(); };
+    const handleFocus = () => { void syncDueSchedules(false); };
     window.addEventListener('focus', handleFocus);
 
     return () => {
@@ -1649,74 +1689,10 @@ export function FestProvider({
       if (intervalId !== undefined) window.clearInterval(intervalId);
       window.removeEventListener('focus', handleFocus);
     };
-  }, [isIsolatedDemoOrTest]);
+  }, [isIsolatedDemoOrTest, scopedHeaders]);
 
-  // Realtime Firestore points ledger synchronization for live production
-  useEffect(() => {
-    if (!isIsolatedDemoOrTest && db) {
-      const firestore = db;
-      let unsubscribeLedger: (() => void) | undefined;
-      let stopped = false;
-
-      const subscribe = async () => {
-        let isAdmin = false;
-        try {
-          const tokenResult = await auth?.currentUser?.getIdTokenResult();
-          const claimRole = tokenResult?.claims?.role;
-          isAdmin = claimRole === 'ADMIN' || claimRole === 'SUPER_ADMIN';
-        } catch {}
-        if (stopped) return;
-
-        const ledgerRef = isAdmin
-          ? festCol(firestore, 'pointsLedger')
-          : query(festCol(firestore, 'pointsLedger'), where('status', '==', 'COMMITTED'));
-
-        unsubscribeLedger?.();
-        unsubscribeLedger = onSnapshot(
-          ledgerRef,
-          (snapshot) => {
-            if (stopped) return;
-            const liveEntries: PointsLedgerEntry[] = snapshot.docs.map(d => {
-              const dt = d.data();
-              return {
-                id: d.id,
-                resultId: dt.resultId || '',
-                competitionId: dt.competitionId || '',
-                competitionCode: dt.competitionCode || '',
-                competitionName: dt.competitionName || '',
-                competitionType: dt.competitionType || 'SOLO',
-                teamId: dt.teamId || '',
-                teamCode: dt.teamCode || '',
-                teamName: dt.teamName || '',
-                registrationId: dt.registrationId || '',
-                candidateName: dt.candidateName || '',
-                bib: dt.bib || '',
-                score: dt.score || 0,
-                rank: dt.rank,
-                grade: dt.grade,
-                points: dt.points || 0,
-                status: dt.status || 'COMMITTED',
-                publishedAt: dt.publishedAt || ''
-              };
-            });
-            setPointsLedger(liveEntries);
-          },
-          (err) => {
-            console.warn('[FestContext] Firestore pointsLedger sync warning:', err);
-          }
-        );
-      };
-
-      const unsubAuth = auth ? onAuthStateChanged(auth, () => { void subscribe(); }) : undefined;
-      void subscribe();
-
-      return () => {
-        stopped = true;
-        unsubAuth?.();
-        unsubscribeLedger?.();
-      };
-    }
-  }, [isIsolatedDemoOrTest]);
+  // Note: pointsLedger is maintained strictly on the server (PointsLedgerService) and synced into teams/leaderboard.
+  // Keeping pointsLedger local-only in offline demo mode avoids downloading the entire ledger collection per visitor.
 
   // Realtime Firestore participants and registrations synchronization for live production
   useEffect(() => {
@@ -1732,8 +1708,13 @@ export function FestProvider({
     let unsubRegs: (() => void) | null = null;
     let unsubJudges: (() => void) | null = null;
     let unsubGreenRoom: (() => void) | null = null;
+    let teamLockTimer: number | null = null;
 
     const unsubAuth = onAuthStateChanged(auth, async (user) => {
+      if (teamLockTimer !== null) {
+        window.clearTimeout(teamLockTimer);
+        teamLockTimer = null;
+      }
       setParticipantsSyncState('loading');
       setRegistrationsSyncState('loading');
       if (unsubParts) {
@@ -1852,18 +1833,6 @@ export function FestProvider({
               });
               setRegistrations(liveRegs);
               setRegistrationsSyncState('ready');
-              void user.getIdToken()
-                .then(token => fetch('/api/registrations/locked', {
-                  headers: scopedHeaders({ Authorization: `Bearer ${token}` }),
-                  cache: 'no-store'
-                }))
-                .then(res => (res.ok ? res.json() : null))
-                .then((data: { lockedRegistrationIds?: string[] } | null) => {
-                  if (data && Array.isArray(data.lockedRegistrationIds)) {
-                    setLockedRegistrationIds(data.lockedRegistrationIds);
-                  }
-                })
-                .catch(() => {});
             },
             (err) => {
               setRegistrationsSyncState('error');
@@ -2048,18 +2017,28 @@ export function FestProvider({
               });
               setRegistrations(liveRegs);
               setRegistrationsSyncState('ready');
-              void user.getIdToken()
-                .then(token => fetch('/api/registrations/locked', {
-                  headers: scopedHeaders({ Authorization: `Bearer ${token}` }),
-                  cache: 'no-store'
-                }))
-                .then(res => (res.ok ? res.json() : null))
-                .then((data: { lockedRegistrationIds?: string[] } | null) => {
-                  if (data && Array.isArray(data.lockedRegistrationIds)) {
-                    setLockedRegistrationIds(data.lockedRegistrationIds);
-                  }
-                })
-                .catch(() => {});
+              if (teamLockTimer !== null) {
+                window.clearTimeout(teamLockTimer);
+              }
+              if (liveRegs.length === 0) {
+                setLockedRegistrationIds([]);
+                return;
+              }
+              teamLockTimer = window.setTimeout(() => {
+                teamLockTimer = null;
+                void user.getIdToken()
+                  .then(token => fetch('/api/registrations/locked', {
+                    headers: scopedHeaders({ Authorization: `Bearer ${token}` }),
+                    cache: 'no-store'
+                  }))
+                  .then(res => (res.ok ? res.json() : null))
+                  .then((data: { lockedRegistrationIds?: string[] } | null) => {
+                    if (data && Array.isArray(data.lockedRegistrationIds)) {
+                      setLockedRegistrationIds(data.lockedRegistrationIds);
+                    }
+                  })
+                  .catch(() => {});
+              }, 400);
             },
             (err) => {
               setRegistrationsSyncState('error');
@@ -2082,6 +2061,7 @@ export function FestProvider({
 
     return () => {
       unsubAuth();
+      if (teamLockTimer !== null) window.clearTimeout(teamLockTimer);
       if (unsubParts) unsubParts();
       if (unsubRegs) unsubRegs();
       if (unsubJudges) unsubJudges();
