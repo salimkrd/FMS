@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import nextConfig from '../../next.config';
-import { UNIFIED_STAFF_LOGIN_ROUTE } from '../lib/authRoutes';
+import { UNIFIED_LOGIN_ROUTE } from '../lib/authRoutes';
 
 const source = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
 
@@ -13,21 +13,21 @@ describe('Public homepage and legacy staff routing', () => {
     expect(redirects).not.toContainEqual(expect.objectContaining({ source: '/public/:path*' }));
   });
 
-  it('safely redirects legacy staff entry points to the unified staff login route', async () => {
+  it('safely redirects legacy staff entry points to the unified login route', async () => {
     const redirects = await nextConfig.redirects?.();
     expect(redirects).toContainEqual({
       source: '/admin/login',
-      destination: UNIFIED_STAFF_LOGIN_ROUTE,
+      destination: UNIFIED_LOGIN_ROUTE,
       permanent: false,
     });
     expect(redirects).toContainEqual({
       source: '/team/login',
-      destination: UNIFIED_STAFF_LOGIN_ROUTE,
+      destination: UNIFIED_LOGIN_ROUTE,
       permanent: false,
     });
     expect(redirects).toContainEqual({
       source: '/management',
-      destination: UNIFIED_STAFF_LOGIN_ROUTE,
+      destination: UNIFIED_LOGIN_ROUTE,
       permanent: false,
     });
   });
@@ -37,7 +37,7 @@ describe('Public homepage and legacy staff routing', () => {
     const managementSource = source('src/app/management/page.tsx');
     expect(managementSource).not.toContain('Management System');
     expect(managementSource).not.toContain('Admin Control Center');
-    expect(managementSource).toContain('buildStaffLoginUrl');
+    expect(managementSource).toContain('buildUnifiedLoginUrl');
     expect(managementSource).toContain('redirect(');
   });
 

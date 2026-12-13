@@ -132,7 +132,6 @@ describe('FESTIO Brand SVG Assets and Logo Component', () => {
       'src/components/auth/FestivalThemedLoginPage.tsx',
       'src/app/judge/login/page.tsx',
       'src/app/participant/login/page.tsx',
-      'src/app/x/k9m2v7q4p8b1a5d6/page.tsx',
       'src/app/team/activate/page.tsx',
     ];
 

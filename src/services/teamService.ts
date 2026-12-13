@@ -22,7 +22,7 @@ import { resolveFestivalScope, type FestivalScopeTarget } from '@/lib/firebase/f
 import { FirestoreTeam, FirestoreTeamPrivate, CombinedTeam, FirestoreUser, InvitationStatus } from '@/types/firestore';
 import { AuthService, type VerifiedUserContext } from './authService';
 import { InvitationService } from './invitationService';
-import { UNIFIED_STAFF_LOGIN_ROUTE } from '@/lib/authRoutes';
+import { resolveFestivalLoginUrl } from '@/lib/authRoutes';
 
 export interface CreateTeamParams {
   name: string;
@@ -990,7 +990,7 @@ export class TeamService {
     try {
       const appUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || 'http://localhost:3000';
       await auth.generatePasswordResetLink(reservation.managerEmail, {
-        url: `${appUrl}${UNIFIED_STAFF_LOGIN_ROUTE}?onboarding=complete`,
+        url: `${appUrl}${resolveFestivalLoginUrl(scope, { onboarding: 'complete' })}`,
         handleCodeInApp: false
       });
     } catch {

@@ -34,7 +34,7 @@ import { FestioPlatformBadge } from '@/components/brand/FestioLogo';
 import { auth, db } from '@/lib/firebase/client';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import { doc, getDoc, onSnapshot } from 'firebase/firestore';
-import { UNIFIED_LOGIN_ROUTE, UNIFIED_STAFF_LOGIN_ROUTE } from '@/lib/authRoutes';
+import { resolveFestivalLoginUrl } from '@/lib/authRoutes';
 
 interface AdminLayoutProps {
   children: React.ReactNode;
@@ -44,9 +44,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children }) => {
   const pathname = usePathname();
   const router = useRouter();
   const { theme, themeSyncState, festival, festivalScope, portalUrls, festDoc } = useFest();
-  const loginRedirectRoute = pathname?.startsWith('/x/')
-    ? UNIFIED_STAFF_LOGIN_ROUTE
-    : UNIFIED_LOGIN_ROUTE;
+  const loginRedirectRoute = resolveFestivalLoginUrl(festivalScope);
   const adminBase = portalUrls.adminDashboard;
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);

@@ -16,7 +16,6 @@ const LEGACY_ROOT_PAGE_PREFIXES = [
   '/judge',
   '/participant',
   '/management',
-  '/x',
 ] as const;
 
 function isLegacyRootPagePath(pathname: string): boolean {

@@ -19,7 +19,7 @@ import { DemoSandboxBanner } from '@/components/domain/DemoSandboxBanner';
 import { FestioPlatformBadge } from '@/components/brand/FestioLogo';
 import { auth } from '@/lib/firebase/client';
 import { signOut } from 'firebase/auth';
-import { UNIFIED_LOGIN_ROUTE, UNIFIED_STAFF_LOGIN_ROUTE, buildUnifiedLoginUrl } from '@/lib/authRoutes';
+import { resolveFestivalLoginUrl } from '@/lib/authRoutes';
 
 interface TeamLayoutProps {
   children: React.ReactNode;
@@ -31,10 +31,8 @@ export const TeamLayout: React.FC<TeamLayoutProps> = ({ children }) => {
   const { currentTeamUser, teams, setCurrentTeamUser, theme, themeSyncState, festivalScope, portalUrls } = useFest();
   const [authChecking, setAuthChecking] = React.useState(true);
   const [verifiedRole, setVerifiedRole] = React.useState<string | null>(null);
-  const loginRedirectRoute = pathname?.startsWith('/x/')
-    ? UNIFIED_STAFF_LOGIN_ROUTE
-    : UNIFIED_LOGIN_ROUTE;
-  const disabledLoginRoute = buildUnifiedLoginUrl({ error: 'disabled' });
+  const loginRedirectRoute = resolveFestivalLoginUrl(festivalScope);
+  const disabledLoginRoute = resolveFestivalLoginUrl(festivalScope, { error: 'disabled' });
 
   const matchedTeam = currentTeamUser
     ? teams.find(candidate => candidate.id === currentTeamUser.id) || currentTeamUser
@@ -141,7 +139,11 @@ export const TeamLayout: React.FC<TeamLayoutProps> = ({ children }) => {
                 'Content-Type': 'application/json',
                 Authorization: `Bearer ${idToken}`,
               },
-              body: JSON.stringify({}),
+              body: JSON.stringify(
+                !festivalScope.isLegacyRoot && festivalScope.slug
+                  ? { expectedFestivalSlug: festivalScope.slug }
+                  : {}
+              ),
             });
             const verifyData = await verifyRes.json().catch(() => ({}));
             if (!verifyRes.ok || !verifyData.success || !verifyData.team) {
@@ -187,6 +189,7 @@ export const TeamLayout: React.FC<TeamLayoutProps> = ({ children }) => {
     setCurrentTeamUser,
     festivalScope.festivalId,
     festivalScope.isLegacyRoot,
+    festivalScope.slug,
     loginRedirectRoute,
     disabledLoginRoute,
   ]);

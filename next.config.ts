@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 import { networkInterfaces } from "node:os";
-import { UNIFIED_STAFF_LOGIN_ROUTE } from "./src/lib/authRoutes";
+import { UNIFIED_LOGIN_ROUTE } from "./src/lib/authRoutes";
 
 const lanDevOrigins = Object.values(networkInterfaces())
   .flat()
@@ -18,7 +18,6 @@ const NOINDEX_PATH_SOURCES = [
   "/participant/:path*",
   "/super-admin/:path*",
   "/login",
-  "/x/:path*",
   "/management/:path*",
   "/offline",
   "/api/:path*",
@@ -69,9 +68,9 @@ const nextConfig: NextConfig = {
     return [
       // Retire legacy staff login entry points and redirect to the unified staff login route.
       // Next.js preserves query parameters on redirects automatically.
-      { source: "/admin/login", destination: UNIFIED_STAFF_LOGIN_ROUTE, permanent: false },
-      { source: "/team/login", destination: UNIFIED_STAFF_LOGIN_ROUTE, permanent: false },
-      { source: "/management", destination: UNIFIED_STAFF_LOGIN_ROUTE, permanent: false },
+      { source: "/admin/login", destination: UNIFIED_LOGIN_ROUTE, permanent: false },
+      { source: "/team/login", destination: UNIFIED_LOGIN_ROUTE, permanent: false },
+      { source: "/management", destination: UNIFIED_LOGIN_ROUTE, permanent: false },
     ];
   },
   turbopack: {

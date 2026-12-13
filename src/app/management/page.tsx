@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { buildStaffLoginUrl } from '@/lib/authRoutes';
+import { buildUnifiedLoginUrl } from '@/lib/authRoutes';
 
 interface ManagementPageProps {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
@@ -19,6 +19,6 @@ export default async function ManagementPage({ searchParams }: ManagementPagePro
     }
   }
 
-  const destination = buildStaffLoginUrl(flatParams);
+  const destination = buildUnifiedLoginUrl(flatParams);
   redirect(destination);
 }

@@ -77,7 +77,6 @@ describe('Production Legacy Root Festival Guard (Local-Only Testing Policy)', ()
       '/participant',
       '/participant/login',
       '/management',
-      '/x/k9m2v7q4p8b1a5d6',
     ];
 
     for (const path of blockedPaths) {
@@ -90,6 +89,7 @@ describe('Production Legacy Root Festival Guard (Local-Only Testing Policy)', ()
       '/login',
       '/super-admin',
       '/kalolsavam-2026',
+      '/kalolsavam-2026/login',
       '/kalolsavam-2026/admin',
       '/kalolsavam-2026/team',
       '/kalolsavam-2026/judge/login',

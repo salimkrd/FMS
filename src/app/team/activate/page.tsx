@@ -8,10 +8,10 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { useFest } from '@/context/FestContext';
 import { FestioPlatformBadge } from '@/components/brand/FestioLogo';
-import { UNIFIED_LOGIN_ROUTE, buildUnifiedLoginUrl } from '@/lib/authRoutes';
+import { resolveFestivalLoginUrl } from '@/lib/authRoutes';
 
 function TeamActivateForm() {
-  const { theme, scopedHeaders } = useFest();
+  const { theme, scopedHeaders, festivalScope, portalUrls } = useFest();
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -124,7 +124,7 @@ function TeamActivateForm() {
                   className="w-full justify-center gap-2 py-3 shadow-md shadow-blue-600/20"
                   onClick={() => {
                     router.push(
-                      buildUnifiedLoginUrl({ email: activatedTeam.email, onboarding: 'complete' })
+                      resolveFestivalLoginUrl(festivalScope, { email: activatedTeam.email, onboarding: 'complete' })
                     );
                   }}
                 >
@@ -216,7 +216,7 @@ function TeamActivateForm() {
               <div className="pt-4 text-center">
                 <p className="text-xs text-slate-500">
                   Already activated your account?{' '}
-                  <Link href={UNIFIED_LOGIN_ROUTE} className="text-blue-600 font-bold hover:underline">
+                  <Link href={portalUrls.login} className="text-blue-600 font-bold hover:underline">
                     Sign in here
                   </Link>
                 </p>

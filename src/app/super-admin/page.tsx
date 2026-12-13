@@ -813,6 +813,7 @@ export default function SuperAdminPage() {
                     {filteredFestivals.map((fest) => {
                       const isPrimaryRoot = Boolean(fest.isLegacyRoot || fest.id === 'default');
                       const publicHref = isPrimaryRoot ? '/public' : `/${fest.slug}`;
+                      const loginHref = isPrimaryRoot ? '/login' : `/${fest.slug}/login`;
                       const adminHref = isPrimaryRoot ? '/admin' : `/${fest.slug}/admin`;
                       const adminDisabled = Boolean(fest.adminInfo?.disabled);
                       const adminEmail = fest.adminInfo?.email || fest.adminEmail;
@@ -837,12 +838,25 @@ export default function SuperAdminPage() {
                                     {fest.profile.institutionName}
                                   </p>
                                 )}
-                                <p className="text-xs text-[#475569] mt-1">
-                                  URL:{' '}
-                                  <code className="rounded bg-[#EEF2FF] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#4338CA]">
-                                    {publicHref}
-                                  </code>{' '}
-                                  · Year: <span className="font-semibold text-[#1E293B]">{fest.year}</span>
+                                <p className="text-xs text-[#475569] mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                                  <span>
+                                    URL:{' '}
+                                    <code className="rounded bg-[#EEF2FF] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#4338CA]">
+                                      {publicHref}
+                                    </code>
+                                  </span>
+                                  <span>
+                                    · Login:{' '}
+                                    <Link
+                                      href={loginHref}
+                                      className="rounded bg-[#ECFDF5] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#065F46] hover:underline"
+                                    >
+                                      {loginHref}
+                                    </Link>
+                                  </span>
+                                  <span>
+                                    · Year: <span className="font-semibold text-[#1E293B]">{fest.year}</span>
+                                  </span>
                                 </p>
                               </div>
                               <span

@@ -14,7 +14,6 @@ export default function robots(): MetadataRoute.Robots {
           '/participant/',
           '/super-admin/',
           '/management/',
-          '/x/',
           '/api/',
           '/login',
           '/*/admin/',

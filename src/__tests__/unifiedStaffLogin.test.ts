@@ -1,9 +1,14 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { NextRequest } from 'next/server';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import nextConfig from '../../next.config';
-import { UNIFIED_STAFF_LOGIN_ROUTE, buildStaffLoginUrl } from '@/lib/authRoutes';
+import {
+  UNIFIED_LOGIN_ROUTE,
+  buildUnifiedLoginUrl,
+  buildFestivalLoginUrl,
+  resolveFestivalLoginUrl,
+} from '@/lib/authRoutes';
 import { UnifiedAuthService } from '@/services/unifiedAuthService';
 import { POST as staffLoginApi } from '@/app/api/auth/staff-login/route';
 import { AuthService } from '@/services/authService';
@@ -590,111 +595,105 @@ describe('Unified Staff Login System', () => {
     });
   });
 
-  describe('5. Legacy Route Retirement & Safe Redirections', () => {
-    it('configures next.config.ts to redirect /admin/login to unified staff login', async () => {
+  describe('5. Legacy Route Retirement & Scoped Festival Login Redirections', () => {
+    it('removes the retired /x/k9m2v7q4p8b1a5d6 route completely', () => {
+      expect(existsSync(resolve(process.cwd(), 'src/app/x/k9m2v7q4p8b1a5d6/page.tsx'))).toBe(false);
+      expect(existsSync(resolve(process.cwd(), 'src/app/x/k9m2v7q4p8b1a5d6/layout.tsx'))).toBe(false);
+    });
+
+    it('configures next.config.ts to redirect /admin/login to /login', async () => {
       const redirects = await nextConfig.redirects?.();
       expect(redirects).toContainEqual({
         source: '/admin/login',
-        destination: UNIFIED_STAFF_LOGIN_ROUTE,
+        destination: UNIFIED_LOGIN_ROUTE,
         permanent: false,
       });
     });
 
-    it('configures next.config.ts to redirect /team/login to unified staff login', async () => {
+    it('configures next.config.ts to redirect /team/login to /login', async () => {
       const redirects = await nextConfig.redirects?.();
       expect(redirects).toContainEqual({
         source: '/team/login',
-        destination: UNIFIED_STAFF_LOGIN_ROUTE,
+        destination: UNIFIED_LOGIN_ROUTE,
         permanent: false,
       });
     });
 
-    it('configures next.config.ts to redirect /management to unified staff login', async () => {
+    it('configures next.config.ts to redirect /management to /login', async () => {
       const redirects = await nextConfig.redirects?.();
       expect(redirects).toContainEqual({
         source: '/management',
-        destination: UNIFIED_STAFF_LOGIN_ROUTE,
+        destination: UNIFIED_LOGIN_ROUTE,
         permanent: false,
       });
     });
 
-    it('buildStaffLoginUrl helper correctly preserves query parameters', () => {
-      const urlWithParams = buildStaffLoginUrl({
+    it('login URL helpers preserve query parameters and resolve festival-scoped login URLs', () => {
+      const urlWithParams = buildUnifiedLoginUrl({
         email: 'manager@fest.org',
         onboarding: 'complete',
       });
       expect(urlWithParams).toBe(
-        `${UNIFIED_STAFF_LOGIN_ROUTE}?email=manager%40fest.org&onboarding=complete`
+        `${UNIFIED_LOGIN_ROUTE}?email=manager%40fest.org&onboarding=complete`
       );
 
-      const urlWithDisabled = buildStaffLoginUrl({ error: 'disabled' });
-      expect(urlWithDisabled).toBe(`${UNIFIED_STAFF_LOGIN_ROUTE}?error=disabled`);
-
-      const plainUrl = buildStaffLoginUrl();
-      expect(plainUrl).toBe(UNIFIED_STAFF_LOGIN_ROUTE);
+      expect(buildUnifiedLoginUrl({ error: 'disabled' })).toBe(`${UNIFIED_LOGIN_ROUTE}?error=disabled`);
+      expect(buildUnifiedLoginUrl()).toBe(UNIFIED_LOGIN_ROUTE);
+      expect(buildFestivalLoginUrl('art fest 2026', { onboarding: 'complete' })).toBe(
+        '/art%20fest%202026/login?onboarding=complete'
+      );
+      expect(resolveFestivalLoginUrl({ isLegacyRoot: false, slug: 'kalolsavam' })).toBe(
+        '/kalolsavam/login'
+      );
+      expect(resolveFestivalLoginUrl({ isLegacyRoot: true, slug: 'default' })).toBe(UNIFIED_LOGIN_ROUTE);
     });
 
     it('verifies that retired page components invoke server redirect with preserved parameters', () => {
       const adminLoginSource = source('src/app/admin/login/page.tsx');
       expect(adminLoginSource).toContain('redirect(');
-      expect(adminLoginSource).toContain('buildStaffLoginUrl');
+      expect(adminLoginSource).toContain('buildUnifiedLoginUrl');
       expect(adminLoginSource).not.toContain('<form');
 
       const teamLoginSource = source('src/app/team/login/page.tsx');
       expect(teamLoginSource).toContain('redirect(');
-      expect(teamLoginSource).toContain('buildStaffLoginUrl');
+      expect(teamLoginSource).toContain('buildUnifiedLoginUrl');
       expect(teamLoginSource).not.toContain('<form');
 
       const managementSource = source('src/app/management/page.tsx');
       expect(managementSource).toContain('redirect(');
-      expect(managementSource).toContain('buildStaffLoginUrl');
+      expect(managementSource).toContain('buildUnifiedLoginUrl');
       expect(managementSource).not.toContain('Management System');
     });
 
-    it('confirms the unified staff login page has noindex/nofollow metadata and is in robots.txt', () => {
-      const layoutSource = source(`src/app/x/${UNIFIED_STAFF_LOGIN_ROUTE.split('/')[2]}/layout.tsx`);
-      expect(layoutSource).toContain('index: false');
-      expect(layoutSource).toContain('follow: false');
+    it('confirms scoped festival login and platform login have noindex metadata and are in robots.txt', () => {
+      const festLoginPage = source('src/app/[festSlug]/login/page.tsx');
+      expect(festLoginPage).toContain('NOINDEX_ROBOTS');
+
+      const platformLoginPage = source('src/app/login/page.tsx');
+      expect(platformLoginPage).toContain('NOINDEX_ROBOTS');
 
       const robotsSource = source('src/app/robots.ts');
-      expect(robotsSource).toContain("'/x/'");
+      expect(robotsSource).toContain("'/login'");
+      expect(robotsSource).toContain("'/*/login'");
+      expect(robotsSource).not.toContain("'/x/'");
     });
   });
 
   describe('6. Design System & UI Architecture Compliance', () => {
-    it('uses the public Ruby/Crimson/Gold/Espresso/Ivory palette in staff-login.css', () => {
-      const styles = source(`src/app/x/${UNIFIED_STAFF_LOGIN_ROUTE.split('/')[2]}/staff-login.css`);
-      expect(styles).toContain('#4A0A1C'); // Ruby
-      expect(styles).toContain('#86152C'); // Mid Ruby
-      expect(styles).toContain('#BA1912'); // Crimson
-      expect(styles).toContain('#FDBF0F'); // Gold
-      expect(styles).toContain('#FFF8EE'); // Ivory
-      expect(styles).toContain('#1B090B'); // Espresso
-      expect(styles).toContain("font-family: 'Sora', sans-serif");
-      expect(styles).toContain('.staff-login');
-    });
-
-    it('renders Email, Password with Show/Hide toggle, submit button with loading state, and no role buttons', () => {
-      const pageSource = source(`src/app/x/${UNIFIED_STAFF_LOGIN_ROUTE.split('/')[2]}/page.tsx`);
-      expect(pageSource).toContain('id="staff-email"');
-      expect(pageSource).toContain('id="staff-password"');
+    it('renders Email, Password with Show/Hide toggle, submit button, and no role buttons in FestivalThemedLoginPage', () => {
+      const pageSource = source('src/components/auth/FestivalThemedLoginPage.tsx');
+      expect(pageSource).toContain('id="fest-login-email"');
+      expect(pageSource).toContain('id="fest-login-password"');
       expect(pageSource).toContain('showPassword');
       expect(pageSource).toContain('setShowPassword');
-      expect(pageSource).toContain('staff-login__toggle-pw');
-      expect(pageSource).toContain('Verifying Credentials');
+      expect(pageSource).toContain('Verifying...');
       expect(pageSource).toContain('role="alert"');
+      expect(pageSource).toContain('expectedFestivalSlug');
 
       // Crucial: no Admin or Team Manager selection buttons
       expect(pageSource).not.toContain('Admin Login');
       expect(pageSource).not.toContain('Team Manager Login');
       expect(pageSource).not.toContain('Select Role');
-    });
-
-    it('provides mobile-responsive breakpoint rules in CSS', () => {
-      const styles = source(`src/app/x/${UNIFIED_STAFF_LOGIN_ROUTE.split('/')[2]}/staff-login.css`);
-      expect(styles).toContain('@media (max-width: 960px)');
-      expect(styles).toContain('@media (max-width: 640px)');
-      expect(styles).toContain('@media (prefers-reduced-motion: reduce)');
     });
   });
 
@@ -713,15 +712,15 @@ describe('Unified Staff Login System', () => {
       expect(participantPageSource).toContain('/api/participant/login');
     });
 
-    it('enforces AdminLayout redirects to UNIFIED_STAFF_LOGIN_ROUTE on unauthorized or sign-out', () => {
+    it('enforces AdminLayout redirects via resolveFestivalLoginUrl on unauthorized or sign-out', () => {
       const adminLayoutSource = source('src/components/layout/AdminLayout.tsx');
-      expect(adminLayoutSource).toContain('UNIFIED_STAFF_LOGIN_ROUTE');
+      expect(adminLayoutSource).toContain('resolveFestivalLoginUrl');
       expect(adminLayoutSource).not.toContain("'/admin/login'");
     });
 
-    it('enforces TeamLayout redirects to UNIFIED_STAFF_LOGIN_ROUTE on unauthorized or sign-out', () => {
+    it('enforces TeamLayout redirects via resolveFestivalLoginUrl on unauthorized or sign-out', () => {
       const teamLayoutSource = source('src/components/layout/TeamLayout.tsx');
-      expect(teamLayoutSource).toContain('UNIFIED_STAFF_LOGIN_ROUTE');
+      expect(teamLayoutSource).toContain('resolveFestivalLoginUrl');
       expect(teamLayoutSource).not.toContain("'/team/login'");
     });
 

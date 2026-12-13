@@ -107,6 +107,7 @@ export function FestivalThemedLoginPage() {
       const user = userCred.user;
       const initialIdToken = await user.getIdToken();
 
+      const scopedSlug = !festivalScope.isLegacyRoot && festivalScope.slug ? festivalScope.slug : undefined;
       const verifyRequest = async (token: string) =>
         fetch('/api/auth/staff-login', {
           method: 'POST',
@@ -114,7 +115,7 @@ export function FestivalThemedLoginPage() {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({}),
+          body: JSON.stringify(scopedSlug ? { expectedFestivalSlug: scopedSlug } : {}),
         });
 
       let res = await verifyRequest(initialIdToken);
@@ -303,7 +304,7 @@ export function FestivalThemedLoginPage() {
                     Sign In
                   </h2>
                   <p className="mt-1 text-xs text-[#F2F3E6]/75">
-                    Sign in with your email and password to access your portal.
+                    Sign in with your Festival Admin or Team Manager email and password to access your portal.
                   </p>
                 </div>
 

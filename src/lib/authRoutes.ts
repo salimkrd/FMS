@@ -5,7 +5,6 @@
 
 export const SUPER_ADMIN_ROUTE = '/super-admin';
 export const UNIFIED_LOGIN_ROUTE = '/login';
-export const UNIFIED_STAFF_LOGIN_ROUTE = '/x/k9m2v7q4p8b1a5d6';
 
 export const RETIRED_STAFF_LOGIN_ROUTES = [
   '/admin/login',
@@ -13,35 +12,15 @@ export const RETIRED_STAFF_LOGIN_ROUTES = [
   '/management',
 ] as const;
 
-export function buildUnifiedLoginUrl(params?: {
+export interface LoginQueryParams {
   email?: string | null;
   onboarding?: string | null;
   error?: string | null;
   redirect?: string | null;
   [key: string]: string | null | undefined;
-}): string {
-  if (!params) return UNIFIED_LOGIN_ROUTE;
-  const searchParams = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== null && value !== '') {
-      searchParams.set(key, value);
-    }
-  }
-  const query = searchParams.toString();
-  return query ? `${UNIFIED_LOGIN_ROUTE}?${query}` : UNIFIED_LOGIN_ROUTE;
 }
 
-export function buildFestivalLoginUrl(
-  slug: string,
-  params?: {
-    email?: string | null;
-    onboarding?: string | null;
-    error?: string | null;
-    redirect?: string | null;
-    [key: string]: string | null | undefined;
-  }
-): string {
-  const base = `/${encodeURIComponent(slug)}/login`;
+function appendLoginQuery(base: string, params?: LoginQueryParams): string {
   if (!params) return base;
   const searchParams = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
@@ -53,23 +32,24 @@ export function buildFestivalLoginUrl(
   return query ? `${base}?${query}` : base;
 }
 
+export function buildUnifiedLoginUrl(params?: LoginQueryParams): string {
+  return appendLoginQuery(UNIFIED_LOGIN_ROUTE, params);
+}
+
+export function buildFestivalLoginUrl(slug: string, params?: LoginQueryParams): string {
+  return appendLoginQuery(`/${encodeURIComponent(slug)}/login`, params);
+}
+
 /**
- * Builds the unified staff login URL with optional query parameters preserved.
+ * Resolves the canonical login URL for a festival scope (`/{slug}/login`),
+ * falling back to `/login` when outside a scoped client festival.
  */
-export function buildStaffLoginUrl(params?: {
-  email?: string | null;
-  onboarding?: string | null;
-  error?: string | null;
-  redirect?: string | null;
-  [key: string]: string | null | undefined;
-}): string {
-  if (!params) return UNIFIED_STAFF_LOGIN_ROUTE;
-  const searchParams = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== null && value !== '') {
-      searchParams.set(key, value);
-    }
+export function resolveFestivalLoginUrl(
+  scope?: { isLegacyRoot?: boolean; slug?: string | null } | null,
+  params?: LoginQueryParams
+): string {
+  if (scope && !scope.isLegacyRoot && scope.slug) {
+    return buildFestivalLoginUrl(scope.slug, params);
   }
-  const query = searchParams.toString();
-  return query ? `${UNIFIED_STAFF_LOGIN_ROUTE}?${query}` : UNIFIED_STAFF_LOGIN_ROUTE;
+  return buildUnifiedLoginUrl(params);
 }
