@@ -749,6 +749,8 @@ export interface PublicThemeSettings {
   showHouseChampionshipLeaderboard?: boolean;
   /** When true, competition registrations (create, modify, cancel) are locked for both Team Managers and Admins. */
   registrationLocked?: boolean;
+  /** Default per-team registration cap applied to newly created competitions when configured in bulk. */
+  defaultMaxEntriesPerTeam?: number;
   festivalName: string;
   /** Only the official festival name text uses this font. */
   festivalNameFont?: string;

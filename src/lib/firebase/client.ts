@@ -4,7 +4,15 @@
  */
 
 import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
-import { getAuth, connectAuthEmulator, Auth } from 'firebase/auth';
+import {
+  getAuth,
+  initializeAuth,
+  indexedDBLocalPersistence,
+  browserLocalPersistence,
+  inMemoryPersistence,
+  connectAuthEmulator,
+  Auth,
+} from 'firebase/auth';
 import { getFirestore, connectFirestoreEmulator, Firestore } from 'firebase/firestore';
 import { getStorage, connectStorageEmulator, FirebaseStorage } from 'firebase/storage';
 import { getFirebaseConfig, isFirebaseConfigured } from './config';
@@ -30,8 +38,21 @@ if (typeof window !== 'undefined' || isFirebaseConfigured()) {
     }
 
     if (config.apiKey && config.projectId) {
-      app = getApps().length === 0 ? initializeApp(config) : getApp();
-      auth = getAuth(app);
+      const isNewApp = getApps().length === 0;
+      app = isNewApp ? initializeApp(config) : getApp();
+      if (isNewApp && typeof window !== 'undefined') {
+        try {
+          auth = initializeAuth(app, {
+            persistence: isEmulatorEnabled
+              ? [browserLocalPersistence, inMemoryPersistence]
+              : [indexedDBLocalPersistence, browserLocalPersistence, inMemoryPersistence],
+          });
+        } catch {
+          auth = getAuth(app);
+        }
+      } else {
+        auth = getAuth(app);
+      }
       db = getFirestore(app);
       storage = getStorage(app);
 

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   countActiveTeamEntriesForCompetition,
+  doesCompetitionMatchLimitScope,
   getTeamCompetitionQuotaStatus,
+  normalizeMaxEntriesPerTeamInput,
   resolveMaxEntriesPerTeam,
 } from '@/domain/competitionQuota';
 import type { Competition, Registration } from '@/types/fest';
@@ -101,5 +103,20 @@ describe('competition per-team quota helpers', () => {
     expect(status.remainingForTeam).toBe(1);
     expect(status.isFullForTeam).toBe(false);
     expect(status.estimatedTotalCapacity).toBeNull();
+  });
+
+  it('validates bulk per-team limits (1..50 integers) and matches scope correctly', () => {
+    expect(normalizeMaxEntriesPerTeamInput(3)).toBe(3);
+    expect(normalizeMaxEntriesPerTeamInput('4')).toBe(4);
+    expect(() => normalizeMaxEntriesPerTeamInput(0)).toThrow(/Validation Error/i);
+    expect(() => normalizeMaxEntriesPerTeamInput(51)).toThrow(/Validation Error/i);
+    expect(() => normalizeMaxEntriesPerTeamInput(2.5)).toThrow(/Validation Error/i);
+    expect(() => normalizeMaxEntriesPerTeamInput('abc')).toThrow(/Validation Error/i);
+
+    expect(doesCompetitionMatchLimitScope('SOLO', 'ALL')).toBe(true);
+    expect(doesCompetitionMatchLimitScope('GROUP', 'ALL')).toBe(true);
+    expect(doesCompetitionMatchLimitScope('SOLO', 'SOLO')).toBe(true);
+    expect(doesCompetitionMatchLimitScope('GROUP', 'SOLO')).toBe(false);
+    expect(doesCompetitionMatchLimitScope('GROUP', 'GROUP')).toBe(true);
   });
 });

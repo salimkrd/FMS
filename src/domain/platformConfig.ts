@@ -864,6 +864,13 @@ export function validatePublicThemePatch(patch: Partial<PublicThemeSettings>): P
   if (patch.registrationLocked !== undefined) {
     validated.registrationLocked = Boolean(patch.registrationLocked);
   }
+  if (patch.defaultMaxEntriesPerTeam !== undefined) {
+    const parsed = Number(patch.defaultMaxEntriesPerTeam);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 50) {
+      throw new Error('Default max entries per team must be a whole number between 1 and 50.');
+    }
+    validated.defaultMaxEntriesPerTeam = parsed;
+  }
   if (patch.defaultLocale !== undefined) {
     if (!isValidFestivalLocale(patch.defaultLocale)) throw new Error('Unsupported default locale.');
     validated.defaultLocale = patch.defaultLocale;

@@ -15,12 +15,19 @@ import {
   getNextCompetitionCode,
   normalizeCompetitionCode
 } from '@/domain/competitionCode';
-import { resolveMaxEntriesPerTeam } from '@/domain/competitionQuota';
-import { Plus, Search, Edit2, Trash2, Trophy, MapPin, AlertCircle, FileDown } from 'lucide-react';
+import {
+  MAX_ENTRIES_PER_TEAM,
+  MIN_ENTRIES_PER_TEAM,
+  doesCompetitionMatchLimitScope,
+  normalizeMaxEntriesPerTeamInput,
+  resolveMaxEntriesPerTeam,
+  type CompetitionLimitScope,
+} from '@/domain/competitionQuota';
+import { Plus, Search, Edit2, Trash2, Trophy, MapPin, AlertCircle, FileDown, SlidersHorizontal, CheckCircle2 } from 'lucide-react';
 import { drawCanvasFestivalFooter, drawCanvasFestivalHeader, mixHex, resolvePrintBrand } from '@/domain/printBranding';
 
 export default function CompetitionsPage() {
-  const { competitions, categories, teams, schedules, registrations, participants, results, markEntries, theme, addCompetition, updateCompetition, deleteCompetition } = useFest();
+  const { competitions, categories, teams, schedules, registrations, participants, results, markEntries, theme, addCompetition, updateCompetition, deleteCompetition, applyCompetitionTeamLimit } = useFest();
 
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
@@ -29,7 +36,13 @@ export default function CompetitionsPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingComp, setEditingComp] = useState<Competition | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [limitModalOpen, setLimitModalOpen] = useState(false);
+  const [bulkLimitValue, setBulkLimitValue] = useState(2);
+  const [bulkLimitScope, setBulkLimitScope] = useState<CompetitionLimitScope>('ALL');
+  const [bulkLimitSaving, setBulkLimitSaving] = useState(false);
+  const [bulkLimitError, setBulkLimitError] = useState('');
   const getCompetitionRegistrations = (competitionId: string) =>
     registrations
       .filter(reg => reg.competitionId === competitionId && reg.status !== 'REJECTED' && reg.status !== 'CANCELLED')
@@ -324,10 +337,50 @@ export default function CompetitionsPage() {
     setPerformanceMode('STAGE');
     setGroupSize(2);
     setDurationMinutes(90);
-    setMaxEntriesPerTeam(2);
+    setMaxEntriesPerTeam(theme.defaultMaxEntriesPerTeam || 2);
     setStatus('SCHEDULED');
     setError('');
     setModalOpen(true);
+  };
+
+  const handleOpenBulkLimit = () => {
+    setBulkLimitValue(theme.defaultMaxEntriesPerTeam || 2);
+    setBulkLimitScope('ALL');
+    setBulkLimitError('');
+    setLimitModalOpen(true);
+  };
+
+  const handleSaveBulkLimit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (bulkLimitSaving) return;
+    setBulkLimitError('');
+    let parsedLimit: number;
+    try {
+      parsedLimit = normalizeMaxEntriesPerTeamInput(bulkLimitValue);
+    } catch (err: unknown) {
+      setBulkLimitError(err instanceof Error ? err.message : 'Enter a valid limit.');
+      return;
+    }
+
+    setBulkLimitSaving(true);
+    try {
+      const result = await applyCompetitionTeamLimit(parsedLimit, bulkLimitScope);
+      setLimitModalOpen(false);
+      setActionError(null);
+      const scopeDesc =
+        result.targetType === 'SOLO'
+          ? 'individual competitions'
+          : result.targetType === 'GROUP'
+            ? 'group competitions'
+            : 'all competitions';
+      setActionSuccess(
+        `Applied Max ${result.maxEntriesPerTeam} entr${result.maxEntriesPerTeam === 1 ? 'y' : 'ies'} per team across ${result.updatedCount} ${scopeDesc}.`
+      );
+    } catch (err: unknown) {
+      setBulkLimitError(err instanceof Error ? err.message : 'Failed to update competition limits.');
+    } finally {
+      setBulkLimitSaving(false);
+    }
   };
 
   const handleOpenEdit = (comp: Competition) => {
@@ -474,15 +527,38 @@ export default function CompetitionsPage() {
               Configure festival artistic, literary, and stage events with judging criteria
             </p>
           </div>
-          <Button
-            variant="primary"
-            size="md"
-            leftIcon={<Plus className="w-4 h-4" />}
-            onClick={handleOpenAdd}
-          >
-            Create Competition
-          </Button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Button
+              variant="outline"
+              size="md"
+              leftIcon={<SlidersHorizontal className="w-4 h-4" />}
+              onClick={handleOpenBulkLimit}
+            >
+              Set Team Limit
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              leftIcon={<Plus className="w-4 h-4" />}
+              onClick={handleOpenAdd}
+            >
+              Create Competition
+            </Button>
+          </div>
         </div>
+
+        {/* Action Success Banner */}
+        {actionSuccess && (
+          <div className="flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3.5 text-sm text-emerald-800">
+            <div className="flex min-w-0 items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span className="min-w-0 break-words font-medium">{actionSuccess}</span>
+            </div>
+            <button onClick={() => setActionSuccess(null)} className="shrink-0 text-emerald-700 hover:text-emerald-900 font-bold ml-2">
+              ✕
+            </button>
+          </div>
+        )}
 
         {/* Action Error Banner */}
         {actionError && (
@@ -813,6 +889,100 @@ export default function CompetitionsPage() {
                 { value: 'PUBLISHED', label: 'Published (Officially Approved)' }
               ]}
             />
+          </form>
+        </Modal>
+
+        {/* Bulk Set Per-Team Limit Modal */}
+        <Modal
+          isOpen={limitModalOpen}
+          onClose={() => setLimitModalOpen(false)}
+          title="Set Per-Team Registration Limit"
+          description="Apply one maximum entries-per-team limit across competitions at once."
+          maxWidth="md"
+          footer={
+            <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button variant="outline" size="md" onClick={() => setLimitModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button variant="primary" size="md" onClick={handleSaveBulkLimit} isLoading={bulkLimitSaving} disabled={bulkLimitSaving}>
+                Apply to {competitions.filter(c => doesCompetitionMatchLimitScope(c.type, bulkLimitScope)).length} Competition{competitions.filter(c => doesCompetitionMatchLimitScope(c.type, bulkLimitScope)).length === 1 ? '' : 's'}
+              </Button>
+            </div>
+          }
+        >
+          <form onSubmit={handleSaveBulkLimit} className="space-y-5">
+            {bulkLimitError && (
+              <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium leading-5 text-red-700">
+                {bulkLimitError}
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <span className="block text-xs font-semibold uppercase tracking-wide text-slate-600">
+                Apply To
+              </span>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {([
+                  { value: 'ALL', label: `All (${competitions.length})` },
+                  { value: 'SOLO', label: `Individual (${competitions.filter(c => c.type === 'SOLO').length})` },
+                  { value: 'GROUP', label: `Group (${competitions.filter(c => c.type === 'GROUP').length})` },
+                ] as const).map(option => {
+                  const active = bulkLimitScope === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      onClick={() => setBulkLimitScope(option.value)}
+                      aria-pressed={active}
+                      className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition cursor-pointer ${
+                        active
+                          ? 'border-blue-600 bg-blue-50 text-blue-700 ring-2 ring-blue-100'
+                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <Input
+              label="Max Entries / Team"
+              type="number"
+              min={MIN_ENTRIES_PER_TEAM}
+              max={MAX_ENTRIES_PER_TEAM}
+              value={bulkLimitValue}
+              onChange={(e) => setBulkLimitValue(Number(e.target.value))}
+              required
+            />
+
+            <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-xs leading-5 text-slate-600 space-y-1">
+              {(() => {
+                const previewLimit = Number.isInteger(Number(bulkLimitValue)) && Number(bulkLimitValue) >= 1
+                  ? Math.floor(Number(bulkLimitValue))
+                  : 1;
+                const matchingCount = competitions.filter(c => doesCompetitionMatchLimitScope(c.type, bulkLimitScope)).length;
+                const teamCount = teams.length;
+                return (
+                  <>
+                    <p className="font-semibold text-slate-800">
+                      Each team can register up to {previewLimit} entr{previewLimit === 1 ? 'y' : 'ies'} per competition ({matchingCount} matching event{matchingCount === 1 ? '' : 's'}).
+                    </p>
+                    <p>
+                      {teamCount > 0
+                        ? `With ${teamCount} team${teamCount === 1 ? '' : 's'}, each competition allows up to ${teamCount * previewLimit} total entries (${previewLimit} per team).`
+                        : `Example: across 6 teams, each competition allows up to ${6 * previewLimit} total entries.`}
+                    </p>
+                    {bulkLimitScope === 'ALL' && (
+                      <p className="text-slate-500">
+                        Also updates the default limit for newly created competitions. Existing registrations are preserved.
+                      </p>
+                    )}
+                  </>
+                );
+              })()}
+            </div>
           </form>
         </Modal>
       </div>

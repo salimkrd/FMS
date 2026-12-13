@@ -330,9 +330,47 @@ export class DemoFestivalService {
     ];
 
     const stages = [
-      { id: 'demo-stage-1', name: 'Main Auditorium', code: 'STG-01', location: 'Central Academic Block', capacity: 600, coordinatorName: 'Dr. Haris P.', status: 'READY' },
-      { id: 'demo-stage-2', name: 'Literary Pavilion', code: 'STG-02', location: 'Heritage Quadrangle', capacity: 250, coordinatorName: 'Prof. Nasreen K.', status: 'READY' },
-      { id: 'demo-stage-3', name: 'Open Amphitheatre', code: 'STG-03', location: 'College Courtyard', capacity: 450, coordinatorName: 'Shafeeq T.', status: 'READY' },
+      {
+        id: 'demo-stage-1',
+        name: 'Main Auditorium',
+        code: 'STG-01',
+        venue: 'Central Academic Block',
+        location: 'Central Academic Block',
+        capacity: 600,
+        managerName: 'Dr. Haris P.',
+        managerPhone: '+91 98470 00111',
+        audioVisualStatus: 'OPERATIONAL',
+        currentEvent: 'Duff Muttu (Group)',
+        nextEvent: 'Cultural Heritage Quiz',
+        status: 'READY',
+      },
+      {
+        id: 'demo-stage-2',
+        name: 'Literary Pavilion',
+        code: 'STG-02',
+        venue: 'Heritage Quadrangle',
+        location: 'Heritage Quadrangle',
+        capacity: 250,
+        managerName: 'Prof. Nasreen K.',
+        managerPhone: '+91 98470 00112',
+        audioVisualStatus: 'OPERATIONAL',
+        currentEvent: 'Short Story Writing',
+        nextEvent: 'Arabic Essay Composition',
+        status: 'READY',
+      },
+      {
+        id: 'demo-stage-3',
+        name: 'Open Amphitheatre',
+        code: 'STG-03',
+        venue: 'College Courtyard',
+        location: 'College Courtyard',
+        capacity: 450,
+        managerName: 'Shafeeq T.',
+        managerPhone: '+91 98470 00113',
+        audioVisualStatus: 'OPERATIONAL',
+        nextEvent: 'Mappilapattu Solo',
+        status: 'READY',
+      },
     ];
 
     const participants = [
@@ -509,6 +547,21 @@ export class DemoFestivalService {
 
     for (const comp of competitions) {
       batch.set(db.doc(getFestivalDocPath(scope, 'competitions', comp.id)), { ...comp, createdAt: now, updatedAt: now });
+      batch.set(db.doc(getFestivalDocPath(scope, 'schedules', `sched-${comp.id}`)), {
+        id: `sched-${comp.id}`,
+        competitionId: comp.id,
+        competitionName: comp.name,
+        categoryName: comp.categoryName,
+        type: comp.type,
+        stageId: comp.stageId,
+        stageName: comp.stageName,
+        date: comp.date,
+        startTime: comp.timeSlot,
+        endTime: '',
+        status: comp.scheduleStatus,
+        createdAt: now,
+        updatedAt: now,
+      });
     }
 
     for (const reg of storyRegistrations) {

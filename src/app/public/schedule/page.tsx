@@ -5,6 +5,7 @@ import { PublicLayout } from '@/components/layout/PublicLayout';
 import { PublicPageDisabledState } from '@/components/layout/PublicPageDisabledState';
 import { useFest } from '@/context/FestContext';
 import { isPublicPageVisible } from '@/domain/publicI18n';
+import { buildPublicScheduleView } from '@/domain/publicSchedule';
 import { formatPublicFestivalDates } from '@/components/layout/PublicIcon';
 import { CalendarDays, ChevronDown, ChevronUp, MapPin, Radio } from 'lucide-react';
 
@@ -34,24 +35,15 @@ export default function PublicSchedulePage() {
 
   const formattedDates = formatPublicFestivalDates(theme.festivalStartDate, theme.festivalEndDate);
 
-  const sortedSchedules = useMemo(
-    () =>
-      [...schedules].sort((a, b) =>
-        `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`)
-      ),
-    [schedules]
+  const {
+    scheduledCompetitions,
+    unscheduledCompetitions,
+    programsByDate,
+    stageSummaryById,
+  } = useMemo(
+    () => buildPublicScheduleView({ stages, schedules, competitions }),
+    [stages, schedules, competitions]
   );
-
-  const schedulesByDate = useMemo(() => {
-    const groups = new Map<string, typeof sortedSchedules>();
-    for (const slot of sortedSchedules) {
-      const key = slot.date || 'TBA';
-      const arr = groups.get(key) || [];
-      arr.push(slot);
-      groups.set(key, arr);
-    }
-    return Array.from(groups.entries());
-  }, [sortedSchedules]);
 
   const availableDays = useMemo(() => {
     const set = new Set<string>();
@@ -63,78 +55,6 @@ export default function PublicSchedulePage() {
     }
     return Array.from(set).sort();
   }, [competitions, schedules]);
-
-  const { scheduledCompetitions, unscheduledCompetitions } = useMemo(() => {
-    const slotByCompetitionId = new Map<string, (typeof schedules)[number]>();
-    for (const slot of sortedSchedules) {
-      if (slot.competitionId && !slotByCompetitionId.has(slot.competitionId)) {
-        slotByCompetitionId.set(slot.competitionId, slot);
-      }
-    }
-
-    const scheduled: Array<{
-      id: string;
-      name: string;
-      categoryId: string;
-      categoryName: string;
-      date: string;
-      timeSlot: string;
-      stageId: string;
-      stageName: string;
-      scheduleStatus: string;
-    }> = [];
-    const unscheduled: typeof competitions = [];
-    const seenCompetitionIds = new Set<string>();
-
-    for (const comp of competitions) {
-      seenCompetitionIds.add(comp.id);
-      const slot = slotByCompetitionId.get(comp.id);
-      const date = slot?.date || comp.date || '';
-      const timeSlot = slot
-        ? `${slot.startTime}${slot.endTime ? ` – ${slot.endTime}` : ''}`
-        : comp.timeSlot || '';
-      const stageId = slot?.stageId || comp.stageId || '';
-      const stageName = slot?.stageName || comp.stageName || '';
-      const scheduleStatus = slot?.status || comp.scheduleStatus || 'SCHEDULED';
-
-      if (date || timeSlot || stageName) {
-        scheduled.push({
-          id: comp.id,
-          name: comp.name,
-          categoryId: comp.categoryId,
-          categoryName: comp.categoryName,
-          date,
-          timeSlot,
-          stageId,
-          stageName,
-          scheduleStatus,
-        });
-      } else {
-        unscheduled.push(comp);
-      }
-    }
-
-    for (const slot of sortedSchedules) {
-      if (slot.competitionId && seenCompetitionIds.has(slot.competitionId)) continue;
-      scheduled.push({
-        id: slot.id,
-        name: slot.competitionName,
-        categoryId: '',
-        categoryName: slot.categoryName || '',
-        date: slot.date || '',
-        timeSlot: `${slot.startTime}${slot.endTime ? ` – ${slot.endTime}` : ''}`,
-        stageId: slot.stageId || '',
-        stageName: slot.stageName || '',
-        scheduleStatus: slot.status || 'SCHEDULED',
-      });
-    }
-
-    scheduled.sort((a, b) =>
-      `${a.date} ${a.timeSlot}`.localeCompare(`${b.date} ${b.timeSlot}`) || a.name.localeCompare(b.name)
-    );
-
-    return { scheduledCompetitions: scheduled, unscheduledCompetitions: unscheduled };
-  }, [competitions, sortedSchedules]);
 
   const filteredCompetitions = useMemo(() => {
     return scheduledCompetitions.filter(c => {
@@ -238,6 +158,8 @@ export default function PublicSchedulePage() {
               stages.map((stage, idx) => {
                 const accent = STAGE_ACCENTS[idx % STAGE_ACCENTS.length];
                 const detail = theme.stageDescriptions?.[stage.id];
+                const summary = stageSummaryById.get(stage.id);
+                const venueLabel = stage.venue || (stage as unknown as { location?: string }).location || '';
                 return (
                   <article
                     key={stage.id}
@@ -262,10 +184,10 @@ export default function PublicSchedulePage() {
                             <span className="text-xs font-medium text-[var(--fest-text-muted,#BDB4A6)]">· {detail.subtitle}</span>
                           )}
                         </div>
-                        {stage.venue && (
+                        {venueLabel && (
                           <p className="text-xs text-[var(--fest-text-muted,#BDB4A6)] inline-flex items-center gap-1.5">
                             <MapPin className="w-3.5 h-3.5 shrink-0" style={{ color: accent }} aria-hidden="true" />
-                            <span>{stage.venue}</span>
+                            <span>{venueLabel}</span>
                           </p>
                         )}
                         {detail?.description && (
@@ -275,9 +197,18 @@ export default function PublicSchedulePage() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      {stage.currentEvent && (
+                      {summary?.liveEventName ? (
                         <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-3 py-1 text-[11px] font-bold text-emerald-400">
-                          Now: {stage.currentEvent}
+                          Now: {summary.liveEventName}
+                        </span>
+                      ) : summary?.nextEventName ? (
+                        <span className="rounded-full bg-amber-500/15 border border-amber-500/30 px-3 py-1 text-[11px] font-bold text-amber-300">
+                          Next: {summary.nextEventName}
+                        </span>
+                      ) : null}
+                      {summary && summary.scheduledCount > 0 && (
+                        <span className="rounded-full border border-[rgba(var(--fest-text-rgb,244,239,230),0.15)] bg-[rgba(var(--fest-text-rgb,244,239,230),0.06)] px-3 py-1 text-[11px] font-mono text-[var(--fest-card-text,var(--fest-text,#F4EFE6))]">
+                          {summary.scheduledCount} event{summary.scheduledCount === 1 ? '' : 's'}
                         </span>
                       )}
                       {stage.capacity > 0 && (
@@ -296,12 +227,12 @@ export default function PublicSchedulePage() {
         {/* TAB 2: PROGRAMS (SCHEDULE SLOTS) */}
         {activeTab === 'programs' && (
           <section className="space-y-8">
-            {schedulesByDate.length === 0 ? (
+            {programsByDate.length === 0 ? (
               <div className="rounded-xl border border-[var(--fest-container-border,rgba(255,255,255,0.12))] bg-[var(--fest-card,#272320)] p-10 text-center text-sm text-[var(--fest-text-muted,#BDB4A6)]">
                 Scheduled programme slots will appear here once published.
               </div>
             ) : (
-              schedulesByDate.map(([dateLabel, items]) => (
+              programsByDate.map(([dateLabel, items]) => (
                 <div key={dateLabel} className="space-y-3">
                   <h2 className="fest-kicker flex items-center gap-2">
                     <CalendarDays className="w-3.5 h-3.5" aria-hidden="true" />
@@ -317,25 +248,27 @@ export default function PublicSchedulePage() {
                         >
                           <div className="min-w-0 space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span
-                                className="rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider"
-                                style={{ backgroundColor: `${accent}22`, color: accent }}
-                              >
-                                {slot.stageName}
-                              </span>
+                              {slot.stageName && (
+                                <span
+                                  className="rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider"
+                                  style={{ backgroundColor: `${accent}22`, color: accent }}
+                                >
+                                  {slot.stageName}
+                                </span>
+                              )}
                               <span className="text-xs text-[var(--fest-text-muted,#BDB4A6)]">
                                 {slot.categoryName} · {slot.type === 'GROUP' ? 'Group' : 'Individual'}
                               </span>
                             </div>
-                            <h3 className="text-base font-bold text-[var(--fest-card-text,var(--fest-text,#F4EFE6))]">{slot.competitionName}</h3>
+                            <h3 className="text-base font-bold text-[var(--fest-card-text,var(--fest-text,#F4EFE6))]">{slot.name}</h3>
                           </div>
 
                           <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
                             <span className="font-mono text-xs font-bold text-[var(--fest-card-text,var(--fest-text,#F4EFE6))]">
-                              {slot.startTime}{slot.endTime ? ` – ${slot.endTime}` : ''}
+                              {slot.timeSlot || 'TBA'}
                             </span>
-                            <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${statusBadgeClass(slot.status)}`}>
-                              {slot.status}
+                            <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${statusBadgeClass(slot.scheduleStatus)}`}>
+                              {slot.scheduleStatus}
                             </span>
                           </div>
                         </article>

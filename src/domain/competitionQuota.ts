@@ -1,4 +1,9 @@
-import type { Competition, Registration } from '@/types/fest';
+import type { Competition, CompetitionType, Registration } from '@/types/fest';
+
+export const MIN_ENTRIES_PER_TEAM = 1;
+export const MAX_ENTRIES_PER_TEAM = 50;
+
+export type CompetitionLimitScope = 'ALL' | 'SOLO' | 'GROUP';
 
 export interface TeamCompetitionQuotaStatus {
   maxPerTeam: number;
@@ -6,6 +11,30 @@ export interface TeamCompetitionQuotaStatus {
   remainingForTeam: number;
   isFullForTeam: boolean;
   estimatedTotalCapacity: number | null;
+}
+
+/**
+ * Validates and normalizes an admin-supplied per-team competition limit.
+ */
+export function normalizeMaxEntriesPerTeamInput(value: unknown): number {
+  const parsed = typeof value === 'string' && value.trim() !== '' ? Number(value) : Number(value);
+  if (!Number.isInteger(parsed) || parsed < MIN_ENTRIES_PER_TEAM || parsed > MAX_ENTRIES_PER_TEAM) {
+    throw new Error(
+      `Validation Error: Max entries per team must be a whole number between ${MIN_ENTRIES_PER_TEAM} and ${MAX_ENTRIES_PER_TEAM}.`
+    );
+  }
+  return parsed;
+}
+
+/**
+ * Resolves whether a competition format matches the requested bulk-limit scope.
+ */
+export function doesCompetitionMatchLimitScope(
+  competitionType: CompetitionType | string | undefined,
+  scope: CompetitionLimitScope = 'ALL'
+): boolean {
+  if (scope === 'ALL') return true;
+  return competitionType === scope;
 }
 
 /**

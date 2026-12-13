@@ -17,7 +17,10 @@ import {
 import { findDuplicateCompetitionCode, normalizeCompetitionCode } from '@/domain/competitionCode';
 import {
   countActiveTeamEntriesForCompetition,
+  doesCompetitionMatchLimitScope,
+  normalizeMaxEntriesPerTeamInput,
   resolveMaxEntriesPerTeam,
+  type CompetitionLimitScope,
 } from '@/domain/competitionQuota';
 import type { PosterMediaRecord, ReleasedPoster } from '@/services/posterService';
 import {
@@ -92,6 +95,10 @@ interface FestContextType {
   addCompetition: (comp: Omit<Competition, 'id' | 'entriesCount'>) => Promise<void>;
   updateCompetition: (id: string, comp: Partial<Competition>) => Promise<void>;
   deleteCompetition: (id: string) => Promise<void>;
+  applyCompetitionTeamLimit: (
+    maxEntriesPerTeam: number,
+    targetType?: CompetitionLimitScope
+  ) => Promise<{ updatedCount: number; maxEntriesPerTeam: number; targetType: CompetitionLimitScope }>;
 
   participants: Participant[];
   participantsSyncState: 'loading' | 'ready' | 'error' | 'idle';
@@ -1261,8 +1268,15 @@ export function FestProvider({
       setPosterMedia({});
       let admin = false;
       try {
-        const claimRole = (await auth?.currentUser?.getIdTokenResult(true))?.claims.role;
-        admin = claimRole === 'ADMIN' || claimRole === 'SUPER_ADMIN';
+        const currentUser = auth?.currentUser;
+        if (currentUser) {
+          let tokenRes = await currentUser.getIdTokenResult();
+          if (!tokenRes.claims.role) {
+            tokenRes = await currentUser.getIdTokenResult(true);
+          }
+          const claimRole = tokenRes?.claims.role;
+          admin = claimRole === 'ADMIN' || claimRole === 'SUPER_ADMIN';
+        }
       }
       catch (error) { console.warn('[FestContext] Could not verify result access:', error); }
       if (stopped || currentGeneration !== generation) return;
@@ -2491,6 +2505,63 @@ export function FestProvider({
         console.warn('[FestContext] Error updating cached competitions:', e);
       }
     }
+  };
+
+  const applyCompetitionTeamLimit = async (
+    maxEntriesPerTeam: number,
+    targetType: CompetitionLimitScope = 'ALL'
+  ) => {
+    const normalizedLimit = normalizeMaxEntriesPerTeamInput(maxEntriesPerTeam);
+    let updatedCount = competitions.filter(c => doesCompetitionMatchLimitScope(c.type, targetType)).length;
+
+    if (!isIsolatedDemoOrTest) {
+      await auth?.authStateReady?.().catch(() => {});
+      const user = auth?.currentUser;
+      if (!user) {
+        throw new Error('Authentication required: Sign in as an administrator to update competition limits.');
+      }
+      const token = await user.getIdToken();
+      const res = await fetch('/api/admin/competitions/limit', {
+        method: 'PATCH',
+        headers: scopedHeaders({
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        }),
+        body: JSON.stringify({
+          maxEntriesPerTeam: normalizedLimit,
+          targetType,
+        }),
+      });
+      const payload = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        updatedCount?: number;
+        maxEntriesPerTeam?: number;
+        targetType?: CompetitionLimitScope;
+      };
+      if (!res.ok) {
+        throw new Error(payload.error || 'Failed to update competition team limit.');
+      }
+      if (typeof payload.updatedCount === 'number') {
+        updatedCount = payload.updatedCount;
+      }
+    }
+
+    setCompetitions(prev =>
+      prev.map(comp =>
+        doesCompetitionMatchLimitScope(comp.type, targetType)
+          ? { ...comp, maxEntriesPerTeam: normalizedLimit }
+          : comp
+      )
+    );
+    if (targetType === 'ALL') {
+      setTheme(prev => ({ ...prev, defaultMaxEntriesPerTeam: normalizedLimit }));
+    }
+
+    return {
+      updatedCount,
+      maxEntriesPerTeam: normalizedLimit,
+      targetType,
+    };
   };
 
   const addParticipant = async (partData: Omit<Participant, 'id' | 'bib' | 'idStatus'>) => {
@@ -3932,6 +4003,7 @@ export function FestProvider({
         addCompetition,
         updateCompetition,
         deleteCompetition,
+        applyCompetitionTeamLimit,
         participants,
         participantsSyncState,
         addParticipant,
