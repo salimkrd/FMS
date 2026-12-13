@@ -91,6 +91,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${dmSans.variable} ${plusJakartaSans.variable} ${montserrat.variable}`}
     >
       <body className="min-h-screen bg-white text-[#111111] font-sans antialiased">

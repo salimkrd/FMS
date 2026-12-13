@@ -4,6 +4,7 @@ import { getAdminDb } from '@/lib/firebase/admin';
 import { getAdminFestivalCollection, getAdminFestivalDoc } from '@/lib/firebase/festivalApiScope';
 import { resolveFestivalScope, type FestivalScopeTarget } from '@/lib/firebase/festivalScope';
 import { isParticipantEligibleForCategory } from '@/domain/eligibility';
+import { resolveMaxEntriesPerTeam } from '@/domain/competitionQuota';
 import { Category, Participant } from '@/types/fest';
 import { FirestoreRegistration } from '@/types/firestore';
 
@@ -195,11 +196,13 @@ export class RegistrationService {
       const activeTeamEntries = currentTeamEntries.filter(
         doc => doc.data().status !== 'REJECTED' && doc.data().status !== 'CANCELLED'
       );
+      const maximumEntries = resolveMaxEntriesPerTeam(competition);
+      if (activeTeamEntries.length + selectedIds.length > maximumEntries) {
+        throw new Error(
+          `Validation Error: This team can register up to ${maximumEntries} entr${maximumEntries === 1 ? 'y' : 'ies'} for this competition; ${activeTeamEntries.length} already registered.`
+        );
+      }
       if (!isGroup) {
-        const maximumEntries = Number(competition.maxEntriesPerTeam) || 1;
-        if (activeTeamEntries.length + selectedIds.length > maximumEntries) {
-          throw new Error(`Validation Error: This team can register ${maximumEntries} entr${maximumEntries === 1 ? 'y' : 'ies'} for this competition; ${activeTeamEntries.length} already registered.`);
-        }
         const alreadyRegistered = selectedIds.filter(id => activeTeamEntries.some(doc => {
           const data = doc.data();
           return data.participantId === id ||
@@ -536,12 +539,14 @@ export class RegistrationService {
 
       const wasApproved = prevStatus === 'APPROVED';
       const isApproved = status === 'APPROVED';
+      const wasActive = prevStatus !== 'REJECTED' && prevStatus !== 'CANCELLED';
+      const willBeActive = status !== 'REJECTED' && status !== 'CANCELLED';
 
       const [detAssignSnap, assignQuerySnap, compRegsSnap, compSnap, ...partSnaps] = await Promise.all([
         detAssignRef ? transaction.get(detAssignRef) : Promise.resolve(null),
         assignQuery ? transaction.get(assignQuery) : Promise.resolve(null),
         compRegsQuery ? transaction.get(compRegsQuery) : Promise.resolve(null),
-        targetCompId && wasApproved !== isApproved
+        targetCompId && (wasApproved !== isApproved || (!wasActive && willBeActive))
           ? transaction.get(getAdminFestivalDoc(db, scope, 'competitions', targetCompId))
           : Promise.resolve(null),
         ...affectedParticipantIds.map(pId => transaction.get(getAdminFestivalDoc(db, scope, 'participants', pId)))
@@ -563,6 +568,17 @@ export class RegistrationService {
             .map(doc => doc.data() as Record<string, unknown>)
             .filter(data => data.status !== 'REJECTED' && data.status !== 'CANCELLED')
         : [];
+
+      if (!wasActive && willBeActive && targetCompId && compSnap && compSnap.exists) {
+        const targetTeamId = String(regData.teamId || '');
+        const maximumEntries = resolveMaxEntriesPerTeam(compSnap.data() as Record<string, unknown>);
+        const activeTeamEntriesCount = otherActiveCompRegs.filter(data => data.teamId === targetTeamId).length;
+        if (targetTeamId && activeTeamEntriesCount >= maximumEntries) {
+          throw new Error(
+            `Validation Error: This team can register up to ${maximumEntries} entr${maximumEntries === 1 ? 'y' : 'ies'} for this competition; ${activeTeamEntriesCount} already active.`
+          );
+        }
+      }
 
       transaction.update(regRef, { status });
 

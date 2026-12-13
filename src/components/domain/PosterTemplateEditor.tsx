@@ -71,6 +71,7 @@ export function PosterTemplateEditor() {
   const [pendingReplacement, setPendingReplacement] = useState<{ title: string; action: () => void } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<PosterTemplate | null>(null);
   const refreshInFlight = useRef(false);
+  const autoLoadedInitialTemplate = useRef(false);
   const result = results.find(item => item.id === resultId);
   const preview = result ?? SAMPLE_RESULT;
   const published = results.filter(item => item.resultStatus === 'PUBLISHED');
@@ -98,6 +99,14 @@ export function PosterTemplateEditor() {
     try {
       const items = await templateRequest('GET', undefined, scopedHeaders());
       setTemplates(items);
+      if (!autoLoadedInitialTemplate.current && !templateId && !dirty && items.length > 0) {
+        autoLoadedInitialTemplate.current = true;
+        const first = items[0];
+        setTemplateId(first.id);
+        setTemplateName(first.name);
+        setConfig(normalizePosterConfig(first.config));
+        setSelectedId(null);
+      }
       setTemplateSyncState('ready');
       setTemplateSyncError('');
       setLastTemplateSyncAt(new Date());

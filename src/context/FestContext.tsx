@@ -15,6 +15,10 @@ import {
   suggestNextChestNumberStart,
 } from '@/domain/chestNumbering';
 import { findDuplicateCompetitionCode, normalizeCompetitionCode } from '@/domain/competitionCode';
+import {
+  countActiveTeamEntriesForCompetition,
+  resolveMaxEntriesPerTeam,
+} from '@/domain/competitionQuota';
 import type { PosterMediaRecord, ReleasedPoster } from '@/services/posterService';
 import {
   buildFestivalPortalUrls,
@@ -2767,6 +2771,18 @@ export function FestProvider({
         ...(regData.groupLeaderId ? [regData.groupLeaderId] : [])
       ]));
       if (!selectedIds.length) throw new Error('Select at least one contestant or group leader.');
+      const competition = competitions.find(item => item.id === regData.competitionId);
+      const maxPerTeam = resolveMaxEntriesPerTeam(competition);
+      const activeTeamCount = countActiveTeamEntriesForCompetition(
+        registrations,
+        regData.competitionId,
+        regData.teamId
+      );
+      if (activeTeamCount + selectedIds.length > maxPerTeam) {
+        throw new Error(
+          `Validation Error: This team can register up to ${maxPerTeam} entr${maxPerTeam === 1 ? 'y' : 'ies'} for this competition; ${activeTeamCount} already registered.`
+        );
+      }
       let maxRegNum = 8820;
       for (const registration of registrations) {
         const num = parseInt((registration.code || '').replace('REG-', ''), 10);
@@ -2782,7 +2798,6 @@ export function FestProvider({
         return member;
       });
       if (selectedIsGroup && regData.groupMemberIds !== undefined) {
-        const competition = competitions.find(item => item.id === regData.competitionId);
         const leaderId = selectedIds[0];
         if (selectedIds.length !== 1 || selectedGroupMembers.length !== Number(competition?.groupSize) - 1) {
           throw new Error(`Select one group leader and exactly ${Math.max(0, Number(competition?.groupSize || 0) - 1)} additional member(s).`);
@@ -2907,10 +2922,23 @@ export function FestProvider({
         const allAffectedPartIds = Array.from(new Set([targetPartId, ...targetGroupMembers])).filter(Boolean) as string[];
         const wasApproved = prevStatus === 'APPROVED';
         const isApproved = status === 'APPROVED';
+        const wasActive = prevStatus !== 'REJECTED' && prevStatus !== 'CANCELLED';
+        const willBeActive = status !== 'REJECTED' && status !== 'CANCELLED';
 
         let compSnap = null;
-        if (targetCompId && (wasApproved !== isApproved)) {
+        if (targetCompId && (wasApproved !== isApproved || (!wasActive && willBeActive))) {
           compSnap = await transaction.get(festDoc(firestore, 'competitions', targetCompId));
+        }
+
+        if (!wasActive && willBeActive && targetCompId && compSnap && compSnap.exists()) {
+          const targetTeamId = String(regData.teamId || '');
+          const maximumEntries = resolveMaxEntriesPerTeam(compSnap.data() as Record<string, unknown>);
+          const activeTeamEntriesCount = otherActiveCompRegs.filter(r => r.teamId === targetTeamId).length;
+          if (targetTeamId && activeTeamEntriesCount >= maximumEntries) {
+            throw new Error(
+              `Validation Error: This team can register up to ${maximumEntries} entr${maximumEntries === 1 ? 'y' : 'ies'} for this competition; ${activeTeamEntriesCount} already active.`
+            );
+          }
         }
 
         const partSnaps = await Promise.all(
@@ -2964,6 +2992,23 @@ export function FestProvider({
           });
         }
       });
+    } else if (existingReg) {
+      const wasActive = prevStatus !== 'REJECTED' && prevStatus !== 'CANCELLED';
+      const willBeActive = status !== 'REJECTED' && status !== 'CANCELLED';
+      if (!wasActive && willBeActive && existingReg.competitionId && existingReg.teamId) {
+        const comp = competitions.find(c => c.id === existingReg.competitionId);
+        const maxPerTeam = resolveMaxEntriesPerTeam(comp);
+        const activeTeamEntriesCount = countActiveTeamEntriesForCompetition(
+          registrations.filter(r => r.id !== id),
+          existingReg.competitionId,
+          existingReg.teamId
+        );
+        if (activeTeamEntriesCount >= maxPerTeam) {
+          throw new Error(
+            `Validation Error: This team can register up to ${maxPerTeam} entr${maxPerTeam === 1 ? 'y' : 'ies'} for this competition; ${activeTeamEntriesCount} already active.`
+          );
+        }
+      }
     }
 
     // Synchronize local React state

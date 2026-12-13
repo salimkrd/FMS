@@ -15,11 +15,12 @@ import {
   getNextCompetitionCode,
   normalizeCompetitionCode
 } from '@/domain/competitionCode';
+import { resolveMaxEntriesPerTeam } from '@/domain/competitionQuota';
 import { Plus, Search, Edit2, Trash2, Trophy, MapPin, AlertCircle, FileDown } from 'lucide-react';
 import { drawCanvasFestivalFooter, drawCanvasFestivalHeader, mixHex, resolvePrintBrand } from '@/domain/printBranding';
 
 export default function CompetitionsPage() {
-  const { competitions, categories, schedules, registrations, participants, results, markEntries, theme, addCompetition, updateCompetition, deleteCompetition } = useFest();
+  const { competitions, categories, teams, schedules, registrations, participants, results, markEntries, theme, addCompetition, updateCompetition, deleteCompetition } = useFest();
 
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
@@ -383,6 +384,11 @@ export default function CompetitionsPage() {
       setError('Group members per entry must be at least 2.');
       return;
     }
+    const parsedMaxEntriesPerTeam = Number(maxEntriesPerTeam);
+    if (!Number.isInteger(parsedMaxEntriesPerTeam) || parsedMaxEntriesPerTeam < 1 || parsedMaxEntriesPerTeam > 50) {
+      setError('Max entries per team must be a whole number between 1 and 50.');
+      return;
+    }
     const compData = {
       name,
       code: normalizedCode,
@@ -392,7 +398,7 @@ export default function CompetitionsPage() {
       performanceMode,
       groupSize: type === 'GROUP' ? groupSize : 1,
       durationMinutes: Number(durationMinutes),
-      maxEntriesPerTeam: Number(maxEntriesPerTeam),
+      maxEntriesPerTeam: parsedMaxEntriesPerTeam,
       assignedJudges: editingComp ? editingComp.assignedJudges : ['Prof. David Miller'],
       status,
       criteria: editingComp ? editingComp.criteria : [
@@ -602,8 +608,13 @@ export default function CompetitionsPage() {
                       </td>
                       <td className="px-4 py-4 text-center font-medium text-slate-600">{comp.performanceMode === 'STAGE' ? 'Stage' : comp.performanceMode === 'OFF_STAGE' ? 'Off Stage' : 'Unclassified'}</td>
                       <td className="px-4 py-4 text-center font-medium text-slate-700">{comp.type === 'GROUP' ? (comp.groupSize || 'Not set') : '—'}</td>
-                      <td className="px-4 py-4 text-center font-semibold tabular-nums text-slate-900">
-                        {comp.entriesCount}
+                      <td className="px-4 py-4 text-center">
+                        <div className="font-semibold tabular-nums text-slate-900">
+                          {comp.entriesCount}
+                        </div>
+                        <div className="mt-0.5 text-[11px] font-medium text-slate-500">
+                          Max {resolveMaxEntriesPerTeam(comp)}/team
+                        </div>
                       </td>
                       <td className="px-4 py-4 text-slate-600">
                         <div className="flex items-center gap-1.5">
@@ -754,14 +765,37 @@ export default function CompetitionsPage() {
               )}
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5">
-              {type === 'SOLO' ? <Input
-                label="Max Registrations / Team"
+              <Input
+                label="Max Entries / Team"
                 type="number"
                 min={1}
-                max={5}
+                max={50}
                 value={maxEntriesPerTeam}
                 onChange={(e) => setMaxEntriesPerTeam(Number(e.target.value))}
-              /> : <p className="self-center rounded-xl bg-slate-50 px-3 py-3 text-sm leading-5 text-slate-600 sm:col-span-2">Unlimited groups per team. Register each group using its leader.</p>}
+              />
+              <div className="self-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs leading-5 text-slate-600">
+                {(() => {
+                  const perTeam = Number.isInteger(Number(maxEntriesPerTeam)) && Number(maxEntriesPerTeam) >= 1
+                    ? Math.floor(Number(maxEntriesPerTeam))
+                    : 1;
+                  const unitLabel = type === 'GROUP'
+                    ? (perTeam === 1 ? 'group entry' : 'group entries')
+                    : (perTeam === 1 ? 'participant' : 'participants');
+                  const teamCount = teams.length;
+                  return (
+                    <>
+                      <p className="font-semibold text-slate-800">
+                        Each team can register up to {perTeam} {unitLabel}.
+                      </p>
+                      <p className="mt-0.5 text-slate-500">
+                        {teamCount > 0
+                          ? `With ${teamCount} team${teamCount === 1 ? '' : 's'}, total capacity is ${teamCount * perTeam} entries across the festival.`
+                          : `Example: across 6 teams, total capacity is ${6 * perTeam} entries.`}
+                      </p>
+                    </>
+                  );
+                })()}
+              </div>
             </div>
 
             <p className="rounded-xl border border-blue-100 bg-blue-50 px-3.5 py-3 text-xs leading-5 text-blue-800">

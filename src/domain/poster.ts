@@ -171,6 +171,17 @@ export function orderedPosterWinners(result: CompetitionResult): (ResultRank & {
     .sort((a, b) => a.rank - b.rank);
 }
 
+export function formatPosterCompetitionCode(code: unknown): string {
+  const normalized = String(code ?? '').trim();
+  if (!normalized) return '';
+
+  const separatorSuffix = /[-_]\s*(\d+)\s*$/.exec(normalized);
+  if (separatorSuffix) return separatorSuffix[1];
+
+  const trailingNumber = /(\d+)\s*$/.exec(normalized);
+  return trailingNumber ? trailingNumber[1] : '';
+}
+
 export function normalizePosterConfig(config?: PosterConfig): PosterConfig {
   const fallback = createPosterPreset(config?.colorPreset === 'monochrome' ? 'editorial' : config?.colorPreset === 'emerald' ? 'celebration' : 'laureate');
   const palette = POSTER_PALETTES[config?.colorPreset ?? 'royal'] ?? POSTER_PALETTES.royal;
@@ -336,7 +347,8 @@ export function resolvePosterField(element: PosterElement, result: CompetitionRe
     return element.text;
   }
   if (element.field === 'festivalName' || element.field === 'institutionName') return theme[element.field] || '';
-  if (element.field === 'competitionName' || element.field === 'categoryName' || element.field === 'competitionCode') return result[element.field] || '';
+  if (element.field === 'competitionCode') return formatPosterCompetitionCode(result.competitionCode);
+  if (element.field === 'competitionName' || element.field === 'categoryName') return result[element.field] || '';
   const match = /^rank([123])\.(name|team)$/.exec(element.field);
   if (!match) return '';
   // The Rankify-style winner-list behaviour is preserved: every winner sharing a

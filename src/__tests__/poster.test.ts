@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createPosterPreset,
   createTextElement,
+  formatPosterCompetitionCode,
   formatWinnerPosition,
   isPosterImage,
   normalizePosterConfig,
@@ -165,6 +166,16 @@ describe('Poster configuration validation', () => {
 });
 
 describe('Poster result bindings and shared rendering', () => {
+  it('renders only the numeric suffix for competition codes on posters', () => {
+    expect(formatPosterCompetitionCode('ART-01')).toBe('01');
+    expect(formatPosterCompetitionCode('CMP-7')).toBe('7');
+    expect(formatPosterCompetitionCode('SR_12')).toBe('12');
+    expect(formatPosterCompetitionCode('ELO-SR')).toBe('');
+
+    const codeResult = { ...result(), competitionCode: 'ART-01' };
+    expect(resolvePosterField(textLayer('competitionCode'), codeResult, theme)).toBe('01');
+  });
+
   it('uses one reusable winner item for positions, names and teams without a photo layer', () => {
     const preset = createPosterPreset();
     expect(preset.winnerContainer?.layers.map(layer => layer.field)).toEqual(['position', 'name', 'team']);

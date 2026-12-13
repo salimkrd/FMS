@@ -5,6 +5,7 @@ import { TeamLayout } from '@/components/layout/TeamLayout';
 import { TeamSyncStatus } from '@/components/domain/TeamSyncStatus';
 import { useFest } from '@/context/FestContext';
 import { isParticipantEligibleForCategory } from '@/domain/eligibility';
+import { getTeamCompetitionQuotaStatus, resolveMaxEntriesPerTeam } from '@/domain/competitionQuota';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
@@ -71,6 +72,12 @@ export default function TeamRegistrationPage() {
   const availableCompetitions = competitions.filter(comp => comp.categoryId === categoryId);
   const selectedCompetition = availableCompetitions.find(comp => comp.id === competitionId);
   const isGroup = selectedCompetition?.type === 'GROUP';
+  const teamQuota = useMemo(
+    () => (selectedCompetition && team?.id
+      ? getTeamCompetitionQuotaStatus(selectedCompetition, myRegistrations, team.id)
+      : null),
+    [selectedCompetition, myRegistrations, team?.id]
+  );
 
   const teamEligibleParticipants = myTeamParticipants.filter(participant =>
     isParticipantEligibleForCategory(participant, selectedCategory, categories)
@@ -155,21 +162,14 @@ export default function TeamRegistrationPage() {
       }
     }
     if (!competition) return;
-    if (competition.type === 'SOLO') {
-      const maximumEntries = Math.max(1, Number(competition.maxEntriesPerTeam) || 1);
-      const activeEntries = myRegistrations.filter(registration =>
-        registration.competitionId === competition.id &&
-        registration.status !== 'REJECTED' &&
-        registration.status !== 'CANCELLED'
-      ).length;
-      if (activeEntries + selectedParticipants.length > maximumEntries) {
-        setError(`This competition allows ${maximumEntries} entries from your team; ${activeEntries} already registered.`);
-        return;
-      }
-    }
-
     if (!team) {
       setError('No active team is assigned to this manager session.');
+      return;
+    }
+    const quota = getTeamCompetitionQuotaStatus(competition, myRegistrations, team.id);
+    const submissionCount = competition.type === 'GROUP' ? 1 : selectedParticipants.length;
+    if (quota.usedByTeam + submissionCount > quota.maxPerTeam) {
+      setError(`This competition allows up to ${quota.maxPerTeam} entr${quota.maxPerTeam === 1 ? 'y' : 'ies'} from your team; ${quota.usedByTeam} already registered.`);
       return;
     }
 
@@ -573,7 +573,9 @@ export default function TeamRegistrationPage() {
             {selectedCompetition && (
               <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-xs leading-5 text-slate-700">
                 <p className="font-semibold text-slate-900">{selectedCompetition.name}</p>
-                <p className="mt-0.5">{selectedCompetition.code} · {selectedCompetition.type === 'SOLO' ? 'Individual event' : `Group event · ${selectedCompetition.groupSize || 'Group size not set'} members`}</p>
+                <p className="mt-0.5">
+                  {selectedCompetition.code} · {selectedCompetition.type === 'SOLO' ? 'Individual event' : `Group event · ${selectedCompetition.groupSize || 'Group size not set'} members`} · Max {resolveMaxEntriesPerTeam(selectedCompetition)}/team
+                </p>
               </div>
             )}
 
@@ -589,6 +591,7 @@ export default function TeamRegistrationPage() {
                 onChangeSelectedParticipantIds={setParticipantIds}
                 groupMemberIds={groupMemberIds}
                 onChangeGroupMemberIds={setGroupMemberIds}
+                quota={teamQuota}
                 emptyMessage={myTeamParticipants.length === 0
                   ? 'Your team has no participants yet. Add participants from My Participants first.'
                   : `No team participants are eligible for ${selectedCategory?.name || 'this category'}.`}

@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { useFest } from '@/context/FestContext';
 import { isParticipantEligibleForCategory } from '@/domain/eligibility';
+import { getTeamCompetitionQuotaStatus } from '@/domain/competitionQuota';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
 import { Badge } from '@/components/ui/Badge';
@@ -42,6 +43,12 @@ export default function RegistrationManagementPage() {
   const availableCompetitions = competitions.filter(c => c.categoryId === categoryId);
   const selectedCompetition = competitions.find(c => c.id === competitionId);
   const isGroup = selectedCompetition?.type === 'GROUP';
+  const teamQuota = useMemo(
+    () => (selectedCompetition && teamId
+      ? getTeamCompetitionQuotaStatus(selectedCompetition, registrations, teamId, teams.length)
+      : null),
+    [selectedCompetition, registrations, teamId, teams.length]
+  );
   const approvedCount = registrations.filter(r => r.status === 'APPROVED').length;
   const pendingCount = registrations.filter(r => r.status === 'PENDING').length;
 
@@ -154,18 +161,11 @@ export default function RegistrationManagementPage() {
         return;
       }
     }
-    if (comp.type === 'SOLO') {
-      const maximumEntries = Math.max(1, Number(comp.maxEntriesPerTeam) || 1);
-      const activeTeamEntries = registrations.filter(registration =>
-        registration.teamId === team.id &&
-        registration.competitionId === comp.id &&
-        registration.status !== 'REJECTED' &&
-        registration.status !== 'CANCELLED'
-      ).length;
-      if (activeTeamEntries + selectedParticipants.length > maximumEntries) {
-        setError(`This team can register ${maximumEntries} entries for this competition; ${activeTeamEntries} already registered.`);
-        return;
-      }
+    const quota = getTeamCompetitionQuotaStatus(comp, registrations, team.id, teams.length);
+    const submissionCount = comp.type === 'GROUP' ? 1 : selectedParticipants.length;
+    if (quota.usedByTeam + submissionCount > quota.maxPerTeam) {
+      setError(`This team can register up to ${quota.maxPerTeam} entr${quota.maxPerTeam === 1 ? 'y' : 'ies'} for this competition; ${quota.usedByTeam} already registered.`);
+      return;
     }
 
     setSaving(true);
@@ -670,6 +670,7 @@ export default function RegistrationManagementPage() {
               onChangeSelectedParticipantIds={setParticipantIds}
               groupMemberIds={groupMemberIds}
               onChangeGroupMemberIds={setGroupMemberIds}
+              quota={teamQuota}
               emptyMessage="No eligible participants found in this team and category. Please register students first."
             />
           </form>

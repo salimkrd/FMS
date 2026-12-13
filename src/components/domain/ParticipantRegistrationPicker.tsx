@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { Check, Crown, Search, Users, X } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { formatBibTag } from '@/components/domain/GroupRosterDisplay';
+import type { TeamCompetitionQuotaStatus } from '@/domain/competitionQuota';
 import type { Participant } from '@/types/fest';
 
 interface ParticipantRegistrationPickerProps {
@@ -14,6 +15,7 @@ interface ParticipantRegistrationPickerProps {
   onChangeSelectedParticipantIds: React.Dispatch<React.SetStateAction<string[]>>;
   groupMemberIds: string[];
   onChangeGroupMemberIds: React.Dispatch<React.SetStateAction<string[]>>;
+  quota?: TeamCompetitionQuotaStatus | null;
   emptyMessage?: string;
 }
 
@@ -25,6 +27,7 @@ export const ParticipantRegistrationPicker: React.FC<ParticipantRegistrationPick
   onChangeSelectedParticipantIds,
   groupMemberIds,
   onChangeGroupMemberIds,
+  quota = null,
   emptyMessage = 'No eligible participants found. Please register students first.'
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -57,12 +60,13 @@ export const ParticipantRegistrationPicker: React.FC<ParticipantRegistrationPick
       onChangeSelectedParticipantIds([]);
       return;
     }
+    if (quota?.isFullForTeam) return;
     onChangeSelectedParticipantIds([participantId]);
     onChangeGroupMemberIds(current => current.filter(id => id !== participantId));
   };
 
   const handleToggleGroupMember = (participantId: string) => {
-    if (participantId === leaderId) return;
+    if (participantId === leaderId || quota?.isFullForTeam) return;
     onChangeGroupMemberIds(current => {
       if (current.includes(participantId)) {
         return current.filter(id => id !== participantId);
@@ -73,15 +77,37 @@ export const ParticipantRegistrationPicker: React.FC<ParticipantRegistrationPick
   };
 
   const handleToggleSoloParticipant = (participantId: string) => {
-    onChangeSelectedParticipantIds(current =>
-      current.includes(participantId)
-        ? current.filter(id => id !== participantId)
-        : [...current, participantId]
-    );
+    onChangeSelectedParticipantIds(current => {
+      if (current.includes(participantId)) {
+        return current.filter(id => id !== participantId);
+      }
+      if (quota && current.length >= quota.remainingForTeam) {
+        return current;
+      }
+      return [...current, participantId];
+    });
   };
 
   return (
     <div className="space-y-3">
+      {quota && (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+            quota.isFullForTeam
+              ? 'border-red-200 bg-red-50 text-red-800'
+              : 'border-blue-100 bg-blue-50/70 text-blue-900'
+          }`}
+        >
+          <span className="font-semibold">
+            Team Limit: {quota.usedByTeam} / {quota.maxPerTeam} registered
+          </span>
+          <span className="font-bold">
+            {quota.isFullForTeam
+              ? 'Limit reached for this team'
+              : `${quota.remainingForTeam} slot${quota.remainingForTeam === 1 ? '' : 's'} remaining for this team`}
+          </span>
+        </div>
+      )}
       {isGroup ? (
         <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -176,7 +202,12 @@ export const ParticipantRegistrationPicker: React.FC<ParticipantRegistrationPick
           {filteredParticipants.map(participant => {
             const isSelectedLeader = leaderId === participant.id;
             const isSelectedMember = groupMemberIds.includes(participant.id);
-            const memberDisabled = isSelectedLeader || (!isSelectedMember && groupMemberIds.length >= requiredMembers);
+            const leaderDisabled = Boolean(quota?.isFullForTeam && !isSelectedLeader);
+            const memberDisabled = Boolean(
+              quota?.isFullForTeam ||
+              isSelectedLeader ||
+              (!isSelectedMember && groupMemberIds.length >= requiredMembers)
+            );
 
             return (
               <div
@@ -199,9 +230,10 @@ export const ParticipantRegistrationPicker: React.FC<ParticipantRegistrationPick
                 <div className="flex shrink-0 items-center gap-1.5">
                   <button
                     type="button"
+                    disabled={leaderDisabled}
                     onClick={() => handleSelectLeader(participant.id)}
                     aria-pressed={isSelectedLeader}
-                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${
                       isSelectedLeader
                         ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
                         : 'border-slate-200 bg-white text-slate-700 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800'
@@ -231,23 +263,36 @@ export const ParticipantRegistrationPicker: React.FC<ParticipantRegistrationPick
         </div>
       ) : (
         <div className="max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
-          {filteredParticipants.map(participant => (
-            <label key={participant.id} className="flex cursor-pointer items-center gap-3 px-3 py-3 hover:bg-slate-50">
-              <input
-                type="checkbox"
-                checked={selectedParticipantIds.includes(participant.id)}
-                onChange={() => handleToggleSoloParticipant(participant.id)}
-                className="h-4 w-4 shrink-0 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-              />
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium text-slate-900">{participant.name}</span>
-                <span className="block text-xs text-slate-500">
-                  {participant.bib ? formatBibTag(participant.bib) : 'No Chest No'}
-                  {participant.categoryName || participant.classGrade ? ` · ${participant.categoryName || participant.classGrade}` : ''}
+          {filteredParticipants.map(participant => {
+            const isChecked = selectedParticipantIds.includes(participant.id);
+            const isSoloDisabled = Boolean(
+              quota?.isFullForTeam ||
+              (!isChecked && quota != null && selectedParticipantIds.length >= quota.remainingForTeam)
+            );
+            return (
+              <label
+                key={participant.id}
+                className={`flex items-center gap-3 px-3 py-3 ${
+                  isSoloDisabled ? 'cursor-not-allowed bg-slate-50/70 opacity-60' : 'cursor-pointer hover:bg-slate-50'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={isChecked}
+                  disabled={isSoloDisabled}
+                  onChange={() => handleToggleSoloParticipant(participant.id)}
+                  className="h-4 w-4 shrink-0 rounded border-slate-300 text-blue-600 focus:ring-blue-500 disabled:cursor-not-allowed"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium text-slate-900">{participant.name}</span>
+                  <span className="block text-xs text-slate-500">
+                    {participant.bib ? formatBibTag(participant.bib) : 'No Chest No'}
+                    {participant.categoryName || participant.classGrade ? ` · ${participant.categoryName || participant.classGrade}` : ''}
+                  </span>
                 </span>
-              </span>
-            </label>
-          ))}
+              </label>
+            );
+          })}
         </div>
       )}
 

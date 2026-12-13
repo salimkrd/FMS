@@ -19,10 +19,13 @@ import {
 } from '@/lib/firebase/festivalScope';
 import {
   DEFAULT_FESTIVAL_TIMEZONE,
-  DEFAULT_PUBLIC_SECTIONS,
   PLATFORM_CONFIG_SCHEMA_VERSION,
 } from '@/domain/platformConfig';
-import { EDITORIAL_2026_THEME_PATCH } from '@/domain/publicI18n';
+import {
+  buildDemoReferencePosterConfig,
+  buildDemoShowcaseThemePatch,
+  DEMO_SHOWCASE_GALLERY_ITEMS,
+} from '@/domain/demoShowcasePreset';
 import { createPosterPreset } from '@/domain/poster';
 import { SAHITHYOLSAV_LEGACY_SCORING_PROFILE } from '@/domain/scoring';
 import { hashSecret } from '@/domain/judgeAuth';
@@ -630,31 +633,13 @@ export class DemoFestivalService {
       status: 'ACTIVE',
     });
 
-    // 7. Theme, Controls, Scoring Profile, Poster Template, Demo Metadata.
-    const defaultThemePatch = {
-      ...EDITORIAL_2026_THEME_PATCH,
-      festivalName: DEMO_FESTIVAL_NAME,
-      institutionName: DEMO_INSTITUTION_NAME,
-      year: DEMO_FESTIVAL_YEAR,
-      festivalStartDate: todayDate,
-      festivalEndDate: tomorrowDate,
-      location: 'Crescent Campus Auditorium',
-      heroBannerText: 'Experience live standings, instant winner posters, anonymous jury scoring, and real-time schedules on FESTIO.',
-      heroTitle: DEMO_FESTIVAL_NAME,
-      defaultLocale: 'en',
-      enabledLocales: ['en', 'ml', 'ar'],
-      publicSections: { ...DEFAULT_PUBLIC_SECTIONS },
-      publicPages: {
-        results: true,
-        championship: true,
-        schedule: true,
-        gallery: true,
-        participantLogin: true,
-      },
-      registrationLocked: false,
+    // 7. Theme, Controls, Scoring Profile, Poster Templates, Gallery & Demo Metadata.
+    const defaultThemePatch = buildDemoShowcaseThemePatch({
+      todayDate,
+      tomorrowDate,
       updatedAt: now,
       updatedBy: actor?.uid || 'demo-system',
-    };
+    });
 
     batch.set(db.doc(getFestivalDocPath(scope, 'settings', 'publicTheme')), defaultThemePatch);
     batch.set(db.doc(getFestivalDocPath(scope, 'settings', 'festivalProfile')), {
@@ -678,7 +663,24 @@ export class DemoFestivalService {
       updatedAt: now,
     });
 
+    const referencePosterConfig = buildDemoReferencePosterConfig();
     const laureatePreset = createPosterPreset('laureate');
+    const laureateTimestamp = new Date(Date.now() - 1000).toISOString();
+
+    batch.set(
+      db.doc(`${getFestivalDocPath(scope, 'settings', 'posterTemplates')}/items/demo-poster-reference`),
+      {
+        id: 'demo-poster-reference',
+        name: 'Editorial Cogwheel (Demo)',
+        config: referencePosterConfig,
+        releasedConfig: referencePosterConfig,
+        released: true,
+        releasedAt: now,
+        updatedAt: now,
+        updatedBy: actor?.uid || 'demo-system',
+      }
+    );
+
     batch.set(
       db.doc(`${getFestivalDocPath(scope, 'settings', 'posterTemplates')}/items/demo-poster-laureate`),
       {
@@ -687,10 +689,23 @@ export class DemoFestivalService {
         config: laureatePreset,
         releasedConfig: laureatePreset,
         released: true,
-        releasedAt: now,
-        updatedAt: now,
+        releasedAt: laureateTimestamp,
+        updatedAt: laureateTimestamp,
+        updatedBy: actor?.uid || 'demo-system',
       }
     );
+
+    for (const galleryItem of DEMO_SHOWCASE_GALLERY_ITEMS) {
+      batch.set(
+        db.doc(getFestivalDocPath(scope, 'galleryImages', galleryItem.id)),
+        {
+          ...galleryItem,
+          createdAt: now,
+          updatedAt: now,
+          uploadedBy: adminUid,
+        }
+      );
+    }
 
     const summaryCounts = {
       categories: categories.length,
