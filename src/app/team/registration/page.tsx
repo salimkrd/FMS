@@ -72,12 +72,9 @@ export default function TeamRegistrationPage() {
   const availableCompetitions = competitions.filter(comp => comp.categoryId === categoryId);
   const selectedCompetition = availableCompetitions.find(comp => comp.id === competitionId);
   const isGroup = selectedCompetition?.type === 'GROUP';
-  const teamQuota = useMemo(
-    () => (selectedCompetition && team?.id
-      ? getTeamCompetitionQuotaStatus(selectedCompetition, myRegistrations, team.id)
-      : null),
-    [selectedCompetition, myRegistrations, team?.id]
-  );
+  const teamQuota = selectedCompetition && team?.id
+    ? getTeamCompetitionQuotaStatus(selectedCompetition, myRegistrations, team.id)
+    : null;
 
   const teamEligibleParticipants = myTeamParticipants.filter(participant =>
     isParticipantEligibleForCategory(participant, selectedCategory, categories)

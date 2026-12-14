@@ -28,19 +28,27 @@ const request = (
 describe('Participant self-service Place profile field', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    const fakeCollection = (name: string) => ({
+      doc: (id: string) => ({
+        update: (data: Record<string, unknown>) => {
+          if (name !== 'participants' || id !== 'part-current-user') {
+            throw new Error("Participant update escaped the authenticated user record.");
+          }
+          return updateMock(data);
+        }
+      })
+    });
     getParticipantSessionMock.mockResolvedValue({
       id: 'part-current-user',
+      scope: { festivalId: 'default', isLegacyRoot: true },
       db: {
-        collection: (name: string) => ({
-          doc: (id: string) => ({
-            update: (data: Record<string, unknown>) => {
-              if (name !== 'participants' || id !== 'part-current-user') {
-                throw new Error("Participant update escaped the authenticated user record.");
-              }
-              return updateMock(data);
-            }
-          })
-        })
+        collection: fakeCollection,
+        doc: (fullPath: string) => {
+          const idx = fullPath.lastIndexOf('/');
+          const name = idx >= 0 ? fullPath.slice(0, idx) : '';
+          const id = idx >= 0 ? fullPath.slice(idx + 1) : fullPath;
+          return fakeCollection(name).doc(id);
+        }
       }
     });
     updateMock.mockResolvedValue(undefined);

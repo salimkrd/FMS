@@ -46,6 +46,47 @@ export async function GET(req: NextRequest) {
       }] as const;
     }));
     const detailsMap = new Map(details);
+    const normalizeCodeLetter = (value: unknown): string | null => {
+      if (typeof value !== 'string') return null;
+      const clean = value.trim().toUpperCase();
+      return clean || null;
+    };
+
+    const assignmentLookupEntries = await Promise.all(
+      registrations.map(async doc => {
+        const reg = doc.data();
+        const values = detailsMap.get(reg.competitionId);
+        const contest = values?.competition || {};
+        const published = values?.result;
+        const rank = published?.ranks?.find((row: { registrationId?: string }) => row.registrationId === doc.id);
+        const scheduleStatus =
+          contest.scheduleStatus === 'LIVE' || contest.scheduleStatus === 'COMPLETED'
+            ? contest.scheduleStatus
+            : 'SCHEDULED';
+        const isCompleted = scheduleStatus === 'COMPLETED' || Boolean(rank);
+        if (!isCompleted) return [doc.id, null] as const;
+
+        const inlineCode =
+          normalizeCodeLetter((rank as { codeLetter?: unknown } | undefined)?.codeLetter) ||
+          normalizeCodeLetter(reg.codeLetter);
+        if (inlineCode) return [doc.id, inlineCode] as const;
+
+        if (!reg.competitionId) return [doc.id, null] as const;
+        try {
+          const assignmentSnap = await getAdminFestivalDoc(
+            db,
+            scope,
+            'greenRoomAssignments',
+            `${reg.competitionId}_${doc.id}`
+          ).get();
+          return [doc.id, normalizeCodeLetter(assignmentSnap.data()?.codeLetter)] as const;
+        } catch {
+          return [doc.id, null] as const;
+        }
+      })
+    );
+    const codeLetterByRegId = new Map(assignmentLookupEntries);
+
     const events = registrations.map(doc => {
       const reg = doc.data();
       const values = detailsMap.get(reg.competitionId);
@@ -53,6 +94,8 @@ export async function GET(req: NextRequest) {
       const published = values?.result;
       const rank = published?.ranks?.find((row: { registrationId?: string }) => row.registrationId === doc.id);
       const soloResult = reg.type === 'SOLO' && rank;
+      const scheduleStatus = contest.scheduleStatus === 'LIVE' || contest.scheduleStatus === 'COMPLETED' ? contest.scheduleStatus : 'SCHEDULED';
+      const isCompleted = scheduleStatus === 'COMPLETED' || Boolean(rank);
       return {
         registrationId: doc.id,
         name: contest.name || reg.competitionName || '',
@@ -63,7 +106,8 @@ export async function GET(req: NextRequest) {
         date: [...new Set((values?.schedules || []).map(slot => String(slot.date || '')).filter(Boolean))].join(', '),
         timeSlot: (values?.schedules || []).map(slot => [slot.startTime, slot.endTime].filter(Boolean).join(' – ')).filter(Boolean).join('; '),
         stageName: [...new Set((values?.schedules || []).map(slot => String(slot.stageName || '')).filter(Boolean))].join(', '),
-        scheduleStatus: contest.scheduleStatus === 'LIVE' || contest.scheduleStatus === 'COMPLETED' ? contest.scheduleStatus : 'SCHEDULED',
+        scheduleStatus,
+        codeLetter: isCompleted ? (codeLetterByRegId.get(doc.id) ?? null) : null,
         registrationStatus: reg.status,
         groupName: reg.type === 'GROUP' ? reg.participantName : undefined,
         published: !!rank,

@@ -1,63 +1,75 @@
-# Inspirath Fest Management Application — Sahithyolsav 2025
+# FESTIO — Festival Management Suite
 
-A security-hardened, real-time festival management platform built for **Sahithyolsav 2025** (Markaz Knowledge City). The system powers full end-to-end festival workflows including competition scheduling, dynamic team provisioning, secure WhatsApp manager onboarding, blinded judge scoring, real-time mark tabulation, and automated championship calculations.
+> **One Platform. Every Festival. Seamlessly Managed.**  
+> Production URL: [https://www.festio.site](https://www.festio.site) · Repository: `salimkrd/FMS`
 
----
-
-## Key Features & Architecture
-
-- **Next.js App Router & TypeScript**: Fast, reactive server-side and client-side rendering with Tailwind CSS and Vanilla styling.
-- **Dynamic Team Management**: Dynamic team creation with 1:1 automated Team Manager identity provisioning. No hardcoded or predefined team limits.
-- **Manual WhatsApp Onboarding**:
-  - 128-bit CSPRNG one-time invitation tokens (`INSP-XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX`).
-  - Plaintext tokens are never stored in Firestore; only SHA-256 hashes are persisted in private manager subcollections (`/teams/{teamId}/private/managerInfo`).
-  - WhatsApp deep-link generation (`wa.me/{phone}`) with zero secrets in URL query parameters.
-  - Multi-phase atomic activation with 24-hour expiration, single-use redemption, rate-limiting lockout (5 failed attempts = 15-minute lockout), and strict rollback on partial failures.
-- **Role-Based Access Control**:
-  - Chief Administrator (`ADMIN`)
-  - Team Managers (`TEAM_MANAGER`) isolated strictly to their assigned team workspace (`/team`)
-  - Judges (`JUDGE`) authenticating via secure competition PINs
-  - Public audience (`PUBLIC`) with real-time published scoreboards and podium views
-- **Deterministic 40-Combination Scoring Engine**:
-  - 4 Categories (Sub-Junior, Junior, Senior, General) × 2 Types (Single, Group) × 5 Ranks (1st, 2nd, 3rd, Grade A, Grade B).
-  - Atomic point ledger preventing double-counting and race conditions.
-- **Firebase Security Rules & Isolation**:
-  - Zero-trust Firestore rules blocking unauthorized direct client writes to critical collections (`markEntries`, `ledger`, `private`).
-  - Local emulator isolation guaranteeing safety during development and CI testing.
+**FESTIO** is a multi-festival SaaS platform built with Next.js App Router, Firebase (Authentication & Firestore), Cloudflare R2, and Vercel. It powers end-to-end operations for school, college, and cultural festivals — from branded public sites and Theme Builder customization to team onboarding, Green Room QR check-in, blind judging, automated result publication, and printable accreditation/certificates.
 
 ---
 
-## Prerequisites
+## Core Architecture & Features
 
-- **Node.js**: `v20.x` or higher
-- **npm**: `v10.x` or higher
-- **Java Runtime Environment (JRE)**: Version 11 or higher (required for Firebase Local Emulator Suite)
-- **Firebase CLI**: `npm install -g firebase-tools`
+### 1. Multi-Festival Isolation & Scoped Portals
+- **Super Admin Control Tower (`/super-admin`)**: Provision isolated festivals under `festivals/{festivalId}/...`, toggle Theme Builder access, clone festival setups, inspect fleet stats, and manage festival lifecycle (`DRAFT`, `ACTIVE`, `ARCHIVED`).
+- **Per-Festival Scoped Routes (`/{festSlug}`)**:
+  - **Public Festival Website**: `/{festSlug}` (`Results`, `Championship / Team Points`, `Schedule`, `Gallery`, `Posters`)
+  - **Staff & Team Login**: `/{festSlug}/login` (Festival-themed unified sign-in routing Festival Admins and Team Managers to their workspace; `/login` serves platform/Super Admin sign-in)
+  - **Admin Portal**: `/{festSlug}/admin` (Categories, Teams, Competitions with per-team limits & registration lock, Participants, Registrations, Green Room, Mark Entry, Results, Stages, Schedule, Theme Builder, Media, Export, Top Scorers)
+  - **Team Manager Portal**: `/{festSlug}/team` & `/{festSlug}/team/activate`
+  - **Judge Portal**: `/{festSlug}/judge/login` (Juror Access Code + PIN)
+  - **Participant Portal**: `/{festSlug}/participant` & `/{festSlug}/participant/login` (Chest No + DOB)
+
+### 2. Security-Hardened Operations
+- **Dynamic Team Onboarding**: Cryptographic invitation tokens with SHA-256 hash storage (`/teams/{teamId}/private/managerInfo`), single-use activation, and WhatsApp invite links.
+- **Green Room & Compact Cryptographic QR (`F1:...`)**:
+  - Server-signed HMAC-SHA256 accreditation QR payloads (`QR_SIGNING_SECRET`) supporting both compact v4 (`F1:<id>:<bib>:<sig16>`) and legacy JSON v3 formats for fast camera/file scanning.
+  - Transactional random or manual Code Letter assignment with Fortune Wheel reveal and competition marking locks.
+- **Anonymous Blind Judging**: Judges score exclusively by Code Letter; participant/team identities remain hidden until official publication.
+- **Firestore Read/Write Efficiency**: Cached public snapshot endpoint (`/api/public/snapshot`), server-side TTL caches, and targeted document lookups.
+
+### 3. Public Design, Media, Print & Demo Sandbox
+- **Theme Builder**: Live customization of hero/section/page visibility, global colors, typography, header/footer branding, and 74×105 mm Digital ID Card palettes — synced across public pages, Participant Login, and `/{festSlug}/login`.
+- **Cloudflare R2 Storage**: Direct media & gallery storage with client-side image compression.
+- **Print & Export Suite**: Branded PDFs (`jspdf`), Excel exports (`exceljs`), ID Badges (SVG/PNG/Print), Code Slips, and editable Result Posters.
+- **Participant Portal Visibility**: Shows official points, schedules, Digital ID Card, and assigned Code Letters for completed/published competitions.
+- **Live Demo Sandbox (`/demo`)**: Isolated `demo-showcase` festival with automated daily reset via Vercel Cron (`/api/cron/reset-demo`).
 
 ---
 
-## Getting Started
+## Tech Stack
 
-### 1. Clone & Install Dependencies
+- **Framework**: Next.js `16.5.0` (App Router, Turbopack), React `19.3.0`, TypeScript `5`
+- **Styling**: Tailwind CSS `4` + Scoped Editorial CSS
+- **Auth & Database**: Firebase Authentication + Cloud Firestore (`firebase` / `firebase-admin`)
+- **Object Storage**: Cloudflare R2 (S3-compatible signed requests)
+- **Email**: Resend (`/api/enquiry`)
+- **Testing & Tooling**: Vitest `5`, ESLint `9`, `tsx`
+- **Hosting**: Vercel (Node.js `24.x`)
 
+---
+
+## Local Development
+
+### Prerequisites
+- **Node.js** `24.x` (declared in `package.json` `engines`)
+- **npm** `10.x` or higher
+- **Java Runtime Environment (JRE)** 11+ (for Firebase Local Emulator Suite)
+
+### 1. Clone & Install
 ```bash
-git clone https://github.com/salimkrd/Fest-Management.git
-cd Fest-Management
+git clone https://github.com/salimkrd/FMS.git
+cd FMS
 npm install
 ```
 
 ### 2. Configure Environment Variables
-
-Copy the template to `.env.local`:
-
+Switch to the local emulator profile (or configure `.env.local` using the template keys listed below):
 ```bash
-cp .env.example .env.local
+npm run env:emulator
 ```
 
-For local development with the Firebase Emulator Suite, ensure the emulator flags are enabled in `.env.local`:
-
+Essential local emulator keys in `.env.local`:
 ```env
-# Client-side configuration (Emulator Mode)
 NEXT_PUBLIC_FIREBASE_PROJECT_ID="demo-sahithyolsav-2025"
 NEXT_PUBLIC_FIREBASE_API_KEY="demo-api-key"
 NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN="demo-sahithyolsav-2025.firebaseapp.com"
@@ -65,7 +77,6 @@ NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET="demo-sahithyolsav-2025.firebasestorage.app"
 NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID="000000000000"
 NEXT_PUBLIC_FIREBASE_APP_ID="1:000000000000:web:demowebapp"
 
-# Emulator Isolation Controls
 NEXT_PUBLIC_USE_FIREBASE_EMULATOR="true"
 NEXT_PUBLIC_FIRESTORE_EMULATOR_HOST="127.0.0.1:8080"
 NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST="127.0.0.1:9099"
@@ -74,114 +85,64 @@ NEXT_PUBLIC_FIREBASE_STORAGE_EMULATOR_HOST="127.0.0.1:9199"
 FIRESTORE_EMULATOR_HOST="127.0.0.1:8080"
 FIREBASE_AUTH_EMULATOR_HOST="127.0.0.1:9099"
 FIREBASE_STORAGE_EMULATOR_HOST="127.0.0.1:9199"
-
-# Server-side Admin SDK
 FIREBASE_ADMIN_PROJECT_ID="demo-sahithyolsav-2025"
+
+QR_SIGNING_SECRET="<32+ char local secret>"
+PARTICIPANT_SESSION_SECRET="<32+ char local secret>"
 ```
 
-> **Security Note:** Never commit `.env.local` or any production credentials. All `.env*` files (except `.env.example`) are strictly ignored by `.gitignore`.
+> **Security Note:** Never commit `.env.local`, `.env.production`, `.env.preview`, or any real secrets to Git.
 
-### 3. Start Firebase Local Emulators
-
-Start the local Firebase Emulator Suite (Firestore, Auth, Storage, and Emulator UI):
-
+### 3. Start Firebase Emulators & Next.js Dev Server
+In terminal 1:
 ```bash
 npm run emulators
 ```
+- **Emulator UI**: [http://127.0.0.1:4000](http://127.0.0.1:4000)
+- **Firestore**: `127.0.0.1:8080` · **Auth**: `127.0.0.1:9099` · **Storage**: `127.0.0.1:9199`
 
-The Firebase Emulator UI will be available at:
-- **Emulator UI Hub**: [http://127.0.0.1:4000](http://127.0.0.1:4000)
-- **Firestore**: `127.0.0.1:8080`
-- **Auth**: `127.0.0.1:9099`
-- **Storage**: `127.0.0.1:9199`
-
-### 4. Run the Development Server
-
-In a separate terminal:
-
+In terminal 2:
 ```bash
 npm run dev
 ```
-
-Open [http://localhost:3000](http://localhost:3000) in your browser.
-
----
-
-## Running Automated Tests
-
-The application features a comprehensive test suite covering security rules, domain logic, dynamic team provisioning, concurrency protection, and rate-limiting.
-
-Run all tests via Vitest:
-
-```bash
-npm test
-```
-
-Run tests with coverage:
-
-```bash
-npm run test:coverage
-```
-
-### Full Fest Emulator Simulation
-
-With the Firebase Emulator Suite and the development server running, execute the end-to-end scale simulation from PowerShell:
-
-```powershell
-$env:FEST_SIM_ADMIN_EMAIL = "admin@sahithyolsav.com"
-$env:FEST_SIM_ADMIN_PASSWORD = "<local emulator admin password>"
-npm run simulate:fest
-Remove-Item Env:FEST_SIM_ADMIN_PASSWORD
-```
-
-The runner is hard-pinned to the `demo-sahithyolsav-2025` project and local emulator ports. It creates 4 teams, 40 participants, 100 competitions, 400 registrations, 10 judges, submitted marks, published results, and live listeners in two independent Firestore clients. It verifies category eligibility, generated bib/chest and registration codes, scoring, ledger totals, leaderboard totals, and subscribed team standings. Result publication is batched through the trusted admin API and recalculates global standings once per run.
-
-Simulation records are retained in the emulator for inspection and use unique run-prefixed IDs; the runner does not clear or reset existing emulator data. It reports per-endpoint request counts and p95/max latency. It never targets the production Firebase project.
-
-To resume publication and final realtime/ledger checks for an interrupted run, set its exact run ID (for example, `sim-20261023124356-lkq2`) and run:
-
-```powershell
-$env:FEST_SIM_RESUME_ID = "sim-20261023124356-lkq2"
-$env:FEST_SIM_ADMIN_EMAIL = "admin@sahithyolsav.com"
-$env:FEST_SIM_ADMIN_PASSWORD = "<local emulator admin password>"
-npm run simulate:resume:fest
-Remove-Item Env:FEST_SIM_RESUME_ID, Env:FEST_SIM_ADMIN_PASSWORD
-```
+Open [http://localhost:3000](http://localhost:3000).
 
 ---
 
-## Production Deployment & Operational Safeguards
+## Available Scripts
 
-Before deploying to production (e.g., Vercel + Live Firebase):
+| Script | Description |
+| :--- | :--- |
+| `npm run dev` | Start Next.js development server (`scripts/startDevServer.mjs`) |
+| `npm run build` | Build production app and prepare standalone output |
+| `npm run start` | Run built standalone server |
+| `npm run emulators` | Start persistent Firebase Local Emulators |
+| `npm test` | Run Vitest suite |
+| `npm run lint` | Run ESLint |
+| `npm run seed` / `npm run seed:demo` | Seed local/demo festival fixtures |
+| `npm run simulate:fest` | Run end-to-end scale simulation against emulator |
+| `npm run check:live-readiness` | Verify production secrets and ensure emulator flags are off |
 
-### 1. Vercel Git-Based Automatic Deployment Behavior
-- **Default Vercel Behavior**: Connecting this repository to Vercel enables automatic production deployments on every push to the `main` branch.
-- **Release Control**: If you wish to stage or gate production releases, configure **Ignored Build Step** or enable deployment protection/preview branch promotions in the Vercel Project Settings.
-- **Runtime Environment**: Uses Node.js `24.x` as declared in `package.json` (`engines`), `.nvmrc`, and the linked Vercel project.
+---
 
-### 2. Trusted HTTPS Canonical URL
-- Set `NEXT_PUBLIC_APP_URL` in Vercel Production Environment Variables to your confirmed HTTPS domain (e.g., `https://fest.example.com` or your production Vercel URL).
-- Arbitrary forwarded host headers (`host`, `x-forwarded-host`) are strictly rejected in production to eliminate Host Header Injection vulnerabilities.
+## Production Deployment (Vercel)
 
-### 3. Firebase Security Rules Deployment & Rollback
-- **Explicit Project Required**: Production deployments must explicitly target `--project production` (`inspirath-d6778`):
-  ```bash
-  firebase deploy --project production --only firestore:rules
-  firebase deploy --project production --only storage
-  firebase deploy --project production --only firestore:indexes
-  ```
-- **Rules Rollback Procedure**: Always preserve a local backup of the previously active rules source file (e.g., in `backups/`). To roll back rules, restore the previous rules file content and redeploy:
-  ```bash
-  firebase deploy --project production --only firestore:rules
-  ```
+Required Production Environment Variables on Vercel:
+- **App URLs**: `APP_URL`, `NEXT_PUBLIC_APP_URL` (`https://www.festio.site`)
+- **Firebase Client (`NEXT_PUBLIC_FIREBASE_*`)**: `API_KEY`, `AUTH_DOMAIN`, `PROJECT_ID`, `STORAGE_BUCKET`, `MESSAGING_SENDER_ID`, `APP_ID`
+- **Firebase Admin**: `FIREBASE_ADMIN_PROJECT_ID`, `FIREBASE_ADMIN_CLIENT_EMAIL`, `FIREBASE_ADMIN_PRIVATE_KEY`
+- **Cloudflare R2**: `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_PUBLIC_URL`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`
+- **Resend Email**: `RESEND_API_KEY`, `FESTIO_ENQUIRY_FROM_EMAIL`, `FESTIO_ENQUIRY_TO_EMAIL`
+- **Security Secrets (32+ chars)**: `QR_SIGNING_SECRET`, `PARTICIPANT_SESSION_SECRET`, `ERP_ENCRYPTION_SECRET`, `SUPER_ADMIN_BOOTSTRAP_SECRET`, `CRON_SECRET`
+- **Analytics (optional)**: `NEXT_PUBLIC_GA_MEASUREMENT_ID`
 
-### 4. Admin SDK & Bootstrap Security
-- In Vercel, provide `FIREBASE_ADMIN_CLIENT_EMAIL` and `FIREBASE_ADMIN_PRIVATE_KEY` (or `FIREBASE_ADMIN_SERVICE_ACCOUNT_JSON`).
-- **Do NOT configure `ADMIN_BOOTSTRAP_SECRET` on the web application**: The authoritative Chief Administrator account is already provisioned and locked; bootstrap endpoints are retired from runtime web operation.
-- Ensure all emulator variables (`FIRESTORE_EMULATOR_HOST`, `FIREBASE_AUTH_EMULATOR_HOST`, `NEXT_PUBLIC_USE_FIREBASE_EMULATOR`) are absent in the production environment.
+### Operational Notes
+- **Vercel Cron**: `vercel.json` schedules `/api/cron/reset-demo` daily (`30 21 * * *`) authenticated via `CRON_SECRET`.
+- **Firebase Rules & Indexes**: Deploy Firestore rules, Storage rules, and indexes explicitly against the live Firebase project (`firebase deploy --only firestore:rules,firestore:indexes`).
+- **Emulator Flags**: Keep `NEXT_PUBLIC_USE_FIREBASE_EMULATOR`, `FIRESTORE_EMULATOR_HOST`, `FIREBASE_AUTH_EMULATOR_HOST`, and `FIREBASE_STORAGE_EMULATOR_HOST` unset in Production.
 
 ---
 
 ## License
 
-Private repository — All rights reserved © Sahithyolsav 2025 / Inspirath Fest Management.
+Private repository — All rights reserved © **FESTIO** (`festio.site`).

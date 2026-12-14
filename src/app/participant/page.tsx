@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, Award, CalendarDays, CheckCircle2, Clock3, CloudCheck, DoorOpen, IdCard, LoaderCircle, LogOut, Medal, RefreshCw, Trophy, Users2 } from 'lucide-react';
@@ -18,6 +18,7 @@ type Entry = {
   mode: 'STAGE' | 'OFF_STAGE' | null; date: string; timeSlot: string;
   stageName: string; registrationStatus: string; groupName?: string;
   scheduleStatus: 'SCHEDULED' | 'LIVE' | 'COMPLETED';
+  codeLetter?: string | null;
   published: boolean; score: number | null; grade: string | null;
   position: number | null; individualPoints: number; groupTeamPoints: number;
 };
@@ -240,7 +241,9 @@ export default function ParticipantDashboard() {
           </div>
           {events.length ? (
             <div className="divide-y divide-[#DCE4F7]">
-              {events.map(event => (
+              {events.map(event => {
+                const isCompleted = event.scheduleStatus === 'COMPLETED' || event.published;
+                return (
                 <article key={event.registrationId} className="flex flex-col gap-3.5 p-4 sm:gap-4 sm:p-5 md:flex-row md:items-center md:justify-between">
                   <div className="min-w-0">
                     <div className="flex flex-wrap gap-2 items-center">
@@ -259,6 +262,15 @@ export default function ParticipantDashboard() {
                       )}>
                         {event.scheduleStatus}
                       </span>
+                      {isCompleted && event.codeLetter && (
+                        <span
+                          data-testid="participant-code-letter-badge"
+                          className="inline-flex items-center gap-1 rounded-full border border-[#C7D2FE] bg-[#EEF2FF] px-2.5 py-1 text-[10px] font-bold text-[#3730A3]"
+                        >
+                          <span>Code Letter:</span>
+                          <span className="font-mono font-black">{event.codeLetter}</span>
+                        </span>
+                      )}
                     </div>
                     <h3 className="break-words font-bold text-[#1E1B4B] mt-2">{event.name}</h3>
                     {event.groupName && <p className="text-xs text-[#475569] mt-0.5">{event.groupName}</p>}
@@ -286,7 +298,8 @@ export default function ParticipantDashboard() {
                     )}
                   </div>
                 </article>
-              ))}
+                );
+              })}
             </div>
           ) : (
             <div className="px-4 py-12 text-center text-sm text-[#475569] sm:py-14">

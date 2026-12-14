@@ -4,6 +4,12 @@ import { getParticipantSession, loginParticipant, normalizeBib } from '@/service
 
 const documents = new Map<string, Record<string, unknown>>();
 const fakeDatabase = {
+  doc(fullPath: string) {
+    const slashIdx = fullPath.lastIndexOf('/');
+    const colName = slashIdx >= 0 ? fullPath.slice(0, slashIdx) : '';
+    const docId = slashIdx >= 0 ? fullPath.slice(slashIdx + 1) : fullPath;
+    return this.collection(colName).doc(docId);
+  },
   collection(name: string) {
     return {
       doc(id: string) {
