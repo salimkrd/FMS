@@ -8,8 +8,9 @@ import { TabulationPrintSheet } from '@/components/domain/TabulationPrintSheet';
 import {
   FileDown, Printer, FileSpreadsheet, FileText, Search, CheckCircle2, Layers,
   CheckSquare, Square, Trophy, ShieldAlert, ArrowRight, Database, LoaderCircle,
-  AlertCircle, RefreshCw, Filter, Award
+  AlertCircle, RefreshCw, Filter, Award, IdCard
 } from 'lucide-react';
+import { BulkIdCardsExportPanel } from '@/components/domain/BulkIdCardsExportPanel';
 import Link from 'next/link';
 import { jsPDF } from 'jspdf';
 import { ExportService } from '@/services/exportService';
@@ -32,7 +33,7 @@ export default function ExportManagementPage() {
   const { results, theme, categories, resultsSyncState, participants, participantsSyncState, registrations, registrationsSyncState } = useFest();
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
-  const [activeTab, setActiveTab] = useState<'WINNERS' | 'SCORE_REGISTER' | 'PARTICIPANT_AWARDS'>('WINNERS');
+  const [activeTab, setActiveTab] = useState<'WINNERS' | 'SCORE_REGISTER' | 'PARTICIPANT_AWARDS' | 'BULK_ID_CARDS'>('WINNERS');
   const [participantAwardSearch, setParticipantAwardSearch] = useState('');
   const [participantAwardTeamFilter, setParticipantAwardTeamFilter] = useState('ALL');
   const [excludeGroupCompetitions, setExcludeGroupCompetitions] = useState(false);
@@ -562,9 +563,17 @@ export default function ExportManagementPage() {
             <Award className="h-4 w-4" /> Participant Achievements
             <span className="rounded-full bg-white px-2 py-0.5 text-[10px] tabular-nums text-blue-700">{participantAchievements.length}</span>
           </button>
+          <button type="button" role="tab" aria-selected={activeTab === 'BULK_ID_CARDS'} onClick={() => setActiveTab('BULK_ID_CARDS')}
+            className={'inline-flex min-h-10 items-center gap-2 rounded-lg border px-3 py-2 text-xs font-bold transition-colors ' +
+              (activeTab === 'BULK_ID_CARDS' ? 'border-blue-200 bg-blue-50 text-blue-700' : 'border-transparent text-[#64748B] hover:border-[#E1E7EF] hover:bg-white hover:text-[#111827]')}>
+            <IdCard className="h-4 w-4" /> Bulk ID Cards (A4)
+            <span className="rounded-full bg-white px-2 py-0.5 text-[10px] tabular-nums text-blue-700">{participants.length}</span>
+          </button>
         </div>
 
-        {activeTab === 'PARTICIPANT_AWARDS' ? (
+        {activeTab === 'BULK_ID_CARDS' ? (
+          <BulkIdCardsExportPanel onNotify={notifyExport} />
+        ) : activeTab === 'PARTICIPANT_AWARDS' ? (
           <section className="space-y-4">
             <div className="flex flex-col gap-3 rounded-xl border border-[#E1E7EF] bg-white p-4 shadow-sm md:flex-row md:items-center md:justify-between">
               <div className="min-w-0">

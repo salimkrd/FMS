@@ -1,4 +1,5 @@
 import type { Category, Participant, Team } from '@/types/fest';
+import { resolveCategoryEligibilityPolicy } from '@/domain/eligibility';
 
 export interface ParticipantEditorFields {
   name: string;
@@ -14,19 +15,30 @@ export interface ParticipantEditorFields {
   remarks: string;
 }
 
+export function isCategoryEnrollableForParticipant(
+  category: Category,
+  existingParticipant?: Participant | null
+): boolean {
+  if (category.status === 'INACTIVE') return false;
+  if (existingParticipant && existingParticipant.categoryId === category.id) return true;
+  return resolveCategoryEligibilityPolicy(category) === 'CATEGORY_ONLY';
+}
+
 export function initialParticipantFields(
   participant: Participant | null,
   teams: Team[],
   categories: Category[],
   lockedTeam?: Team | null
 ): ParticipantEditorFields {
+  const defaultCategory =
+    categories.find(c => isCategoryEnrollableForParticipant(c, participant)) || categories[0];
   return {
     name: participant?.name || '',
     place: participant?.place || '',
     email: participant?.email || '',
     phone: participant?.phone || '',
     teamId: lockedTeam?.id || participant?.teamId || teams[0]?.id || '',
-    categoryId: participant?.categoryId || categories[0]?.id || '',
+    categoryId: participant?.categoryId || defaultCategory?.id || '',
     classGrade: participant?.classGrade || '',
     division: participant?.division || '',
     dob: participant?.dob || '',
@@ -59,6 +71,10 @@ export function prepareParticipantPayload(
   const category = categories.find(c => c.id === fields.categoryId);
   if (!category || category.status === 'INACTIVE') {
     throw new Error('Please select an active category.');
+  }
+  const changingOrNewCategory = !existing || existing.categoryId !== category.id;
+  if (changingOrNewCategory && resolveCategoryEligibilityPolicy(category) !== 'CATEGORY_ONLY') {
+    throw new Error(`"${category.name}" is an open competition tier and cannot enroll participants directly. Select a base category.`);
   }
 
   // DOB is required for Bib + DOB participant authentication; never use an invented default.

@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { TeamLayout } from '@/components/layout/TeamLayout';
 import { TeamSyncStatus } from '@/components/domain/TeamSyncStatus';
 import { useFest } from '@/context/FestContext';
-import { isParticipantEligibleForCategory } from '@/domain/eligibility';
+import { formatSelectedCategoriesLabel, isParticipantEligibleForCategory, resolveCategoryEligibilityPolicy } from '@/domain/eligibility';
 import { getTeamCompetitionQuotaStatus, resolveMaxEntriesPerTeam } from '@/domain/competitionQuota';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
@@ -558,6 +558,13 @@ export default function TeamRegistrationPage() {
                 label: `${comp.name} (${comp.type === 'SOLO' ? 'Individual' : 'Group'})`
               }))}
             />
+
+            {selectedCategory && resolveCategoryEligibilityPolicy(selectedCategory) === 'OPEN_TO_SELECTED' && (
+              <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+                <span className="font-semibold">Open to Selected Categories:</span>{' '}
+                Only students from {formatSelectedCategoriesLabel(selectedCategory, categories)} are eligible for {selectedCategory.name}.
+              </p>
+            )}
 
             {categoriesSyncState === 'loading' || competitionsSyncState === 'loading' ? (
               <p className="rounded-xl bg-blue-50 px-3.5 py-3 text-xs text-blue-800">Loading the latest categories and competitions…</p>

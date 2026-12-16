@@ -27,6 +27,7 @@ export interface SetupWorkbookRows {
     classRange: string;
     eligibility: string;
     participantEligibility: string;
+    eligibleCategories?: string;
     chestNumberStart?: number | string;
     status: string;
   }>;
@@ -106,6 +107,7 @@ export class FestivalSetupExportService {
       { header: 'Class Range', key: 'classRange', width: 18 },
       { header: 'Eligibility', key: 'eligibility', width: 32 },
       { header: 'Participant Eligibility', key: 'participantEligibility', width: 22 },
+      { header: 'Eligible Categories', key: 'eligibleCategories', width: 28 },
       { header: 'Chest No Start', key: 'chestNumberStart', width: 16 },
       { header: 'Status', key: 'status', width: 12 },
     ];
@@ -173,7 +175,7 @@ export class FestivalSetupExportService {
         },
         {
           sheet: 'Categories',
-          notes: 'Code & Name are required. Chest No Start (e.g. 1001, 2001, 3001) is auto-assigned from youngest/lowest tier to highest if blank. Participant Eligibility: CATEGORY_ONLY or OPEN_TO_ALL.',
+          notes: 'Code & Name are required. Chest No Start (e.g. 1001, 2001, 3001) is auto-assigned from youngest/lowest tier to highest if blank. Participant Eligibility: CATEGORY_ONLY, OPEN_TO_ALL, or OPEN_TO_SELECTED (list comma-separated Category Codes in Eligible Categories).',
         },
         {
           sheet: 'Teams',
@@ -336,18 +338,35 @@ export class FestivalSetupExportService {
     const teamById = new Map(teams.map((t) => [t.id, t]));
 
     const rows: SetupWorkbookRows = {
-      categories: categories.map((c) => ({
-        code: String(c.code || '').trim(),
-        name: String(c.name || '').trim(),
-        ageRange: String(c.ageRange || '').trim(),
-        classRange: String(c.classRange || '').trim(),
-        eligibility: String(c.eligibility || '').trim(),
-        participantEligibility: c.participantEligibility === 'OPEN_TO_ALL' ? 'OPEN_TO_ALL' : 'CATEGORY_ONLY',
-        chestNumberStart: Number.isInteger(Number(c.chestNumberStart)) && Number(c.chestNumberStart) > 0
-          ? Number(c.chestNumberStart)
-          : '',
-        status: c.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
-      })),
+      categories: categories.map((c) => {
+        const policy =
+          c.participantEligibility === 'OPEN_TO_ALL' || c.participantEligibility === 'OPEN_TO_SELECTED'
+            ? c.participantEligibility
+            : 'CATEGORY_ONLY';
+        const eligibleCategories =
+          policy === 'OPEN_TO_SELECTED' && Array.isArray(c.eligibleCategoryIds)
+            ? c.eligibleCategoryIds
+                .map((id) => {
+                  const target = catById.get(id);
+                  return String(target?.code || target?.name || id).trim();
+                })
+                .filter(Boolean)
+                .join(', ')
+            : '';
+        return {
+          code: String(c.code || '').trim(),
+          name: String(c.name || '').trim(),
+          ageRange: String(c.ageRange || '').trim(),
+          classRange: String(c.classRange || '').trim(),
+          eligibility: String(c.eligibility || '').trim(),
+          participantEligibility: policy,
+          eligibleCategories,
+          chestNumberStart: Number.isInteger(Number(c.chestNumberStart)) && Number(c.chestNumberStart) > 0
+            ? Number(c.chestNumberStart)
+            : '',
+          status: c.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
+        };
+      }),
       teams: teams.map((t) => ({
         code: String(t.code || '').trim(),
         name: String(t.name || '').trim(),

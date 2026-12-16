@@ -88,6 +88,19 @@ export class FestivalCloneService {
     if (includeCategories) {
       detectedSheets.push('categories');
       sourceCategories.forEach((c, idx) => {
+        const policy =
+          c.participantEligibility === 'OPEN_TO_ALL' || c.participantEligibility === 'OPEN_TO_SELECTED'
+            ? c.participantEligibility
+            : 'CATEGORY_ONLY';
+        const eligibleCategories =
+          policy === 'OPEN_TO_SELECTED' && Array.isArray(c.eligibleCategoryIds)
+            ? c.eligibleCategoryIds
+                .map((targetId) => {
+                  const target = catById.get(targetId);
+                  return String(target?.code || target?.name || targetId).trim();
+                })
+                .filter(Boolean)
+            : undefined;
         categories.push({
           rowNumber: idx + 2,
           code: String(c.code || '').trim().toUpperCase(),
@@ -95,7 +108,8 @@ export class FestivalCloneService {
           ageRange: String(c.ageRange || '').trim(),
           classRange: String(c.classRange || '').trim(),
           eligibility: String(c.eligibility || '').trim(),
-          participantEligibility: c.participantEligibility === 'OPEN_TO_ALL' ? 'OPEN_TO_ALL' : 'CATEGORY_ONLY',
+          participantEligibility: policy,
+          ...(eligibleCategories && eligibleCategories.length > 0 ? { eligibleCategories } : {}),
           ...(Number.isInteger(Number(c.chestNumberStart)) && Number(c.chestNumberStart) > 0
             ? { chestNumberStart: Number(c.chestNumberStart) }
             : {}),

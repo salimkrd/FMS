@@ -325,17 +325,25 @@ export class RegistrationService {
     const db = getAdminDb();
     if (!db) return [];
 
-    const col = getAdminFestivalCollection(db, scope, 'greenRoomAssignments');
-    const snap = caller.role === 'TEAM_MANAGER' && caller.teamId
-      ? await col.where('teamId', '==', caller.teamId).get()
+    const assignCol = getAdminFestivalCollection(db, scope, 'greenRoomAssignments');
+    const reportCol = getAdminFestivalCollection(db, scope, 'greenRoomReports');
+    const [assignSnap, reportSnap] = caller.role === 'TEAM_MANAGER' && caller.teamId
+      ? await Promise.all([
+          assignCol.where('teamId', '==', caller.teamId).get(),
+          reportCol.where('teamId', '==', caller.teamId).get(),
+        ])
       : caller.role === 'TEAM_MANAGER'
-        ? null
-        : await col.get();
+        ? [null, null]
+        : await Promise.all([assignCol.get(), reportCol.get()]);
 
-    if (!snap) return [];
+    if (!assignSnap && !reportSnap) return [];
 
     const ids = new Set<string>();
-    snap.docs.forEach(doc => {
+    assignSnap?.docs.forEach(doc => {
+      const regId = String(doc.data().registrationId || '').trim();
+      if (regId) ids.add(regId);
+    });
+    reportSnap?.docs.forEach(doc => {
       const regId = String(doc.data().registrationId || '').trim();
       if (regId) ids.add(regId);
     });
@@ -398,6 +406,11 @@ export class RegistrationService {
         : null;
       const assignmentQuery = getAdminFestivalCollection(db, scope, 'greenRoomAssignments')
         .where('registrationId', '==', registrationId);
+      const deterministicReportRef = targetCompId
+        ? getAdminFestivalDoc(db, scope, 'greenRoomReports', `${targetCompId}_${registrationId}`)
+        : null;
+      const reportQuery = getAdminFestivalCollection(db, scope, 'greenRoomReports')
+        .where('registrationId', '==', registrationId);
       const resultsQuery = targetCompId
         ? getAdminFestivalCollection(db, scope, 'results').where('competitionId', '==', targetCompId)
         : null;
@@ -405,9 +418,11 @@ export class RegistrationService {
         ? getAdminFestivalCollection(db, scope, 'registrations').where('competitionId', '==', targetCompId)
         : null;
 
-      const [detAssignSnap, assignQuerySnap, resultsSnap, compRegsSnap, compSnap, ...partSnaps] = await Promise.all([
+      const [detAssignSnap, assignQuerySnap, detReportSnap, reportQuerySnap, resultsSnap, compRegsSnap, compSnap, ...partSnaps] = await Promise.all([
         deterministicAssignmentRef ? transaction.get(deterministicAssignmentRef) : Promise.resolve(null),
         transaction.get(assignmentQuery),
+        deterministicReportRef ? transaction.get(deterministicReportRef) : Promise.resolve(null),
+        transaction.get(reportQuery),
         resultsQuery ? transaction.get(resultsQuery) : Promise.resolve(null),
         compRegsQuery ? transaction.get(compRegsQuery) : Promise.resolve(null),
         targetCompId && wasApproved
@@ -421,6 +436,13 @@ export class RegistrationService {
         const codeLetter = String(assignedDoc.data()?.codeLetter || '').trim();
         throw new Error(
           `Validation Error: Cannot delete registration "${String(regData.code || registrationId)}" because it is already assigned in the Green Room${codeLetter ? ` (Code Letter ${codeLetter})` : ''}.`
+        );
+      }
+
+      const reportedDoc = detReportSnap?.exists ? detReportSnap : reportQuerySnap.docs[0];
+      if (reportedDoc && reportedDoc.exists) {
+        throw new Error(
+          `Validation Error: Cannot delete registration "${String(regData.code || registrationId)}" because the contestant is currently marked Reported at the Green Room desk.`
         );
       }
 

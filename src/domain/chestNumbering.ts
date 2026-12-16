@@ -1,5 +1,5 @@
 import { resolveCategoryEligibilityPolicy } from '@/domain/eligibility';
-import type { Category } from '@/types/fest';
+import type { Category, CategoryParticipantEligibility } from '@/types/fest';
 
 export interface CategoryChestConfigLike {
   id: string;
@@ -7,16 +7,16 @@ export interface CategoryChestConfigLike {
   code?: string;
   ageRange?: string;
   classRange?: string;
-  participantEligibility?: 'CATEGORY_ONLY' | 'OPEN_TO_ALL';
+  participantEligibility?: CategoryParticipantEligibility;
+  eligibleCategoryIds?: string[];
   chestNumberStart?: number;
   chestNumberMode?: 'AUTO' | 'MANUAL';
   createdAt?: string;
 }
 
 export function isOpenToAllCategory(cat: CategoryChestConfigLike): boolean {
-  if (cat.participantEligibility === 'OPEN_TO_ALL') return true;
-  if (cat.participantEligibility === 'CATEGORY_ONLY') return false;
-  return resolveCategoryEligibilityPolicy(cat as unknown as Category) === 'OPEN_TO_ALL';
+  const policy = resolveCategoryEligibilityPolicy(cat as unknown as Category);
+  return policy === 'OPEN_TO_ALL' || policy === 'OPEN_TO_SELECTED';
 }
 
 export function parseChestNumberValue(raw: unknown): number | null {

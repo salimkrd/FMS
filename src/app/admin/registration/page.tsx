@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { useFest } from '@/context/FestContext';
-import { isParticipantEligibleForCategory } from '@/domain/eligibility';
+import { formatSelectedCategoriesLabel, isParticipantEligibleForCategory, resolveCategoryEligibilityPolicy } from '@/domain/eligibility';
 import { getTeamCompetitionQuotaStatus } from '@/domain/competitionQuota';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
@@ -654,6 +654,13 @@ export default function RegistrationManagementPage() {
                 options={availableCompetitions.map(c => ({ value: c.id, label: `${c.name} (${c.type === 'SOLO' ? 'Individual' : 'Group'})` }))}
               />
             </div>
+
+            {selectedCategory && resolveCategoryEligibilityPolicy(selectedCategory) === 'OPEN_TO_SELECTED' && (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                <span className="font-semibold">Open to Selected Categories:</span>{' '}
+                Only participants from {formatSelectedCategoriesLabel(selectedCategory, categories)} can enter.
+              </p>
+            )}
 
             {availableCompetitions.length === 0 && (
               <p className="text-xs text-amber-600 italic">

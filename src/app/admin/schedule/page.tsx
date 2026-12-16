@@ -10,7 +10,8 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
-import { Plus, Search, Edit2, Trash2, CalendarDays, Clock, MapPin, CheckCircle2, FileDown, AlertCircle, RefreshCw, X, CalendarClock, Timer, ListFilter } from 'lucide-react';
+import { Plus, Search, Edit2, Trash2, CalendarDays, Clock, MapPin, CheckCircle2, FileDown, AlertCircle, RefreshCw, X, CalendarClock, Timer, ListFilter, Sparkles } from 'lucide-react';
+import { AutoSchedulerModal } from '@/components/domain/AutoSchedulerModal';
 import { drawPdfFestivalBanner, drawPdfFestivalFooter, resolvePrintBrand } from '@/domain/printBranding';
 
 const getTimeMinutes = (value: string): number => {
@@ -75,6 +76,7 @@ export default function SchedulePage() {
   const [stageFilter, setStageFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [modalOpen, setModalOpen] = useState(false);
+  const [autoSchedulerOpen, setAutoSchedulerOpen] = useState(false);
   const [editingSlot, setEditingSlot] = useState<ScheduleSlot | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ScheduleSlot | null>(null);
   const [competitionId, setCompetitionId] = useState('');
@@ -385,6 +387,16 @@ export default function SchedulePage() {
             </p>
           </div>
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+            <Button
+              variant="outline"
+              size="md"
+              leftIcon={<Sparkles className="h-4 w-4" />}
+              onClick={() => setAutoSchedulerOpen(true)}
+              disabled={!canManageSchedules || competitions.length === 0 || stages.length === 0}
+              className="w-full sm:w-auto"
+            >
+              Auto Schedule
+            </Button>
             <Button
               variant="outline"
               size="md"
@@ -709,6 +721,14 @@ export default function SchedulePage() {
             </div>
           </div>
         </Modal>
+        {autoSchedulerOpen && (
+          <AutoSchedulerModal
+            isOpen={autoSchedulerOpen}
+            onClose={() => setAutoSchedulerOpen(false)}
+            defaultDate={date || getTodayDateInput()}
+            onCompleted={(message) => setNotice({ type: 'success', message })}
+          />
+        )}
       </div>
     </AdminLayout>
   );

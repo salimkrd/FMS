@@ -62,6 +62,7 @@ export async function DELETE(
       resultDocDirect,
       pointsSnap,
       greenRoomSnap,
+      greenRoomReportsSnap,
       greenRoomCounterDoc,
       markingLockDoc
     ] = await Promise.all([
@@ -73,6 +74,7 @@ export async function DELETE(
       getAdminFestivalDoc(db, scope, 'results', `res-${id}`).get(),
       getAdminFestivalCollection(db, scope, 'pointsLedger').where('competitionId', '==', id).get(),
       getAdminFestivalCollection(db, scope, 'greenRoomAssignments').where('competitionId', '==', id).get(),
+      getAdminFestivalCollection(db, scope, 'greenRoomReports').where('competitionId', '==', id).get(),
       getAdminFestivalDoc(db, scope, 'greenRoomCounters', id).get(),
       getAdminFestivalDoc(db, scope, 'competitionMarkingLocks', id).get()
     ]);
@@ -87,6 +89,7 @@ export async function DELETE(
       ...(resultDocDirect.exists ? [resultDocDirect.ref] : []),
       ...pointsSnap.docs.map(doc => doc.ref),
       ...greenRoomSnap.docs.map(doc => doc.ref),
+      ...greenRoomReportsSnap.docs.map(doc => doc.ref),
       ...(greenRoomCounterDoc.exists ? [greenRoomCounterDoc.ref] : []),
       ...(markingLockDoc.exists ? [markingLockDoc.ref] : [])
     ];

@@ -26,6 +26,8 @@ export const BACKUP_FESTIVAL_COLLECTIONS = [
   'judgeAssignments',
   'markEntries',
   'greenRoomAssignments',
+  'greenRoomReports',
+  'greenRoomCounters',
   'results',
   'pointsLedger',
   'leaderboard',

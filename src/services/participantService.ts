@@ -5,7 +5,7 @@ import { getAdminFestivalCollection, getAdminFestivalDoc } from '@/lib/firebase/
 import { resolveFestivalScope, type FestivalScopeTarget } from '@/lib/firebase/festivalScope';
 import { FirestoreParticipant } from '@/types/firestore';
 import { Category, Competition, Participant } from '@/types/fest';
-import { isParticipantEligibleForCategory } from '@/domain/eligibility';
+import { isParticipantEligibleForCategory, resolveCategoryEligibilityPolicy } from '@/domain/eligibility';
 import {
   computeNextCategoryChestNumber,
   formatChestNumber,
@@ -65,6 +65,13 @@ export class ParticipantService {
       }
       if (!categorySnapshot.exists || categorySnapshot.data()?.status === 'INACTIVE') {
         throw new Error('Validation Error: Select an active participant category.');
+      }
+
+      const targetCategoryObj = { id: categorySnapshot.id, ...categorySnapshot.data() } as Category;
+      if (resolveCategoryEligibilityPolicy(targetCategoryObj) !== 'CATEGORY_ONLY') {
+        throw new Error(
+          `Validation Error: "${targetCategoryObj.name || 'This category'}" is an open competition tier and cannot enroll participants directly. Select a base student category.`
+        );
       }
 
       const allCategories = allCategoriesSnap.docs.map(
@@ -228,6 +235,11 @@ export class ParticipantService {
           throw new Error('Validation Error: Target category does not exist or is inactive.');
         }
         const targetCategory = { id: targetCatSnap.id, ...targetCatSnap.data() } as Category;
+        if (resolveCategoryEligibilityPolicy(targetCategory) !== 'CATEGORY_ONLY') {
+          throw new Error(
+            `Validation Error: "${targetCategory.name || 'This category'}" is an open competition tier and cannot enroll participants directly.`
+          );
+        }
         targetCatName = targetCategory.name;
 
         // Filter active registrations (ignoring REJECTED and CANCELLED)
@@ -245,19 +257,12 @@ export class ParticipantService {
 
         if (uniqueActiveRegDocs.length > 0) {
           const compIds = Array.from(new Set(uniqueActiveRegDocs.map(d => String(d.data().competitionId || ''))));
-          const compSnaps = await Promise.all(
-            compIds.map(cId => transaction.get(getAdminFestivalDoc(db, scope, 'competitions', cId)))
-          );
+          const [compSnaps, allCatsSnap] = await Promise.all([
+            Promise.all(compIds.map(cId => transaction.get(getAdminFestivalDoc(db, scope, 'competitions', cId)))),
+            transaction.get(getAdminFestivalCollection(db, scope, 'categories')),
+          ]);
           const comps = compSnaps.map(s => ({ id: s.id, ...s.data() } as Competition));
-
-          const catIds = Array.from(new Set(comps.map(c => c.categoryId).filter(Boolean)));
-          if (!catIds.includes(newCatId!)) {
-            catIds.push(newCatId!);
-          }
-          const catSnaps = await Promise.all(
-            catIds.map(catId => transaction.get(getAdminFestivalDoc(db, scope, 'categories', catId)))
-          );
-          const allCats = catSnaps.map(s => ({ id: s.id, ...s.data() } as Category));
+          const allCats = allCatsSnap.docs.map(s => ({ id: s.id, ...s.data() } as Category));
 
           const simulatedParticipant: Participant = {
             ...(currentPart as unknown as Participant),

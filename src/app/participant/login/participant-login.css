@@ -7,7 +7,7 @@
   --participant-secondary: var(--fest-secondary, #C63D2F);
   --participant-gold: var(--fest-accent, #E6B450);
   --participant-ivory: var(--fest-text, #F4EFE6);
-  --participant-muted: var(--fest-muted, #BDB4A6);
+  --participant-muted: var(--fest-text-muted, var(--fest-muted, #BDB4A6));
   --participant-surface: var(--fest-surface, #1E1B19);
   --participant-card: var(--fest-card, #272320);
 
@@ -23,9 +23,10 @@
   padding: clamp(92px, 10vw, 120px) 16px clamp(44px, 6vw, 64px);
   color: var(--participant-ivory);
   background:
-    radial-gradient(ellipse 70% 55% at 85% 0%, rgba(var(--fest-secondary-rgb, 198, 61, 47), 0.18), transparent 60%),
-    radial-gradient(ellipse 55% 45% at 8% 18%, rgba(var(--fest-accent-rgb, 230, 180, 80), 0.12), transparent 60%),
-    linear-gradient(180deg, var(--participant-surface) 0%, #171513 100%);
+    radial-gradient(ellipse 70% 55% at 85% 0%, rgba(var(--fest-secondary-rgb, 198, 61, 47), 0.2), transparent 60%),
+    radial-gradient(ellipse 55% 45% at 8% 18%, rgba(var(--fest-accent-rgb, 230, 180, 80), 0.14), transparent 60%),
+    linear-gradient(180deg, var(--participant-surface) 0%, rgba(var(--fest-surface-rgb, 30, 27, 25), 0.96) 100%);
+  background-color: var(--participant-surface);
   font-family: var(--fest-body-font, 'Sora', sans-serif);
   -webkit-font-smoothing: antialiased;
 }
@@ -55,8 +56,8 @@
   z-index: 1;
   width: min(100%, 448px);
   min-width: 0;
-  border: 1px solid var(--fest-card-border, rgba(255, 255, 255, 0.12));
-  border-radius: 2px;
+  border: 1px solid var(--fest-container-border, var(--fest-card-border, rgba(255, 255, 255, 0.12)));
+  border-radius: var(--fest-radius, 2px);
   background-color: var(--participant-card);
   color: var(--fest-card-text, var(--participant-ivory));
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28), 0 18px 44px rgba(0, 0, 0, 0.42);
@@ -69,8 +70,8 @@
   justify-content: space-between;
   gap: 10px 12px;
   padding: 18px 20px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(0, 0, 0, 0.18);
+  border-bottom: 1px solid var(--fest-container-border, rgba(255, 255, 255, 0.1));
+  background: rgba(var(--fest-primary-rgb, 185, 56, 41), 0.08);
 }
 
 .participant-login__brand-group {
@@ -182,7 +183,7 @@
 .participant-login__label {
   display: block;
   margin-bottom: 8px;
-  color: rgba(244, 239, 230, 0.72);
+  color: rgba(var(--fest-text-rgb, 244, 239, 230), 0.78);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.18em;
@@ -195,17 +196,17 @@
   min-width: 0;
   min-height: 44px;
   padding: 10px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 2px;
-  background-color: rgba(20, 18, 16, 0.65);
+  border: 1px solid var(--fest-container-border, rgba(255, 255, 255, 0.15));
+  border-radius: var(--fest-radius, 2px);
+  background-color: rgba(var(--fest-surface-rgb, 30, 27, 25), 0.68);
   color: var(--participant-ivory);
   font-size: 14px;
-  color-scheme: dark;
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
 .participant-login__input::placeholder {
-  color: rgba(189, 180, 166, 0.55);
+  color: var(--participant-muted);
+  opacity: 0.72;
 }
 
 .participant-login__input:focus {
@@ -287,9 +288,10 @@
   gap: 8px;
   padding: 14px 28px;
   border: 0;
-  border-radius: 2px;
+  border-radius: var(--fest-radius, 2px);
+  background: linear-gradient(135deg, var(--participant-primary), var(--participant-secondary));
   background-color: var(--participant-secondary);
-  color: #FFFDF8;
+  color: var(--fest-on-primary, #FFFDF8);
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.16em;
@@ -347,7 +349,7 @@
   align-items: center;
   gap: 8px;
   margin-top: 24px;
-  color: rgba(244, 239, 230, 0.65);
+  color: rgba(var(--fest-text-rgb, 244, 239, 230), 0.72);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.18em;

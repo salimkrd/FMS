@@ -57,17 +57,39 @@ describe('Participant login Editorial 2026 & PublicLayout integration', () => {
     expect(page).toContain('aria-labelledby="participant-login-title"');
   });
 
-  it('applies Theme Builder CSS variables dynamically on Participant Login while Participant Portal uses FESTIO workspace branding', () => {
+  it('applies Theme Builder CSS variables dynamically on Participant Login and Participant Portal with layout SSR injection', () => {
     expect(styles).toContain('var(--fest-surface');
     expect(styles).toContain('var(--fest-card');
     expect(styles).toContain('var(--fest-primary');
     expect(styles).toContain('var(--fest-secondary-rgb');
     expect(styles).toContain('var(--fest-accent-rgb');
+    expect(styles).toContain('var(--fest-text-muted');
+    expect(styles).toContain('var(--fest-container-border');
+    expect(styles).toContain('var(--fest-on-primary');
 
     const portalPage = readProjectFile('src/app/participant/page.tsx');
     expect(portalPage).toContain('festio-workspace-canvas');
     expect(portalPage).toContain('FestioPlatformBadge');
+    expect(portalPage).toContain('buildThemeCssVariables(theme)');
+    expect(portalPage).toContain('collectThemeFontNames(theme)');
+    expect(portalPage).toContain('festivalFontStylesheet');
+    expect(portalPage).toContain('var(--fest-surface');
+    expect(portalPage).toContain('var(--fest-card)');
+    expect(portalPage).toContain('var(--fest-primary)');
+    expect(portalPage).toContain('var(--fest-accent)');
+    expect(portalPage).toContain('var(--fest-heading-font)');
     expect(portalPage).not.toContain('min-h-screen bg-[#F5F7FC]');
+
+    const legacyParticipantLayout = readProjectFile('src/app/participant/layout.tsx');
+    expect(legacyParticipantLayout).toContain('ThemeService.getPublishedTheme');
+    expect(legacyParticipantLayout).toContain('buildThemeCssVariables');
+    expect(legacyParticipantLayout).toContain('<FestProvider initialTheme={initialTheme}>');
+
+    const scopedParticipantLayout = readProjectFile('src/app/[festSlug]/participant/layout.tsx');
+    expect(scopedParticipantLayout).toContain('FestivalService.getFestivalBySlug');
+    expect(scopedParticipantLayout).toContain('ThemeService.getPublishedTheme');
+    expect(scopedParticipantLayout).toContain('buildThemeCssVariables');
+    expect(scopedParticipantLayout).toContain('data-participant-theme-scope={festival.id}');
 
     const staffFestLoginPage = readProjectFile('src/components/auth/FestivalThemedLoginPage.tsx');
     expect(staffFestLoginPage).toContain("import '@/app/participant/login/participant-login.css'");

@@ -12,6 +12,7 @@ import {
   type CategoryChestConfigLike,
 } from '@/domain/chestNumbering';
 import { TeamService } from '@/services/teamService';
+import { resolveCategoryEligibilityPolicy } from '@/domain/eligibility';
 import type {
   Category,
   CategoryParticipantEligibility,
@@ -40,6 +41,7 @@ export interface ParsedCategoryRow {
   classRange: string;
   eligibility: string;
   participantEligibility: CategoryParticipantEligibility;
+  eligibleCategories?: string[];
   chestNumberStart?: number;
   status: 'ACTIVE' | 'INACTIVE';
 }
@@ -329,7 +331,28 @@ export async function parseSetupWorkbookBuffer(buffer: Buffer | ArrayBuffer): Pr
     if (sheetName === 'categories' || sheetName === 'category') {
       detectedSheets.push('categories');
       for (const { rowNumber, record } of readSheetRows(sheet)) {
-        const rawEligibility = pickField(record, ['participantEligibility', 'eligibilityMode', 'access']).toUpperCase();
+        const rawEligibility = pickField(record, ['participantEligibility', 'eligibilityMode', 'access'])
+          .toUpperCase()
+          .replace(/[\s-]+/g, '_');
+        const participantEligibility: CategoryParticipantEligibility =
+          rawEligibility === 'OPEN_TO_ALL'
+            ? 'OPEN_TO_ALL'
+            : rawEligibility === 'OPEN_TO_SELECTED'
+              ? 'OPEN_TO_SELECTED'
+              : 'CATEGORY_ONLY';
+        const rawEligibleTargets = pickField(record, [
+          'eligibleCategories',
+          'eligibleCategoryCodes',
+          'eligibleCategoryIds',
+          'targetCategories',
+          'selectedCategories',
+        ]);
+        const eligibleCategories = rawEligibleTargets
+          ? rawEligibleTargets
+              .split(/[,;]+/)
+              .map((token) => token.trim())
+              .filter(Boolean)
+          : undefined;
         const rawStatus = pickField(record, ['status']).toUpperCase();
         const rawChestStart = Number(
           pickField(record, ['chestNumberStart', 'chestNoStart', 'chestStart', 'startingChestNo'])
@@ -341,7 +364,8 @@ export async function parseSetupWorkbookBuffer(buffer: Buffer | ArrayBuffer): Pr
           ageRange: pickField(record, ['ageRange', 'age']),
           classRange: pickField(record, ['classRange', 'classes', 'gradeRange']),
           eligibility: pickField(record, ['eligibility', 'description', 'notes']),
-          participantEligibility: rawEligibility === 'OPEN_TO_ALL' ? 'OPEN_TO_ALL' : 'CATEGORY_ONLY',
+          participantEligibility,
+          ...(eligibleCategories && eligibleCategories.length > 0 ? { eligibleCategories } : {}),
           ...(Number.isInteger(rawChestStart) && rawChestStart > 0 ? { chestNumberStart: rawChestStart } : {}),
           status: rawStatus === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
         });
@@ -459,11 +483,15 @@ export function planBulkImport(
   }
 
   // Lookup maps (include existing + newly planned)
-  const categoryByCode = new Map<string, { id: string; name: string; code: string }>();
-  const categoryByName = new Map<string, { id: string; name: string; code: string }>();
+  const categoryById = new Map<string, { id: string; name: string; code: string; policy: CategoryParticipantEligibility }>();
+  const categoryByCode = new Map<string, { id: string; name: string; code: string; policy: CategoryParticipantEligibility }>();
+  const categoryByName = new Map<string, { id: string; name: string; code: string; policy: CategoryParticipantEligibility }>();
   for (const cat of existing.categories) {
-    if (cat.code) categoryByCode.set(cat.code.trim().toUpperCase(), { id: cat.id, name: cat.name, code: cat.code });
-    if (cat.name) categoryByName.set(normKey(cat.name), { id: cat.id, name: cat.name, code: cat.code });
+    const policy = resolveCategoryEligibilityPolicy(cat);
+    const meta = { id: cat.id, name: cat.name, code: cat.code, policy };
+    categoryById.set(cat.id, meta);
+    if (cat.code) categoryByCode.set(cat.code.trim().toUpperCase(), meta);
+    if (cat.name) categoryByName.set(normKey(cat.name), meta);
   }
 
   const teamByCode = new Map<string, { id: string; name: string; code: string }>();
@@ -487,6 +515,7 @@ export function planBulkImport(
 
   // 1. Categories
   const categoriesToCreate: PlannedImportData['categoriesToCreate'] = [];
+  const pendingSelectedTargets = new Map<string, { rowNumber: number; tokens: string[] }>();
   let catSkipped = 0;
   let catErrors = 0;
 
@@ -512,7 +541,15 @@ export function planBulkImport(
     }
 
     const id = `cat-${randomUUID().slice(0, 8)}`;
-    const isOpenToAll = row.participantEligibility === 'OPEN_TO_ALL';
+    const isOpenTier =
+      row.participantEligibility === 'OPEN_TO_ALL' ||
+      row.participantEligibility === 'OPEN_TO_SELECTED';
+    if (row.participantEligibility === 'OPEN_TO_SELECTED') {
+      pendingSelectedTargets.set(id, {
+        rowNumber: row.rowNumber,
+        tokens: row.eligibleCategories || [],
+      });
+    }
     const entry = {
       id,
       code: row.code,
@@ -521,8 +558,8 @@ export function planBulkImport(
       classRange: row.classRange,
       eligibility: row.eligibility,
       participantEligibility: row.participantEligibility,
-      chestNumberMode: (!isOpenToAll && row.chestNumberStart ? 'MANUAL' : 'AUTO') as 'AUTO' | 'MANUAL',
-      ...(!isOpenToAll && row.chestNumberStart ? { chestNumberStart: row.chestNumberStart } : {}),
+      chestNumberMode: (!isOpenTier && row.chestNumberStart ? 'MANUAL' : 'AUTO') as 'AUTO' | 'MANUAL',
+      ...(!isOpenTier && row.chestNumberStart ? { chestNumberStart: row.chestNumberStart } : {}),
       status: row.status,
       enrolledCount: 0,
       competitionsCount: 0,
@@ -530,8 +567,58 @@ export function planBulkImport(
       updatedAt: now,
     };
     categoriesToCreate.push(entry);
-    categoryByCode.set(row.code, { id, name: row.name, code: row.code });
-    categoryByName.set(normKey(row.name), { id, name: row.name, code: row.code });
+    const meta = { id, name: row.name, code: row.code, policy: row.participantEligibility };
+    categoryById.set(id, meta);
+    categoryByCode.set(row.code, meta);
+    categoryByName.set(normKey(row.name), meta);
+  }
+
+  // Second pass: resolve OPEN_TO_SELECTED eligibleCategoryIds across existing + newly created categories
+  for (let i = categoriesToCreate.length - 1; i >= 0; i--) {
+    const cat = categoriesToCreate[i];
+    if (cat.participantEligibility !== 'OPEN_TO_SELECTED') continue;
+    const pending = pendingSelectedTargets.get(cat.id);
+    const tokens = pending?.tokens || [];
+    const resolvedIds: string[] = [];
+    const unresolved: string[] = [];
+    const invalidOpenRefs: string[] = [];
+
+    for (const token of tokens) {
+      const target =
+        categoryByCode.get(token.trim().toUpperCase()) ||
+        categoryByName.get(normKey(token)) ||
+        categoryById.get(token.trim());
+      if (!target) {
+        unresolved.push(token);
+        continue;
+      }
+      if (target.id === cat.id || target.policy !== 'CATEGORY_ONLY') {
+        invalidOpenRefs.push(token);
+        continue;
+      }
+      if (!resolvedIds.includes(target.id)) {
+        resolvedIds.push(target.id);
+      }
+    }
+
+    if (unresolved.length > 0 || invalidOpenRefs.length > 0 || resolvedIds.length === 0) {
+      catErrors += 1;
+      categoriesToCreate.splice(i, 1);
+      const reasons: string[] = [];
+      if (unresolved.length > 0) reasons.push(`unknown category reference(s): ${unresolved.join(', ')}`);
+      if (invalidOpenRefs.length > 0) reasons.push(`invalid non-restricted target(s): ${invalidOpenRefs.join(', ')}`);
+      if (resolvedIds.length === 0 && reasons.length === 0) {
+        reasons.push('specify at least 1 valid target category in Eligible Categories');
+      }
+      errors.push({
+        sheet: 'categories',
+        rowNumber: pending?.rowNumber || 1,
+        message: `Category "${cat.name}" (${cat.code}) uses OPEN_TO_SELECTED: ${reasons.join('; ')}.`,
+      });
+      continue;
+    }
+
+    cat.eligibleCategoryIds = resolvedIds;
   }
 
   // Assign category-wise starting chest numbers (1001, 2001, 3001, 4001...) ordered from lowest to highest tier

@@ -294,7 +294,7 @@ export default function CompetitionsPage() {
   const [type, setType] = useState<CompetitionType>('SOLO');
   const [performanceMode, setPerformanceMode] = useState<CompetitionPerformanceMode | ''>('STAGE');
   const [groupSize, setGroupSize] = useState(2);
-  const [durationMinutes, setDurationMinutes] = useState(90);
+  const [durationMinutes, setDurationMinutes] = useState('');
   const [maxEntriesPerTeam, setMaxEntriesPerTeam] = useState(2);
   const [status, setStatus] = useState<CompetitionStatus>('SCHEDULED');
   const [error, setError] = useState('');
@@ -336,7 +336,7 @@ export default function CompetitionsPage() {
     setType('SOLO');
     setPerformanceMode('STAGE');
     setGroupSize(2);
-    setDurationMinutes(90);
+    setDurationMinutes('');
     setMaxEntriesPerTeam(theme.defaultMaxEntriesPerTeam || 2);
     setStatus('SCHEDULED');
     setError('');
@@ -392,7 +392,7 @@ export default function CompetitionsPage() {
     setType(comp.type);
     setPerformanceMode(comp.performanceMode || '');
     setGroupSize(comp.groupSize || 2);
-    setDurationMinutes(comp.durationMinutes);
+    setDurationMinutes(comp.durationMinutes && comp.durationMinutes > 0 ? String(comp.durationMinutes) : '');
     setMaxEntriesPerTeam(comp.maxEntriesPerTeam);
     setStatus(comp.status);
     setError('');
@@ -442,6 +442,15 @@ export default function CompetitionsPage() {
       setError('Max entries per team must be a whole number between 1 and 50.');
       return;
     }
+    let parsedDurationMinutes: number | undefined;
+    if (durationMinutes.trim() !== '') {
+      const candidate = Number(durationMinutes.trim());
+      if (!Number.isInteger(candidate) || candidate < 5 || candidate > 720) {
+        setError('Duration must be a whole number between 5 and 720 minutes, or leave blank.');
+        return;
+      }
+      parsedDurationMinutes = candidate;
+    }
     const compData = {
       name,
       code: normalizedCode,
@@ -450,7 +459,7 @@ export default function CompetitionsPage() {
       type,
       performanceMode,
       groupSize: type === 'GROUP' ? groupSize : 1,
-      durationMinutes: Number(durationMinutes),
+      durationMinutes: parsedDurationMinutes,
       maxEntriesPerTeam: parsedMaxEntriesPerTeam,
       assignedJudges: editingComp ? editingComp.assignedJudges : ['Prof. David Miller'],
       status,
@@ -682,7 +691,12 @@ export default function CompetitionsPage() {
                           {comp.type === 'SOLO' ? 'Individual' : 'Group'}
                         </span>
                       </td>
-                      <td className="px-4 py-4 text-center font-medium text-slate-600">{comp.performanceMode === 'STAGE' ? 'Stage' : comp.performanceMode === 'OFF_STAGE' ? 'Off Stage' : 'Unclassified'}</td>
+                      <td className="px-4 py-4 text-center font-medium text-slate-600">
+                        <div>{comp.performanceMode === 'STAGE' ? 'Stage' : comp.performanceMode === 'OFF_STAGE' ? 'Off Stage' : 'Unclassified'}</div>
+                        <div className="mt-0.5 text-[11px] text-slate-400">
+                          {comp.durationMinutes ? `${comp.durationMinutes} min` : 'Duration unset'}
+                        </div>
+                      </td>
                       <td className="px-4 py-4 text-center font-medium text-slate-700">{comp.type === 'GROUP' ? (comp.groupSize || 'Not set') : '—'}</td>
                       <td className="px-4 py-4 text-center">
                         <div className="font-semibold tabular-nums text-slate-900">
@@ -829,12 +843,22 @@ export default function CompetitionsPage() {
               />
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-5">
               <Select
                 label="Performance Mode"
                 value={performanceMode}
                 onChange={(e) => setPerformanceMode(e.target.value as CompetitionPerformanceMode)}
                 options={[{ value: '', label: 'Select classification' }, { value: 'STAGE', label: 'Stage' }, { value: 'OFF_STAGE', label: 'Off Stage' }]}
+              />
+              <Input
+                label="Duration (Minutes · Optional)"
+                type="number"
+                min={5}
+                max={720}
+                placeholder="e.g. 60 (optional)"
+                value={durationMinutes}
+                onChange={(e) => setDurationMinutes(e.target.value)}
+                helperText="Used by Auto Scheduler; leave blank if undecided."
               />
               {type === 'GROUP' && (
                 <Input label="Members Per Group" type="number" min={2} value={groupSize} onChange={(e) => setGroupSize(Number(e.target.value))} />

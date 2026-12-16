@@ -82,6 +82,15 @@ export function mapStoredTeam(
 }
 
 export function mapStoredCategory(id: string, dt: StoredRecord): Category {
+  const eligibleCategoryIds = Array.isArray(dt.eligibleCategoryIds)
+    ? Array.from(
+        new Set(
+          dt.eligibleCategoryIds
+            .map((value) => (typeof value === 'string' ? value.trim() : ''))
+            .filter((value) => Boolean(value) && value !== id)
+        )
+      )
+    : undefined;
   return {
     id,
     name: String(dt.name || ''),
@@ -95,6 +104,7 @@ export function mapStoredCategory(id: string, dt: StoredRecord): Category {
     ...(dt.participantEligibility
       ? { participantEligibility: dt.participantEligibility as Category['participantEligibility'] }
       : {}),
+    ...(eligibleCategoryIds && eligibleCategoryIds.length > 0 ? { eligibleCategoryIds } : {}),
     ...(typeof dt.chestNumberStart === 'number' ? { chestNumberStart: dt.chestNumberStart } : {}),
     ...(dt.chestNumberMode ? { chestNumberMode: dt.chestNumberMode as Category['chestNumberMode'] } : {}),
   };
@@ -127,19 +137,26 @@ export function mapStoredCompetition(id: string, dt: StoredRecord): Competition 
         : 'SCHEDULED',
     date: String(dt.date || ''),
     timeSlot: String(dt.timeSlot || ''),
-    durationMinutes: Number(dt.durationMinutes || 60),
+    durationMinutes:
+      typeof dt.durationMinutes === 'number' && Number.isFinite(dt.durationMinutes) && dt.durationMinutes > 0
+        ? dt.durationMinutes
+        : undefined,
     maxEntriesPerTeam: Number(dt.maxEntriesPerTeam || 1),
     criteria: Array.isArray(dt.criteria) ? (dt.criteria as Competition['criteria']) : [],
   };
 }
 
 export function mapStoredStage(id: string, dt: StoredRecord): Stage {
+  const rawMode = typeof dt.stageMode === 'string' ? dt.stageMode.trim().toUpperCase() : '';
+  const stageMode: Stage['stageMode'] =
+    rawMode === 'STAGE' || rawMode === 'OFF_STAGE' || rawMode === 'BOTH' ? rawMode : 'BOTH';
   return {
     id,
     code: String(dt.code || ''),
     name: String(dt.name || ''),
     venue: String(dt.venue || dt.location || ''),
     capacity: typeof dt.capacity === 'number' ? dt.capacity : Number(dt.capacity) || 0,
+    stageMode,
     managerName: String(dt.managerName || ''),
     managerPhone: String(dt.managerPhone || ''),
     audioVisualStatus: (dt.audioVisualStatus || 'OPERATIONAL') as Stage['audioVisualStatus'],

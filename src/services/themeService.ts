@@ -28,7 +28,7 @@ export class ThemeService {
   }
   static async listStages(
     scope: FestivalScopeTarget = resolveFestivalScope(null)
-  ): Promise<Array<{ id: string; code: string; name: string; venue: string }>> {
+  ): Promise<Array<{ id: string; code: string; name: string; venue: string; stageMode: 'STAGE' | 'OFF_STAGE' | 'BOTH' }>> {
     const db = getAdminDb();
     if (!db) return [];
 
@@ -38,11 +38,17 @@ export class ThemeService {
     return snap.docs
       .map(d => {
         const data = d.data() || {};
+        const rawMode = String(data.stageMode || '').trim().toUpperCase();
+        const stageMode =
+          rawMode === 'STAGE' || rawMode === 'OFF_STAGE' || rawMode === 'BOTH'
+            ? (rawMode as 'STAGE' | 'OFF_STAGE' | 'BOTH')
+            : 'BOTH';
         return {
           id: d.id,
           code: String(data.code || ''),
           name: String(data.name || ''),
           venue: String(data.venue || ''),
+          stageMode,
         };
       })
       .filter(s => Boolean(s.name))

@@ -9,9 +9,11 @@ import { Modal } from '@/components/ui/Modal';
 import { ParticipantPhoto } from '@/components/domain/ParticipantPhoto';
 import {
   initialParticipantFields,
+  isCategoryEnrollableForParticipant,
   prepareParticipantPayload,
   type ParticipantEditorFields
 } from '@/lib/participantEditor';
+import { resolveCategoryEligibilityPolicy } from '@/domain/eligibility';
 
 interface ParticipantEditorModalProps {
   participant: Participant | null;
@@ -56,7 +58,9 @@ export function ParticipantEditorModal({
     teamId: isTeamManager ? lockedTeam?.id || '' : fields.teamId || (!participant ? teams[0]?.id || '' : '')
   };
   const selectedTeam = teams.find(t => t.id === effectiveFields.teamId);
-  const effectiveCategoryId = fields.categoryId || (!participant ? categories[0]?.id || '' : '');
+  const defaultCategoryId =
+    categories.find(c => isCategoryEnrollableForParticipant(c, participant))?.id || categories[0]?.id || '';
+  const effectiveCategoryId = fields.categoryId || (!participant ? defaultCategoryId : '');
 
   const close = () => {
     if (!saving) onClose();
@@ -163,7 +167,16 @@ export function ParticipantEditorModal({
             value={effectiveCategoryId}
             onChange={e => update('categoryId', e.target.value)}
             required
-            options={categories.map(c => ({ value: c.id, label: c.name, disabled: c.status === 'INACTIVE' }))}
+            options={categories.map(c => {
+              const policy = resolveCategoryEligibilityPolicy(c);
+              const isOpenTier = policy !== 'CATEGORY_ONLY';
+              const suffix = isOpenTier ? ' (Open competition tier)' : '';
+              return {
+                value: c.id,
+                label: c.name + suffix,
+                disabled: !isCategoryEnrollableForParticipant(c, participant),
+              };
+            })}
           />
         </div>
 

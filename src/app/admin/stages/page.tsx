@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { useFest } from '@/context/FestContext';
-import { Stage } from '@/types/fest';
+import { Stage, StageMode } from '@/types/fest';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
@@ -22,6 +22,7 @@ export default function StagesPage() {
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | AudioStatus>('ALL');
+  const [modeFilter, setModeFilter] = useState<'ALL' | StageMode>('ALL');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingStage, setEditingStage] = useState<Stage | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Stage | null>(null);
@@ -34,6 +35,7 @@ export default function StagesPage() {
   const [code, setCode] = useState('');
   const [venue, setVenue] = useState('');
   const [capacity, setCapacity] = useState(500);
+  const [stageMode, setStageMode] = useState<StageMode>('BOTH');
   const [managerName, setManagerName] = useState('');
   const [managerPhone, setManagerPhone] = useState('');
   const [audioVisualStatus, setAudioVisualStatus] = useState<AudioStatus>('OPERATIONAL');
@@ -55,9 +57,11 @@ export default function StagesPage() {
         stage.currentEvent || '', stage.nextEvent || ''
       ].some(value => (value || '').toLowerCase().includes(term));
       const matchesStatus = statusFilter === 'ALL' || stage.audioVisualStatus === statusFilter;
-      return matchesSearch && matchesStatus;
+      const resolvedMode: StageMode = stage.stageMode || 'BOTH';
+      const matchesMode = modeFilter === 'ALL' || resolvedMode === modeFilter;
+      return matchesSearch && matchesStatus && matchesMode;
     }).sort((a, b) => a.name.localeCompare(b.name));
-  }, [stages, search, statusFilter]);
+  }, [stages, search, statusFilter, modeFilter]);
 
   const scheduledUsageCount = (stageId: string) =>
     schedules.filter(slot => slot.stageId === stageId && slot.status !== 'COMPLETED').length;
@@ -75,6 +79,7 @@ export default function StagesPage() {
     setCode(getNextStageCode());
     setVenue('');
     setCapacity(500);
+    setStageMode('BOTH');
     setManagerName('');
     setManagerPhone('');
     setAudioVisualStatus('OPERATIONAL');
@@ -96,6 +101,7 @@ export default function StagesPage() {
     setCode(stage.code || '');
     setVenue(stage.venue || '');
     setCapacity(Number(stage.capacity) || 0);
+    setStageMode(stage.stageMode || 'BOTH');
     setManagerName(stage.managerName || '');
     setManagerPhone(stage.managerPhone || '');
     setAudioVisualStatus(stage.audioVisualStatus || 'OPERATIONAL');
@@ -145,6 +151,7 @@ export default function StagesPage() {
       code: cleanCode,
       venue: cleanVenue,
       capacity: numericCapacity,
+      stageMode,
       managerName: managerName.trim(),
       managerPhone: managerPhone.trim(),
       audioVisualStatus,
@@ -268,7 +275,18 @@ export default function StagesPage() {
               className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-500/10"
             />
           </div>
-          <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2 lg:w-auto lg:min-w-[320px]">
+          <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-3 lg:w-auto lg:min-w-[460px]">
+            <Select
+              aria-label="Filter by stage mode"
+              value={modeFilter}
+              onChange={event => setModeFilter(event.target.value as typeof modeFilter)}
+              options={[
+                { value: 'ALL', label: 'All stage modes' },
+                { value: 'STAGE', label: 'On-Stage Only' },
+                { value: 'OFF_STAGE', label: 'Off-Stage Only' },
+                { value: 'BOTH', label: 'Both Stage & Off-Stage' }
+              ]}
+            />
             <Select
               aria-label="Filter by A/V status"
               value={statusFilter}
@@ -280,7 +298,7 @@ export default function StagesPage() {
                 { value: 'MAINTENANCE', label: 'Maintenance' }
               ]}
             />
-            <Button variant="outline" size="md" className="w-full" onClick={() => { setSearch(''); setStatusFilter('ALL'); }}>
+            <Button variant="outline" size="md" className="w-full" onClick={() => { setSearch(''); setStatusFilter('ALL'); setModeFilter('ALL'); }}>
               Clear filters
             </Button>
           </div>
@@ -330,7 +348,15 @@ export default function StagesPage() {
                           <p className="mt-1 flex min-w-0 items-start gap-1.5 text-xs leading-5 text-slate-500"><MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" /><span className="break-words">{stage.venue}</span></p>
                         </div>
                       </div>
-                      <div className="shrink-0">{getAudioBadge(stage.audioVisualStatus)}</div>
+                      <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                        <Badge
+                          variant={(stage.stageMode || 'BOTH') === 'OFF_STAGE' ? 'warning' : (stage.stageMode || 'BOTH') === 'STAGE' ? 'info' : 'default'}
+                          size="sm"
+                        >
+                          {(stage.stageMode || 'BOTH') === 'STAGE' ? 'On-Stage' : (stage.stageMode || 'BOTH') === 'OFF_STAGE' ? 'Off-Stage' : 'Stage + Off-Stage'}
+                        </Badge>
+                        {getAudioBadge(stage.audioVisualStatus)}
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -400,8 +426,13 @@ export default function StagesPage() {
               <Input label="Stage code" placeholder="STG-01" value={code} onChange={event => setCode(event.target.value.toUpperCase())} required />
             </div>
             <Input label="Campus location / building" placeholder="e.g. Central Academic Block, Floor 1" value={venue} onChange={event => setVenue(event.target.value)} required />
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <Input label="Audience capacity" type="number" value={capacity} onChange={event => setCapacity(Number(event.target.value))} required />
+              <Select label="Stage classification" value={stageMode} onChange={event => setStageMode(event.target.value as StageMode)} options={[
+                { value: 'BOTH', label: 'Both On-Stage & Off-Stage' },
+                { value: 'STAGE', label: 'On-Stage Only' },
+                { value: 'OFF_STAGE', label: 'Off-Stage Only' }
+              ]} />
               <Select label="Audio / Visual status" value={audioVisualStatus} onChange={event => setAudioVisualStatus(event.target.value as AudioStatus)} options={[
                 { value: 'OPERATIONAL', label: 'Operational — ready' },
                 { value: 'STANDBY', label: 'Standby — pre-check' },

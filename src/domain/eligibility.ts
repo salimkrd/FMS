@@ -2,6 +2,101 @@ import { Category, CategoryParticipantEligibility, Participant } from '@/types/f
 
 const normalize = (value: string | undefined): string => (value || '').trim().toLocaleLowerCase();
 
+export function normalizeEligibleCategoryIds(
+  ids: unknown,
+  excludeCategoryId?: string
+): string[] {
+  if (!Array.isArray(ids)) return [];
+  const excluded = (excludeCategoryId || '').trim();
+  const unique = new Set<string>();
+  for (const raw of ids) {
+    if (typeof raw !== 'string') continue;
+    const clean = raw.trim();
+    if (!clean || (excluded && clean === excluded)) continue;
+    unique.add(clean);
+  }
+  return Array.from(unique);
+}
+
+export function validateOpenToSelectedTargets(params: {
+  policy: CategoryParticipantEligibility;
+  eligibleCategoryIds: unknown;
+  selfCategoryId?: string;
+  allCategories: ReadonlyArray<Category>;
+}): { ok: true; eligibleCategoryIds: string[] | undefined } | { ok: false; error: string } {
+  if (params.policy !== 'OPEN_TO_SELECTED') {
+    return { ok: true, eligibleCategoryIds: undefined };
+  }
+
+  if (!Array.isArray(params.eligibleCategoryIds)) {
+    return {
+      ok: false,
+      error: 'Validation Error: Select at least 1 valid target category for "Open to Selected Categories".'
+    };
+  }
+
+  const rawNormalized = normalizeEligibleCategoryIds(params.eligibleCategoryIds);
+  if (params.selfCategoryId && rawNormalized.includes(params.selfCategoryId)) {
+    return {
+      ok: false,
+      error: 'Validation Error: A category cannot include itself in its eligible target categories.'
+    };
+  }
+
+  const categoryById = new Map(params.allCategories.map(c => [c.id, c] as const));
+  const invalidIds: string[] = [];
+  const nonRestrictedNames: string[] = [];
+  const validIds: string[] = [];
+
+  for (const targetId of rawNormalized) {
+    const target = categoryById.get(targetId);
+    if (!target) {
+      invalidIds.push(targetId);
+      continue;
+    }
+    const targetPolicy = resolveCategoryEligibilityPolicy(target);
+    if (targetPolicy !== 'CATEGORY_ONLY') {
+      nonRestrictedNames.push(target.name || targetId);
+      continue;
+    }
+    validIds.push(target.id);
+  }
+
+  if (invalidIds.length > 0) {
+    return {
+      ok: false,
+      error: `Validation Error: Unknown target category ID(s): ${invalidIds.join(', ')}.`
+    };
+  }
+
+  if (nonRestrictedNames.length > 0) {
+    return {
+      ok: false,
+      error: `Validation Error: Open-tier categories (${nonRestrictedNames.join(', ')}) cannot be selected as target categories.`
+    };
+  }
+
+  if (validIds.length === 0) {
+    return {
+      ok: false,
+      error: 'Validation Error: Select at least 1 valid target category when using "Open to Selected Categories".'
+    };
+  }
+
+  return { ok: true, eligibleCategoryIds: validIds };
+}
+
+export function formatSelectedCategoriesLabel(
+  category: Category | undefined,
+  allCategories: ReadonlyArray<Category>
+): string {
+  if (!category) return '';
+  const ids = normalizeEligibleCategoryIds(category.eligibleCategoryIds, category.id);
+  if (ids.length === 0) return 'None selected';
+  const byId = new Map(allCategories.map(c => [c.id, c] as const));
+  return ids.map(id => byId.get(id)?.name || id).join(', ');
+}
+
 /**
  * Resolves the category eligibility policy, falling back to legacy General/Open heuristics
  * for existing category documents in Firestore that pre-date the explicit participantEligibility property.
@@ -11,6 +106,9 @@ export function resolveCategoryEligibilityPolicy(category?: Category): CategoryP
 
   if (category.participantEligibility === 'OPEN_TO_ALL') {
     return 'OPEN_TO_ALL';
+  }
+  if (category.participantEligibility === 'OPEN_TO_SELECTED') {
+    return 'OPEN_TO_SELECTED';
   }
   if (category.participantEligibility === 'CATEGORY_ONLY') {
     return 'CATEGORY_ONLY';
@@ -34,33 +132,15 @@ export function resolveCategoryEligibilityPolicy(category?: Category): CategoryP
   return isLegacyGeneral ? 'OPEN_TO_ALL' : 'CATEGORY_ONLY';
 }
 
-/**
- * Determines whether a participant is eligible to register for a given category/competition.
- * 
- * Rules:
- * 1. If targetCategory is missing, returns false.
- * 2. OPEN_TO_ALL: Open to ANY enrolled participant from any academic category (Sub Junior, Junior, Senior, etc.).
- * 3. CATEGORY_ONLY: Restricted to participants whose assigned category matches the target category
- *    either by direct categoryId, normalized categoryName ("Senior" === "Senior"), or verified aliases.
- *    Explicit participant category name is authoritative and cannot be overridden by a stale legacy ID alias.
- */
-export function isParticipantEligibleForCategory(
+function doesParticipantBelongToSingleCategory(
   participant: Participant,
-  targetCategory: Category | undefined,
+  targetCategory: Category,
   allCategories?: Category[]
 ): boolean {
-  if (!targetCategory) return false;
-
-  // 1. If category policy is OPEN_TO_ALL, all participants are eligible regardless of category
-  const policy = resolveCategoryEligibilityPolicy(targetCategory);
-  if (policy === 'OPEN_TO_ALL') {
-    return true;
-  }
-
   const targetName = normalize(targetCategory.name);
   const targetCode = normalize(targetCategory.code).toUpperCase();
 
-  // 2. Direct categoryId exact match
+  // Direct categoryId exact match
   if (participant.categoryId && participant.categoryId === targetCategory.id) {
     return true;
   }
@@ -123,4 +203,48 @@ export function isParticipantEligibleForCategory(
   if (isTargetSR && isPartSR) return true;
 
   return false;
+}
+
+/**
+ * Determines whether a participant is eligible to register for a given category/competition.
+ *
+ * Rules:
+ * 1. If targetCategory is missing, returns false.
+ * 2. OPEN_TO_ALL: Open to ANY enrolled participant from any academic category (Sub Junior, Junior, Senior, etc.).
+ * 3. OPEN_TO_SELECTED: Open ONLY to participants whose own category matches one of targetCategory.eligibleCategoryIds.
+ * 4. CATEGORY_ONLY: Restricted to participants whose assigned category matches the target category
+ *    either by direct categoryId, normalized categoryName ("Senior" === "Senior"), or verified aliases.
+ *    Explicit participant category name is authoritative and cannot be overridden by a stale legacy ID alias.
+ */
+export function isParticipantEligibleForCategory(
+  participant: Participant,
+  targetCategory: Category | undefined,
+  allCategories?: Category[]
+): boolean {
+  if (!targetCategory) return false;
+
+  const policy = resolveCategoryEligibilityPolicy(targetCategory);
+  if (policy === 'OPEN_TO_ALL') {
+    return true;
+  }
+
+  if (policy === 'OPEN_TO_SELECTED') {
+    const allowedIds = normalizeEligibleCategoryIds(targetCategory.eligibleCategoryIds, targetCategory.id);
+    if (allowedIds.length === 0) return false;
+
+    const categoryById = new Map((allCategories || []).map(cat => [cat.id, cat] as const));
+    for (const allowedId of allowedIds) {
+      const allowedCategory = categoryById.get(allowedId);
+      if (allowedCategory) {
+        if (doesParticipantBelongToSingleCategory(participant, allowedCategory, allCategories)) {
+          return true;
+        }
+      } else if (participant.categoryId && participant.categoryId === allowedId) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  return doesParticipantBelongToSingleCategory(participant, targetCategory, allCategories);
 }

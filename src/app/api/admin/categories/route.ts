@@ -5,6 +5,8 @@ import { AuthService } from '@/services/authService';
 import { handleApiError } from '@/lib/apiErrorHelper';
 import { type CategoryChestConfigLike } from '@/domain/chestNumbering';
 import { rebalanceCategoriesInFirestore } from '@/lib/categoryChestSync';
+import { validateOpenToSelectedTargets } from '@/domain/eligibility';
+import type { Category, CategoryParticipantEligibility } from '@/types/fest';
 
 function extractToken(req: NextRequest, body?: unknown): string {
   const authorization = req.headers.get('authorization') || '';
@@ -110,13 +112,43 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const participantEligibility = body.participantEligibility === 'OPEN_TO_ALL' ? 'OPEN_TO_ALL' : 'CATEGORY_ONLY';
+    const rawEligibility = body.participantEligibility;
+    if (
+      rawEligibility !== undefined &&
+      rawEligibility !== 'CATEGORY_ONLY' &&
+      rawEligibility !== 'OPEN_TO_ALL' &&
+      rawEligibility !== 'OPEN_TO_SELECTED'
+    ) {
+      return NextResponse.json(
+        { error: 'Validation Error: Participant eligibility must be CATEGORY_ONLY, OPEN_TO_ALL, or OPEN_TO_SELECTED.' },
+        { status: 400 }
+      );
+    }
+    const participantEligibility: CategoryParticipantEligibility =
+      rawEligibility === 'OPEN_TO_ALL' || rawEligibility === 'OPEN_TO_SELECTED'
+        ? rawEligibility
+        : 'CATEGORY_ONLY';
+    const isOpenTier = participantEligibility === 'OPEN_TO_ALL' || participantEligibility === 'OPEN_TO_SELECTED';
     const requestedMode = body.chestNumberMode === 'MANUAL' ? 'MANUAL' : 'AUTO';
+
+    const id = typeof body.id === 'string' && body.id.trim()
+      ? body.id.trim()
+      : 'cat-' + Date.now().toString(36) + '-' + Math.random().toString(36).substring(2, 6);
+
+    const targetValidation = validateOpenToSelectedTargets({
+      policy: participantEligibility,
+      eligibleCategoryIds: body.eligibleCategoryIds,
+      selfCategoryId: id,
+      allCategories: existingCats as unknown as Category[],
+    });
+    if (!targetValidation.ok) {
+      return NextResponse.json({ error: targetValidation.error }, { status: 400 });
+    }
 
     let chestNumberStart: number | undefined;
     let chestNumberMode: 'AUTO' | 'MANUAL' = requestedMode;
 
-    if (participantEligibility === 'OPEN_TO_ALL') {
+    if (isOpenTier) {
       chestNumberStart = undefined;
       chestNumberMode = 'AUTO';
     } else if (
@@ -141,10 +173,6 @@ export async function POST(req: NextRequest) {
       chestNumberStart = parsedStart;
     }
 
-    const id = typeof body.id === 'string' && body.id.trim()
-      ? body.id.trim()
-      : 'cat-' + Date.now().toString(36) + '-' + Math.random().toString(36).substring(2, 6);
-
     const now = new Date().toISOString();
     const categoryDoc = {
       id,
@@ -157,6 +185,7 @@ export async function POST(req: NextRequest) {
       enrolledCount: typeof body.enrolledCount === 'number' ? body.enrolledCount : 0,
       competitionsCount: typeof body.competitionsCount === 'number' ? body.competitionsCount : 0,
       participantEligibility,
+      ...(targetValidation.eligibleCategoryIds ? { eligibleCategoryIds: targetValidation.eligibleCategoryIds } : {}),
       chestNumberMode,
       ...(chestNumberStart !== undefined ? { chestNumberStart } : {}),
       createdAt: now,

@@ -1,21 +1,28 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { useFest } from '@/context/FestContext';
 import { db, auth } from '@/lib/firebase/client';
 import { onAuthStateChanged } from 'firebase/auth';
-import { query, where, onSnapshot } from 'firebase/firestore';
+import { doc as firestoreDoc, query, where, onSnapshot } from 'firebase/firestore';
 import { GreenRoomScanner } from '@/components/domain/GreenRoomScanner';
 import { GreenRoomCodeSlip } from '@/components/domain/GreenRoomCodeSlip';
 import { GreenRoomCodeReveal } from '@/components/domain/GreenRoomCodeReveal';
 import { primeWheelAudio } from '@/lib/wheelSound';
+import { indexToCodeLetter } from '@/domain/greenRoom';
 import { GroupRosterDisplay } from '@/components/domain/GroupRosterDisplay';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
-import { FirestoreGreenRoomAssignment, GreenRoomContestantStatus } from '@/types/firestore';
+import {
+  FirestoreGreenRoomAssignment,
+  FirestoreGreenRoomCounter,
+  FirestoreGreenRoomReport,
+  GreenRoomContestantStatus,
+  GreenRoomReportingStatus
+} from '@/types/firestore';
 import {
   DoorOpen,
   Search,
@@ -23,7 +30,12 @@ import {
   AlertTriangle,
   Printer,
   Edit2,
-  Plus
+  Plus,
+  Shuffle,
+  Lock,
+  RotateCcw,
+  UserPlus,
+  Disc3
 } from 'lucide-react';
 
 export default function GreenRoomPage() {
@@ -34,13 +46,27 @@ export default function GreenRoomPage() {
   const [competitionPickerOpen, setCompetitionPickerOpen] = useState<boolean>(false);
   const [roster, setRoster] = useState<FirestoreGreenRoomAssignment[]>([]);
   const [loadingRoster, setLoadingRoster] = useState<boolean>(false);
+  const [reports, setReports] = useState<FirestoreGreenRoomReport[]>([]);
+  const [counterState, setCounterState] = useState<Partial<FirestoreGreenRoomCounter> | null>(null);
+  const [judgeMarkingStarted, setJudgeMarkingStarted] = useState<boolean>(false);
+  const [judgeLockReason, setJudgeLockReason] = useState<string>('');
   const [canProvisionStaff, setCanProvisionStaff] = useState(false);
 
-  // Manual search state
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const [selectedManualRegistrationId, setSelectedManualRegistrationId] = useState<string>('');
-  const [isCheckingIn, setIsCheckingIn] = useState<boolean>(false);
-  const checkInInFlightRef = useRef(false);
+  // Two-stage desk state
+  const [checklistSearch, setChecklistSearch] = useState<string>('');
+  const [reportingBusyId, setReportingBusyId] = useState<string | null>(null);
+  const [isScanningQr, setIsScanningQr] = useState<boolean>(false);
+  const [isLockingPool, setIsLockingPool] = useState<boolean>(false);
+  const [isBatchAllocating, setIsBatchAllocating] = useState<boolean>(false);
+  const [spinAllocatingRegId, setSpinAllocatingRegId] = useState<string | null>(null);
+  const [lateArrivalModalOpen, setLateArrivalModalOpen] = useState<boolean>(false);
+  const [lateArrivalRegId, setLateArrivalRegId] = useState<string>('');
+  const [lateArrivalSearch, setLateArrivalSearch] = useState<string>('');
+  const [isAdmittingLateArrival, setIsAdmittingLateArrival] = useState<boolean>(false);
+  const [reopenReportingModalOpen, setReopenReportingModalOpen] = useState<boolean>(false);
+  const [isReopeningReporting, setIsReopeningReporting] = useState<boolean>(false);
+
+  const reportInFlightRef = useRef(false);
   const competitionPickerRef = useRef<HTMLDivElement>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -126,17 +152,22 @@ export default function GreenRoomPage() {
     return registrations.filter(r => r.competitionId === selectedCompetition.id && r.status === 'APPROVED');
   }, [registrations, selectedCompetition]);
 
-  // Realtime subscription to greenRoomAssignments for selected competition
+  // Realtime subscription to greenRoomAssignments, greenRoomReports, and greenRoomCounters
   useEffect(() => {
     if (!effectiveCompId || !db) return;
 
-    const q = query(
+    const assignQ = query(
       festCol(db, 'greenRoomAssignments'),
       where('competitionId', '==', effectiveCompId)
     );
+    const reportQ = query(
+      festCol(db, 'greenRoomReports'),
+      where('competitionId', '==', effectiveCompId)
+    );
+    const counterDocRef = firestoreDoc(festCol(db, 'greenRoomCounters'), effectiveCompId);
 
-    const unsubscribe = onSnapshot(
-      q,
+    const unsubAssign = onSnapshot(
+      assignQ,
       (snapshot) => {
         const items = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as FirestoreGreenRoomAssignment));
         items.sort((a, b) => (a.codeIndex ?? 0) - (b.codeIndex ?? 0));
@@ -144,32 +175,100 @@ export default function GreenRoomPage() {
         setLoadingRoster(false);
       },
       (error) => {
-        console.warn('[GreenRoomPage] onSnapshot error:', error);
+        console.warn('[GreenRoomPage] assignments onSnapshot error:', error);
         setRoster([]);
         setLoadingRoster(false);
         setFeedbackMessage({ type: 'error', text: `Could not load the Green Room lineup: ${error.message}` });
       }
     );
 
-    return () => unsubscribe();
+    const unsubReports = onSnapshot(
+      reportQ,
+      (snapshot) => {
+        const items = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as FirestoreGreenRoomReport));
+        items.sort((a, b) => a.reportedAt.localeCompare(b.reportedAt));
+        setReports(items);
+      },
+      (error) => {
+        console.warn('[GreenRoomPage] reports onSnapshot error:', error);
+        setReports([]);
+      }
+    );
+
+    const unsubCounter = onSnapshot(
+      counterDocRef,
+      (snapshot) => {
+        setCounterState(snapshot.exists() ? (snapshot.data() as Partial<FirestoreGreenRoomCounter>) : null);
+      },
+      () => {
+        setCounterState(null);
+      }
+    );
+
+    return () => {
+      unsubAssign();
+      unsubReports();
+      unsubCounter();
+    };
   }, [effectiveCompId, festCol]);
 
-  // Candidate matches for manual search (supports solo contestants as well as group leaders & members)
-  const searchResults = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q || !selectedCompetition) return [];
+  // Helper to get auth ID token
+  const getIdToken = useCallback(async (): Promise<string> => {
+    if (!auth?.currentUser) throw new Error('Not authenticated.');
+    return auth.currentUser.getIdToken();
+  }, []);
 
-    return currentCompRegistrations.filter(r => {
-      const matchName = (r.participantName || '').toLowerCase().includes(q);
-      const matchChest = (r.chestNumber || '').toLowerCase().includes(q);
-      const matchCode = (r.code || '').toLowerCase().includes(q);
-      const matchTeam = (r.teamName || '').toLowerCase().includes(q) || (r.teamCode || '').toLowerCase().includes(q);
-      const matchGroupMembers = (r.groupMemberSnapshots || []).some(member =>
-        (member.name || '').toLowerCase().includes(q) || (member.bib || '').toLowerCase().includes(q)
-      );
-      return matchName || matchChest || matchCode || matchTeam || matchGroupMembers;
-    }).slice(0, 5);
-  }, [searchQuery, currentCompRegistrations, selectedCompetition]);
+  const refreshDeskState = useCallback(async (compId: string) => {
+    if (!compId || !auth?.currentUser) return;
+    try {
+      const token = await getIdToken();
+      const res = await fetch(`/api/admin/green-room/report?competitionId=${encodeURIComponent(compId)}`, {
+        headers: scopedHeaders({ Authorization: `Bearer ${token}` }),
+      });
+      if (!res.ok) return;
+      const data = await res.json().catch(() => null);
+      if (data && typeof data === 'object') {
+        setJudgeMarkingStarted(Boolean(data.judgeMarkingStarted));
+        setJudgeLockReason(typeof data.judgeLockReason === 'string' ? data.judgeLockReason : '');
+      }
+    } catch {
+      // Realtime listeners still maintain desk state cleanly.
+    }
+  }, [getIdToken, scopedHeaders]);
+
+  const selectCompetition = (compId: string) => {
+    setSelectedCompId(compId);
+    setCompetitionSearch('');
+    setCompetitionPickerOpen(false);
+    setChecklistSearch('');
+    setLateArrivalRegId('');
+    setLateArrivalSearch('');
+    setJudgeMarkingStarted(false);
+    setJudgeLockReason('');
+  };
+
+  useEffect(() => {
+    if (!effectiveCompId || !auth?.currentUser) return;
+    let active = true;
+    const loadDeskLockState = async () => {
+      try {
+        const token = await getIdToken();
+        const res = await fetch(`/api/admin/green-room/report?competitionId=${encodeURIComponent(effectiveCompId)}`, {
+          headers: scopedHeaders({ Authorization: `Bearer ${token}` }),
+        });
+        if (!res.ok || !active) return;
+        const data = await res.json().catch(() => null);
+        if (active && data && typeof data === 'object') {
+          setJudgeMarkingStarted(Boolean(data.judgeMarkingStarted));
+          setJudgeLockReason(typeof data.judgeLockReason === 'string' ? data.judgeLockReason : '');
+        }
+      } catch {
+        // Realtime listeners still maintain desk state cleanly.
+      }
+    };
+    void loadDeskLockState();
+    return () => { active = false; };
+  }, [effectiveCompId, getIdToken, scopedHeaders]);
 
   const registrationById = useMemo(
     () => new Map(currentCompRegistrations.map(registration => [registration.id, registration])),
@@ -181,7 +280,7 @@ export default function GreenRoomPage() {
     [participants]
   );
 
-  const resolveRegistrationDisplayName = (reg: {
+  const resolveRegistrationDisplayName = useCallback((reg: {
     participantId?: string;
     groupLeaderId?: string;
     type?: string;
@@ -193,7 +292,7 @@ export default function GreenRoomPage() {
       return reg.type === 'GROUP' ? `${live.name} & Team` : live.name;
     }
     return reg.participantName || '';
-  };
+  }, [participantById]);
 
   const resolveAssignmentDisplayName = (item: FirestoreGreenRoomAssignment) => {
     const fallbackReg = registrationById.get(item.registrationId);
@@ -209,73 +308,239 @@ export default function GreenRoomPage() {
     return item.participantName;
   };
 
-  const selectedManualRegistration = useMemo(
-    () => currentCompRegistrations.find(registration => registration.id === selectedManualRegistrationId) || null,
-    [currentCompRegistrations, selectedManualRegistrationId]
-  );
-
-  useEffect(() => {
-    setSearchQuery('');
-    setSelectedManualRegistrationId('');
-  }, [effectiveCompId]);
-
-  // Helper to get auth ID token
-  const getIdToken = async (): Promise<string> => {
-    if (!auth?.currentUser) throw new Error('Not authenticated.');
-    return auth.currentUser.getIdToken();
-  };
-
-  // Perform check-in through the same authoritative flow for QR and Manual Lookup.
-  const handlePerformCheckIn = async (
+  // Stage 1: Mark Reported or Undo (QR Scan or Checklist button)
+  const handleStage1Report = async (
     identifier: string,
-    method: 'QR_SCAN' | 'MANUAL_LOOKUP' = 'MANUAL_LOOKUP'
+    method: 'QR_SCAN' | 'CHECKLIST',
+    action: 'REPORT' | 'UNDO' | 'TOGGLE' = 'TOGGLE'
   ) => {
-    if (!selectedCompetition || !identifier.trim() || checkInInFlightRef.current || codeReveal) return;
+    if (!selectedCompetition || !identifier.trim() || reportInFlightRef.current) return;
 
-    primeWheelAudio();
-    checkInInFlightRef.current = true;
-    setIsCheckingIn(true);
+    reportInFlightRef.current = true;
+    if (method === 'QR_SCAN') setIsScanningQr(true);
+    else setReportingBusyId(identifier);
     setFeedbackMessage(null);
 
     try {
       const token = await getIdToken();
-      const res = await fetch('/api/admin/green-room/check-in', {
+      const res = await fetch('/api/admin/green-room/report', {
         method: 'POST',
         headers: scopedHeaders({
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
+          Authorization: `Bearer ${token}`,
         }),
         body: JSON.stringify({
           competitionId: selectedCompetition.id,
           participantIdentifier: identifier,
-          checkInMethod: method
-        })
+          method,
+          action,
+        }),
       });
-
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data.error || 'Failed to check in contestant.');
+        throw new Error(data.error || 'Could not update Stage 1 reporting status.');
       }
-      if (!data.assignment?.codeLetter) {
-        throw new Error('Check-in completed without a verifiable Code Letter. Refresh the Green Room roster before continuing.');
-      }
+      setFeedbackMessage({
+        type: 'success',
+        text: data.message || (data.reported ? 'Contestant marked Reported.' : 'Reporting mark removed.'),
+      });
+    } catch (err: unknown) {
+      setFeedbackMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Reporting update failed.',
+      });
+    } finally {
+      reportInFlightRef.current = false;
+      setIsScanningQr(false);
+      setReportingBusyId(null);
+    }
+  };
+
+  // Stage 1 -> Stage 2: Lock Code Letter pool strictly to A..N (N = reportedCount)
+  const handleFinishReporting = async () => {
+    if (!selectedCompetition || isLockingPool) return;
+    setIsLockingPool(true);
+    setFeedbackMessage(null);
+
+    try {
+      const token = await getIdToken();
+      const res = await fetch('/api/admin/green-room/finish-reporting', {
+        method: 'POST',
+        headers: scopedHeaders({
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        }),
+        body: JSON.stringify({ competitionId: selectedCompetition.id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not lock reporting pool.');
+      setFeedbackMessage({
+        type: 'success',
+        text: data.message || `Code Letter pool locked to ${data.poolRangeLabel}.`,
+      });
+      void refreshDeskState(selectedCompetition.id);
+    } catch (err: unknown) {
+      setFeedbackMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Failed to finish Stage 1 reporting.',
+      });
+    } finally {
+      setIsLockingPool(false);
+    }
+  };
+
+  // Stage 2 (Mode A): Fisher-Yates Batch Random Shuffle & Assign All remaining reported contestants
+  const handleBatchAllocateAll = async () => {
+    if (!selectedCompetition || isBatchAllocating) return;
+    setIsBatchAllocating(true);
+    setFeedbackMessage(null);
+
+    try {
+      const token = await getIdToken();
+      const res = await fetch('/api/admin/green-room/allocate', {
+        method: 'POST',
+        headers: scopedHeaders({
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        }),
+        body: JSON.stringify({
+          competitionId: selectedCompetition.id,
+          mode: 'BATCH',
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Batch Code Letter allocation failed.');
+      setFeedbackMessage({
+        type: 'success',
+        text: data.message || 'Code Letters shuffled and assigned cleanly.',
+      });
+      void refreshDeskState(selectedCompetition.id);
+    } catch (err: unknown) {
+      setFeedbackMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Batch allocation failed.',
+      });
+    } finally {
+      setIsBatchAllocating(false);
+    }
+  };
+
+  // Stage 2 (Mode B): Individual Spin Wheel reveal from locked 0..reportedCount-1 pool
+  const handleSpinWheelAllocate = async (registrationId: string) => {
+    if (!selectedCompetition || spinAllocatingRegId || codeReveal) return;
+    primeWheelAudio();
+    setSpinAllocatingRegId(registrationId);
+    setFeedbackMessage(null);
+
+    try {
+      const token = await getIdToken();
+      const res = await fetch('/api/admin/green-room/allocate', {
+        method: 'POST',
+        headers: scopedHeaders({
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        }),
+        body: JSON.stringify({
+          competitionId: selectedCompetition.id,
+          mode: 'SPIN_WHEEL',
+          registrationId,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Spin Wheel allocation failed.');
 
       const assignment = data.assignment as FirestoreGreenRoomAssignment;
       setSelectedAssignmentForSlip(assignment);
       setCodeReveal({
         assignment,
-        isExisting: data.isExisting === true
+        isExisting: data.isExisting === true,
       });
-      setSearchQuery('');
-      setSelectedManualRegistrationId('');
+      void refreshDeskState(selectedCompetition.id);
     } catch (err: unknown) {
       setFeedbackMessage({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Check-in failed.'
+        text: err instanceof Error ? err.message : 'Spin Wheel allocation failed.',
       });
     } finally {
-      checkInInFlightRef.current = false;
-      setIsCheckingIn(false);
+      setSpinAllocatingRegId(null);
+    }
+  };
+
+  // Option A Late Arrival: record report + assign exact next contiguous Code Letter (N+1)
+  const handleAdmitLateArrival = async () => {
+    if (!selectedCompetition || !lateArrivalRegId || isAdmittingLateArrival) return;
+    setIsAdmittingLateArrival(true);
+    setFeedbackMessage(null);
+
+    try {
+      const token = await getIdToken();
+      const res = await fetch('/api/admin/green-room/late-arrival', {
+        method: 'POST',
+        headers: scopedHeaders({
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        }),
+        body: JSON.stringify({
+          competitionId: selectedCompetition.id,
+          participantIdentifier: lateArrivalRegId,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not admit late arrival.');
+
+      setLateArrivalModalOpen(false);
+      setLateArrivalRegId('');
+      setLateArrivalSearch('');
+      setFeedbackMessage({
+        type: 'success',
+        text: data.message || `Admitted with Code Letter ${data.assignment?.codeLetter}.`,
+      });
+      void refreshDeskState(selectedCompetition.id);
+    } catch (err: unknown) {
+      setFeedbackMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Late arrival admission failed.',
+      });
+    } finally {
+      setIsAdmittingLateArrival(false);
+    }
+  };
+
+  // Reopen Stage 1 Reporting (clears un-judged Code Letters if confirmed)
+  const handleReopenReporting = async (confirmClearCodes: boolean) => {
+    if (!selectedCompetition || isReopeningReporting) return;
+    setIsReopeningReporting(true);
+    setFeedbackMessage(null);
+
+    try {
+      const token = await getIdToken();
+      const res = await fetch('/api/admin/green-room/reopen-reporting', {
+        method: 'POST',
+        headers: scopedHeaders({
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        }),
+        body: JSON.stringify({
+          competitionId: selectedCompetition.id,
+          confirmClearCodes,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not reopen Stage 1 reporting.');
+
+      setReopenReportingModalOpen(false);
+      setFeedbackMessage({
+        type: 'success',
+        text: data.message || 'Stage 1 reporting reopened.',
+      });
+      void refreshDeskState(selectedCompetition.id);
+    } catch (err: unknown) {
+      setFeedbackMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Could not reopen Stage 1 reporting.',
+      });
+    } finally {
+      setIsReopeningReporting(false);
     }
   };
 
@@ -447,22 +712,97 @@ export default function GreenRoomPage() {
   };
 
   // Never display deleted or non-approved registrations in the Green Room lineup.
-  const validRoster = useMemo(() => {
-    if (registrationsSyncState === 'loading' && currentCompRegistrations.length === 0) {
-      return [];
-    }
-    return roster.filter(item => registrationById.has(item.registrationId));
-  }, [roster, registrationById, registrationsSyncState, currentCompRegistrations.length]);
+  // When registrationById is empty during initial sync, .has() cleanly yields [].
+  const validRoster = useMemo(
+    () => roster.filter(item => registrationById.has(item.registrationId)),
+    [roster, registrationById]
+  );
 
   const effectiveLoadingRoster =
-    loadingRoster || (registrationsSyncState === 'loading' && currentCompRegistrations.length === 0);
+    loadingRoster || (registrationsSyncState === 'loading' && registrationById.size === 0);
+
+  const validReports = useMemo(
+    () => reports.filter(item => registrationById.has(item.registrationId)),
+    [reports, registrationById]
+  );
+
+  const reportedRegIds = useMemo(
+    () => new Set(validReports.map(r => r.registrationId)),
+    [validReports]
+  );
+
+  const assignedRegIds = useMemo(
+    () => new Set(validRoster.map(r => r.registrationId)),
+    [validRoster]
+  );
+
+  const reportingStatus: GreenRoomReportingStatus = useMemo(() => {
+    const raw = counterState?.reportingStatus;
+    if (raw === 'CODES_ALLOCATED') return 'CODES_ALLOCATED';
+    if (raw === 'REPORTING_CLOSED') {
+      const targetPool = Math.max(Number(counterState?.reportedCount || 0), validReports.length);
+      return targetPool > 0 && validRoster.length >= targetPool ? 'CODES_ALLOCATED' : 'REPORTING_CLOSED';
+    }
+    return 'OPEN';
+  }, [counterState, validReports.length, validRoster.length]);
 
   // Stats calculation
   const totalEnrolled = currentCompRegistrations.length;
-  const checkedInCount = validRoster.length;
-  const awaitingCount = Math.max(0, totalEnrolled - checkedInCount);
+  const reportedCount = reportingStatus === 'OPEN'
+    ? validReports.length
+    : Math.max(Number(counterState?.reportedCount || 0), validReports.length, validRoster.length);
+  const notReportedCount = Math.max(0, totalEnrolled - reportedCount);
+  const codesAssignedCount = validRoster.length;
   const onStageCount = validRoster.filter(r => r.status === 'ON_STAGE').length;
   const completedCount = validRoster.filter(r => r.status === 'COMPLETED').length;
+  const poolRangeLabel = reportedCount > 0 ? `A–${indexToCodeLetter(reportedCount - 1)}` : '—';
+  const nextLateArrivalCode = indexToCodeLetter(Math.max(reportedCount, validRoster.length));
+
+  const filteredChecklistRegistrations = useMemo(() => {
+    const q = checklistSearch.trim().toLowerCase();
+    return currentCompRegistrations
+      .filter(reg => {
+        if (!q) return true;
+        const snapshots = reg.groupMemberSnapshots || [];
+        return [
+          resolveRegistrationDisplayName(reg),
+          reg.participantName,
+          reg.chestNumber,
+          reg.code,
+          reg.teamName,
+          reg.teamCode,
+          ...snapshots.flatMap(member => [member.name, member.bib])
+        ].some(value => String(value || '').toLowerCase().includes(q));
+      })
+      .sort((a, b) => {
+        const aReported = reportedRegIds.has(a.id) ? 0 : 1;
+        const bReported = reportedRegIds.has(b.id) ? 0 : 1;
+        if (aReported !== bReported) return aReported - bReported;
+        return String(a.chestNumber || a.code).localeCompare(String(b.chestNumber || b.code));
+      });
+  }, [currentCompRegistrations, checklistSearch, reportedRegIds, resolveRegistrationDisplayName]);
+
+  // Reported contestants awaiting Stage 2 Code Letter assignment
+  const pendingAllocationReports = useMemo(
+    () => validReports.filter(report => !assignedRegIds.has(report.registrationId)),
+    [validReports, assignedRegIds]
+  );
+
+  // Unreported approved contestants eligible for Option A Late Arrival
+  const unreportedRegistrations = useMemo(() => {
+    const q = lateArrivalSearch.trim().toLowerCase();
+    return currentCompRegistrations.filter(reg => {
+      if (reportedRegIds.has(reg.id) || assignedRegIds.has(reg.id)) return false;
+      if (!q) return true;
+      return [
+        resolveRegistrationDisplayName(reg),
+        reg.chestNumber,
+        reg.code,
+        reg.teamName,
+        reg.teamCode
+      ].some(value => String(value || '').toLowerCase().includes(q));
+    });
+  }, [currentCompRegistrations, reportedRegIds, assignedRegIds, lateArrivalSearch, resolveRegistrationDisplayName]);
 
   const filteredRoster = useMemo(() => {
     const q = rosterSearch.trim().toLowerCase();
@@ -540,9 +880,7 @@ export default function GreenRoomPage() {
                         e.currentTarget.blur();
                       }
                       if (e.key === 'Enter' && filteredCompetitions.length === 1) {
-                        setSelectedCompId(filteredCompetitions[0].id);
-                        setCompetitionSearch('');
-                        setCompetitionPickerOpen(false);
+                        selectCompetition(filteredCompetitions[0].id);
                         e.preventDefault();
                       }
                     }}
@@ -564,9 +902,7 @@ export default function GreenRoomPage() {
                         role="option"
                         aria-selected={comp.id === effectiveCompId}
                         onClick={() => {
-                          setSelectedCompId(comp.id);
-                          setCompetitionSearch('');
-                          setCompetitionPickerOpen(false);
+                          selectCompetition(comp.id);
                         }}
                         className={`flex w-full items-start justify-between gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-blue-50 focus:bg-blue-50 focus:outline-none ${comp.id === effectiveCompId ? 'bg-blue-50' : ''}`}
                       >
@@ -664,31 +1000,43 @@ export default function GreenRoomPage() {
           <div className="bg-white p-4 rounded-xl border border-[#E1E7EF] shadow-xs">
             <span className="text-[10px] uppercase font-bold text-[#526070] block">Enrolled Total</span>
             <span className="text-2xl font-black text-[#111111] mt-1 block">{totalEnrolled}</span>
-            <span className="text-[10px] text-[#526070]">Official contestants</span>
+            <span className="text-[10px] text-[#526070]">Approved contestants</span>
           </div>
 
           <div className="bg-white p-4 rounded-xl border border-[#E1E7EF] shadow-xs">
-            <span className="text-[10px] uppercase font-bold text-emerald-600 block">Checked In</span>
-            <span className="text-2xl font-black text-emerald-700 mt-1 block">{checkedInCount}</span>
-            <span className="text-[10px] text-emerald-600">Codes assigned (A-ZZ)</span>
+            <span className="text-[10px] uppercase font-bold text-emerald-600 block">Reported</span>
+            <span className="text-2xl font-black text-emerald-700 mt-1 block">{reportedCount}</span>
+            <span className="text-[10px] text-emerald-600">
+              {reportingStatus === 'OPEN' ? 'Stage 1 attendance' : `Pool locked: ${poolRangeLabel}`}
+            </span>
           </div>
 
           <div className="bg-white p-4 rounded-xl border border-[#E1E7EF] shadow-xs">
-            <span className="text-[10px] uppercase font-bold text-amber-600 block">Awaiting Check-in</span>
-            <span className="text-2xl font-black text-amber-700 mt-1 block">{awaitingCount}</span>
-            <span className="text-[10px] text-amber-600">Not in green room yet</span>
+            <span className="text-[10px] uppercase font-bold text-amber-600 block">Not Reported</span>
+            <span className="text-2xl font-black text-amber-700 mt-1 block">{notReportedCount}</span>
+            <span className="text-[10px] text-amber-600">Awaiting reporting desk</span>
           </div>
 
           <div className="bg-white p-4 rounded-xl border border-[#E1E7EF] shadow-xs">
-            <span className="text-[10px] uppercase font-bold text-blue-600 block">On Stage</span>
-            <span className="text-2xl font-black text-blue-700 mt-1 block">{onStageCount}</span>
-            <span className="text-[10px] text-blue-600">Performing right now</span>
+            <span className="text-[10px] uppercase font-bold text-blue-600 block">Codes Assigned</span>
+            <span className="text-2xl font-black text-blue-700 mt-1 block">{codesAssignedCount}</span>
+            <span className="text-[10px] text-blue-600">
+              {reportingStatus === 'OPEN' ? 'Assigned in Stage 2' : `${onStageCount} on stage · ${completedCount} done`}
+            </span>
           </div>
 
           <div className="bg-white p-4 rounded-xl border border-[#E1E7EF] shadow-xs col-span-2 md:col-span-1">
-            <span className="text-[10px] uppercase font-bold text-purple-600 block">Completed</span>
-            <span className="text-2xl font-black text-purple-700 mt-1 block">{completedCount}</span>
-            <span className="text-[10px] text-purple-600">Performance sealed</span>
+            <span className="text-[10px] uppercase font-bold text-purple-600 block">Desk Phase</span>
+            <span className="text-sm font-black text-purple-700 mt-1.5 block">
+              {reportingStatus === 'OPEN'
+                ? 'Stage 1 · Reporting'
+                : reportingStatus === 'REPORTING_CLOSED'
+                  ? 'Stage 2 · Ready to Assign'
+                  : 'Stage 2 · Codes Allocated'}
+            </span>
+            <span className="text-[10px] text-purple-600">
+              {judgeMarkingStarted ? 'Judge marking started (locked)' : `Pool ${poolRangeLabel}`}
+            </span>
           </div>
         </div>
 
@@ -719,158 +1067,283 @@ export default function GreenRoomPage() {
           </div>
         )}
 
-        {/* Main Work Area: Left Scanner & Search, Right Roster Table */}
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-5 lg:gap-6">
-          {/* Left Column: Scanner & Search (5 cols) */}
-          <div className="min-w-0 xl:col-span-5 space-y-4 sm:space-y-5">
-            {/* Camera QR Scanner */}
-            <GreenRoomScanner
-              onScanSuccess={(code) => void handlePerformCheckIn(code, 'QR_SCAN')}
-              isProcessing={isCheckingIn}
-              isPaused={isCheckingIn || Boolean(codeReveal)}
-            />
+        {/* Stage Stepper & Action Header */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <div
+              className={`flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-extrabold border ${
+                reportingStatus === 'OPEN'
+                  ? 'border-blue-300 bg-blue-50 text-blue-800'
+                  : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              }`}
+            >
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white text-[11px] font-black shadow-2xs">
+                1
+              </span>
+              <span>Stage 1: Reporting Desk</span>
+              {reportingStatus !== 'OPEN' && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />}
+            </div>
 
-            {/* Manual Search & Check-in Card */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-4">
-              <div className="flex items-center gap-2 pb-3 border-b border-[#E1E7EF]">
-                <Search className="w-4 h-4 text-[#2563EB]" />
-                <h3 className="text-sm font-bold text-[#111111]">Manual Participant Lookup</h3>
-              </div>
+            <span className="text-slate-300 font-bold">→</span>
 
-              <div className="space-y-3">
-                <div className="relative">
-                  <Input
-                    label="Search Contestant or Group"
-                    placeholder="Search by Name, Chest #, Member, or Team..."
-                    value={searchQuery}
-                    onChange={(e) => {
-                      setSearchQuery(e.target.value);
-                      setSelectedManualRegistrationId('');
-                    }}
-                    disabled={isCheckingIn || Boolean(codeReveal)}
-                  />
-
-                  {/* Select a participant first, then confirm Check In. */}
-                  {searchResults.length > 0 && !selectedManualRegistration && (
-                    <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-[#CBD5E1] rounded-xl shadow-lg z-30 overflow-hidden divide-y divide-[#E1E7EF]">
-                      {searchResults.map((reg) => {
-                        const isAssigned = validRoster.some(r => r.registrationId === reg.id);
-                        return (
-                          <button
-                            type="button"
-                            key={reg.id}
-                            disabled={isCheckingIn}
-                            onClick={() => setSelectedManualRegistrationId(reg.id)}
-                            className="w-full p-3 text-left hover:bg-blue-50 disabled:opacity-50 flex items-center justify-between gap-3 text-xs transition-colors"
-                          >
-                            <span className="min-w-0">
-                              <span className="flex items-center gap-2">
-                                <span className="font-bold text-[#111111]">{resolveRegistrationDisplayName(reg)}</span>
-                                <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-neutral-100 text-[#526070]">
-                                  {reg.chestNumber || reg.code}
-                                </span>
-                              </span>
-                              <span className="block text-[11px] text-[#526070] mt-0.5">{reg.teamName} ({reg.teamCode})</span>
-                              {reg.type === 'GROUP' && reg.groupMemberSnapshots?.length ? (
-                                <span className="block text-[11px] text-slate-600 mt-0.5 truncate">
-                                  Members: {reg.groupMemberSnapshots.map(member => member.bib ? `${member.name} (${member.bib})` : member.name).join(', ')}
-                                </span>
-                              ) : null}
-                            </span>
-
-                            {isAssigned ? (
-                              <span className="shrink-0 px-2 py-1 rounded-lg text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                Already Assigned
-                              </span>
-                            ) : (
-                              <span className="shrink-0 px-2 py-1 rounded-lg text-[10px] font-bold bg-blue-50 text-[#2563EB] border border-blue-200">
-                                Select
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                {selectedManualRegistration && (
-                  <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-blue-700">Selected Participant</p>
-                        <p className="mt-1 break-words text-sm font-extrabold text-slate-900">{resolveRegistrationDisplayName(selectedManualRegistration)}</p>
-                        <p className="mt-0.5 text-xs text-slate-600">
-                          {selectedManualRegistration.teamName} ({selectedManualRegistration.teamCode})
-                          {selectedManualRegistration.chestNumber ? ` · Chest #${selectedManualRegistration.chestNumber}` : ''}
-                        </p>
-                        {selectedManualRegistration.type === 'GROUP' && (
-                          <GroupRosterDisplay
-                            source={selectedManualRegistration}
-                            participants={participants}
-                            previewLimit={Infinity}
-                            compact
-                            className="mt-2.5"
-                          />
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        disabled={isCheckingIn || Boolean(codeReveal)}
-                        onClick={() => setSelectedManualRegistrationId('')}
-                        className="shrink-0 rounded-lg border border-blue-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-blue-700 hover:bg-blue-100 disabled:opacity-50"
-                      >
-                        Change
-                      </button>
-                    </div>
-                    {validRoster.some(item => item.registrationId === selectedManualRegistration.id) && (
-                      <p className="mt-2 text-[11px] font-semibold text-emerald-700">
-                        Already checked in — the existing Code Letter will be shown without reassignment.
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                <Button
-                  variant="primary"
-                  size="sm"
-                  className="w-full"
-                  disabled={isCheckingIn || Boolean(codeReveal) || !selectedManualRegistration}
-                  onClick={() => {
-                    if (selectedManualRegistration) {
-                      void handlePerformCheckIn(selectedManualRegistration.id, 'MANUAL_LOOKUP');
-                    }
-                  }}
-                >
-                  {isCheckingIn
-                    ? 'Checking In…'
-                    : selectedManualRegistration && validRoster.some(item => item.registrationId === selectedManualRegistration.id)
-                      ? 'View Existing Code Letter'
-                      : 'Check In & Assign Random Code'}
-                </Button>
-
-                {searchQuery.trim() && searchResults.length === 0 && !selectedManualRegistration && (
-                  <p className="text-xs text-amber-700" role="status">
-                    No approved registrations match this competition. Verify competition selection, registration status and participant code.
-                  </p>
-                )}
-
-                <p className="text-[11px] leading-5 text-[#526070]">
-                  Select an approved participant and confirm Check In. An unused Code Letter will be assigned randomly and revealed with the same rolling animation used after QR scanning.
-                </p>
-              </div>
+            <div
+              className={`flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-extrabold border ${
+                reportingStatus !== 'OPEN'
+                  ? 'border-blue-300 bg-blue-50 text-blue-800'
+                  : 'border-slate-200 bg-slate-50 text-slate-500'
+              }`}
+            >
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white text-[11px] font-black shadow-2xs">
+                2
+              </span>
+              <span>Stage 2: Code Letters ({poolRangeLabel})</span>
             </div>
           </div>
 
-          {/* Right Column: Checked-In Roster Queue (7 cols) */}
-          <div className="min-w-0 xl:col-span-7 space-y-4">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {reportingStatus === 'OPEN' ? (
+              <Button
+                variant="primary"
+                size="md"
+                leftIcon={<Lock className="h-4 w-4" />}
+                disabled={reportedCount === 0 || isLockingPool || judgeMarkingStarted}
+                onClick={() => void handleFinishReporting()}
+              >
+                {isLockingPool
+                  ? 'Locking Pool…'
+                  : reportedCount > 0
+                    ? `Finish Reporting & Lock Pool (${poolRangeLabel})`
+                    : 'Finish Reporting & Lock Pool'}
+              </Button>
+            ) : (
+              <>
+                {pendingAllocationReports.length > 0 && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    leftIcon={<Shuffle className="h-4 w-4" />}
+                    disabled={isBatchAllocating || judgeMarkingStarted || Boolean(codeReveal)}
+                    onClick={() => void handleBatchAllocateAll()}
+                  >
+                    {isBatchAllocating
+                      ? 'Shuffling…'
+                      : `Batch Random Shuffle & Assign All (${pendingAllocationReports.length})`}
+                  </Button>
+                )}
+
+                <Button
+                  variant="outline"
+                  size="sm"
+                  leftIcon={<UserPlus className="h-4 w-4" />}
+                  disabled={judgeMarkingStarted || unreportedRegistrations.length === 0}
+                  onClick={() => {
+                    setLateArrivalRegId('');
+                    setLateArrivalSearch('');
+                    setLateArrivalModalOpen(true);
+                  }}
+                  title={
+                    judgeMarkingStarted
+                      ? judgeLockReason || 'Locked because judge marking has started'
+                      : `Admit unreported contestant with next code ${nextLateArrivalCode}`
+                  }
+                >
+                  Admit Late Arrival ({nextLateArrivalCode})
+                </Button>
+
+                <Button
+                  variant="outline"
+                  size="sm"
+                  leftIcon={<RotateCcw className="h-4 w-4" />}
+                  disabled={judgeMarkingStarted || isReopeningReporting}
+                  onClick={() => setReopenReportingModalOpen(true)}
+                  title={
+                    judgeMarkingStarted
+                      ? judgeLockReason || 'Locked because judge marking has started'
+                      : 'Reopen Stage 1 Reporting'
+                  }
+                >
+                  Reopen Reporting
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {judgeMarkingStarted && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-900 flex items-center gap-2">
+            <Lock className="h-4 w-4 shrink-0 text-amber-700" />
+            <span>
+              Judge Marking Started: {judgeLockReason || 'Roster changes, late arrivals, code reassignment, and reporting reopen are now locked.'}
+            </span>
+          </div>
+        )}
+
+        {/* Stage 1: Minimal & Fast Two-Column Reporting Desk (ONLY Camera QR Scanner + Checklist) */}
+        {reportingStatus === 'OPEN' ? (
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-5 lg:gap-6">
+            {/* Left Column: Camera QR Scanner */}
+            <div className="min-w-0 xl:col-span-5">
+              <GreenRoomScanner
+                onScanSuccess={(code) => void handleStage1Report(code, 'QR_SCAN', 'REPORT')}
+                isProcessing={isScanningQr}
+                isPaused={isScanningQr || Boolean(codeReveal)}
+              />
+            </div>
+
+            {/* Right Column: Reporting Checklist with Search (Reported / Not Reported toggle only) */}
+            <div className="min-w-0 xl:col-span-7">
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#E1E7EF]">
+                  <div>
+                    <h3 className="text-base font-extrabold text-[#111111]">Stage 1 Reporting Checklist</h3>
+                    <p className="text-xs text-[#526070] mt-0.5">
+                      {reportedCount} Reported · {notReportedCount} Not Reported (no Code Letters issued yet)
+                    </p>
+                  </div>
+                  <div className="relative w-full sm:w-64">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="search"
+                      aria-label="Search reporting checklist"
+                      placeholder="Search Name, Chest #, Team..."
+                      value={checklistSearch}
+                      onChange={(e) => setChecklistSearch(e.target.value)}
+                      className="w-full rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] py-2 pl-8 pr-2.5 text-xs font-medium text-[#111111] placeholder:text-slate-400 focus:bg-white focus:border-[#2563EB] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {filteredChecklistRegistrations.length === 0 ? (
+                  <div className="py-12 text-center text-xs text-[#526070] bg-[#F8FAFC] rounded-xl border border-dashed border-[#CBD5E1]">
+                    <DoorOpen className="w-8 h-8 text-[#526070] mx-auto mb-2 opacity-50" />
+                    <p className="font-bold text-[#111111]">No matching approved contestants</p>
+                    <p className="text-[11px] mt-0.5">Select a competition with approved registrations or adjust your search.</p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-[#E1E7EF] max-h-[540px] overflow-y-auto pr-1">
+                    {filteredChecklistRegistrations.map((reg) => {
+                      const isReported = reportedRegIds.has(reg.id);
+                      const isBusy = reportingBusyId === reg.id;
+                      return (
+                        <div
+                          key={reg.id}
+                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-extrabold text-sm text-[#111111]">
+                                {resolveRegistrationDisplayName(reg)}
+                              </span>
+                              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-[#526070]">
+                                {reg.chestNumber ? `#${reg.chestNumber}` : reg.code}
+                              </span>
+                              <span
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                                  isReported
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : 'bg-slate-50 text-slate-600 border-slate-200'
+                                }`}
+                              >
+                                {isReported ? 'Reported' : 'Not Reported'}
+                              </span>
+                            </div>
+                            <p className="text-xs text-[#526070] mt-0.5">
+                              {reg.teamName} ({reg.teamCode})
+                            </p>
+                            {reg.type === 'GROUP' && (
+                              <GroupRosterDisplay
+                                source={reg}
+                                participants={participants}
+                                previewLimit={3}
+                                compact
+                                className="mt-1.5"
+                              />
+                            )}
+                          </div>
+
+                          <Button
+                            variant={isReported ? 'outline' : 'primary'}
+                            size="sm"
+                            disabled={isBusy || isScanningQr || judgeMarkingStarted}
+                            onClick={() => void handleStage1Report(reg.id, 'CHECKLIST', isReported ? 'UNDO' : 'REPORT')}
+                            className="shrink-0 sm:min-w-[132px]"
+                          >
+                            {isBusy ? 'Saving…' : isReported ? 'Undo' : 'Mark Reported'}
+                          </Button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : (
+          /* Stage 2: Code Letter Allocation (Strict A..ReportedCount) & Stage Lineup */
+          <div className="space-y-5">
+            {pendingAllocationReports.length > 0 && (
+              <div className="bg-white rounded-2xl border border-blue-200 p-4 sm:p-5 shadow-sm space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#E1E7EF]">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-base font-extrabold text-[#111111]">
+                        Stage 2 Spin Wheel Allocation Queue
+                      </h3>
+                      <Badge variant="blue" size="sm">
+                        Locked Pool: {poolRangeLabel} ({reportedCount} Reported)
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-[#526070] mt-0.5">
+                      Spin the wheel individually per contestant or use Batch Random Shuffle above to assign all {pendingAllocationReports.length} remaining Code Letters with zero gaps.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                  {pendingAllocationReports.map((report) => {
+                    const reg = registrationById.get(report.registrationId);
+                    const isSpinningThis = spinAllocatingRegId === report.registrationId;
+                    return (
+                      <div
+                        key={report.id}
+                        className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-extrabold text-slate-900">
+                            {reg ? resolveRegistrationDisplayName(reg) : report.participantName}
+                          </p>
+                          <p className="truncate text-xs text-slate-600">
+                            {report.teamName} ({report.teamCode}) · {report.chestNumber ? `#${report.chestNumber}` : report.registrationCode}
+                          </p>
+                        </div>
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          leftIcon={<Disc3 className="h-3.5 w-3.5" />}
+                          disabled={Boolean(spinAllocatingRegId) || Boolean(codeReveal) || isBatchAllocating || judgeMarkingStarted}
+                          onClick={() => void handleSpinWheelAllocate(report.registrationId)}
+                          className="shrink-0"
+                        >
+                          {isSpinningThis ? 'Spinning…' : 'Spin Wheel Assign'}
+                        </Button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Checked-In Stage Entry Lineup */}
             <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
               {/* Table Header & Filters */}
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-[#E1E7EF]">
                 <div>
-                  <h3 className="text-base font-extrabold text-[#111111]">Stage Entry Lineup</h3>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-base font-extrabold text-[#111111]">Stage Entry Lineup</h3>
+                    <Badge variant="success" size="sm">Pool {poolRangeLabel}</Badge>
+                  </div>
                   <p className="text-xs text-[#526070] mt-0.5">
-                    {validRoster.length} active contestants checked into green room
+                    {validRoster.length} of {reportedCount} reported contestants assigned anonymous Code Letters
                   </p>
                 </div>
 
@@ -1072,7 +1545,119 @@ export default function GreenRoomPage() {
               </div>
             </div>
           </div>
-        </div>
+        )}
+
+        {/* Option A Late Arrival Modal */}
+        <Modal
+          isOpen={lateArrivalModalOpen}
+          onClose={() => { if (!isAdmittingLateArrival) setLateArrivalModalOpen(false); }}
+          title={`Admit Late Arrival (Next Code: ${nextLateArrivalCode})`}
+          description={`Admit an unreported contestant after reporting closed without changing any already-issued Code Letters (${poolRangeLabel}).`}
+          maxWidth="md"
+          footer={
+            <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setLateArrivalModalOpen(false)}
+                disabled={isAdmittingLateArrival}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                leftIcon={<UserPlus className="h-3.5 w-3.5" />}
+                onClick={() => void handleAdmitLateArrival()}
+                disabled={isAdmittingLateArrival || !lateArrivalRegId || judgeMarkingStarted}
+              >
+                {isAdmittingLateArrival ? 'Admitting…' : `Admit & Assign Code ${nextLateArrivalCode}`}
+              </Button>
+            </div>
+          }
+        >
+          <div className="space-y-3 py-1">
+            <Input
+              label="Filter Unreported Contestants"
+              placeholder="Search by name, chest #, team..."
+              value={lateArrivalSearch}
+              onChange={(e) => setLateArrivalSearch(e.target.value)}
+            />
+            <div className="max-h-60 overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-100">
+              {unreportedRegistrations.length === 0 ? (
+                <p className="p-4 text-center text-xs text-slate-500">
+                  No unreported approved contestants remain for this competition.
+                </p>
+              ) : (
+                unreportedRegistrations.map((reg) => {
+                  const selected = lateArrivalRegId === reg.id;
+                  return (
+                    <button
+                      type="button"
+                      key={reg.id}
+                      onClick={() => setLateArrivalRegId(reg.id)}
+                      className={`w-full p-3 text-left flex items-center justify-between gap-2 text-xs transition-colors ${
+                        selected ? 'bg-blue-50' : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      <span>
+                        <span className="font-bold text-slate-900 block">{resolveRegistrationDisplayName(reg)}</span>
+                        <span className="text-slate-500">
+                          {reg.teamName} ({reg.teamCode}) · {reg.chestNumber ? `#${reg.chestNumber}` : reg.code}
+                        </span>
+                      </span>
+                      {selected && <CheckCircle2 className="h-4 w-4 text-blue-600 shrink-0" />}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </Modal>
+
+        {/* Reopen Reporting Confirmation Modal */}
+        <Modal
+          isOpen={reopenReportingModalOpen}
+          onClose={() => { if (!isReopeningReporting) setReopenReportingModalOpen(false); }}
+          title="Reopen Stage 1 Reporting?"
+          description={
+            validRoster.length > 0
+              ? `${validRoster.length} Code Letter assignment(s) already exist for this competition. Reopening Stage 1 reporting will clear all un-judged Code Letters so you can adjust attendance and re-lock the pool.`
+              : `Return ${selectedCompetition?.name || 'this competition'} to Stage 1 Reporting Desk to mark or undo contestant attendance.`
+          }
+          maxWidth="sm"
+          footer={
+            <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setReopenReportingModalOpen(false)}
+                disabled={isReopeningReporting}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
+                onClick={() => void handleReopenReporting(validRoster.length > 0)}
+                disabled={isReopeningReporting || judgeMarkingStarted}
+              >
+                {isReopeningReporting
+                  ? 'Reopening…'
+                  : validRoster.length > 0
+                    ? 'Clear Codes & Reopen Reporting'
+                    : 'Reopen Reporting'}
+              </Button>
+            </div>
+          }
+        >
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
+            {validRoster.length > 0
+              ? 'Warning: Previously printed slips will become invalid once cleared. Only use before Judge draft or final marking begins.'
+              : 'Blocked automatically once any Judge saves draft marks or submits scorecards.'}
+          </div>
+        </Modal>
 
         {/* Competition Completion Confirmation */}
         <Modal

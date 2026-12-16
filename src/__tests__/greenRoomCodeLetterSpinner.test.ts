@@ -11,16 +11,17 @@ describe('Green Room Fortune Wheel check-in reveal', () => {
   const scannerSrc = readProjectFile('src/components/domain/GreenRoomScanner.tsx');
   const serviceSrc = readProjectFile('src/services/greenRoomService.ts');
 
-  it('routes QR scans and Manual Lookup through the same check-in handler', () => {
-    expect(pageSrc).toContain("onScanSuccess={(code) => void handlePerformCheckIn(code, 'QR_SCAN')}");
-    expect(pageSrc).toContain("handlePerformCheckIn(selectedManualRegistration.id, 'MANUAL_LOOKUP')");
-    expect(pageSrc).toContain('checkInMethod: method');
+  it('uses minimal Stage 1 reporting desk (Camera QR Scanner + Checklist) and Stage 2 Spin Wheel / Batch allocation', () => {
+    expect(pageSrc).toContain("onScanSuccess={(code) => void handleStage1Report(code, 'QR_SCAN', 'REPORT')}");
+    expect(pageSrc).toContain('Stage 1 Reporting Checklist');
+    expect(pageSrc).toContain('Finish Reporting & Lock Pool');
+    expect(pageSrc).toContain('Batch Random Shuffle & Assign All');
+    expect(pageSrc).toContain('Spin Wheel Assign');
   });
 
-  it('requires an explicit Manual Lookup selection before check-in', () => {
-    expect(pageSrc).toContain('selectedManualRegistrationId');
-    expect(pageSrc).toContain('disabled={isCheckingIn || Boolean(codeReveal) || !selectedManualRegistration}');
-    expect(pageSrc).toContain('Check In & Assign Random Code');
+  it('keeps Stage 1 reporting free of redundant manual lookup cards or separate absent buttons', () => {
+    expect(pageSrc).not.toContain('Manual Participant Lookup');
+    expect(pageSrc).not.toContain('Check In & Assign Random Code');
     expect(pageSrc).not.toContain('manualCodeInput');
     expect(pageSrc).not.toContain('manualCodeLetter:');
   });
@@ -56,8 +57,8 @@ describe('Green Room Fortune Wheel check-in reveal', () => {
     expect(revealSrc).toContain('Original Code Letter retained');
   });
 
-  it('locks the scanner while check-in/reveal is active to prevent duplicate scans', () => {
-    expect(pageSrc).toContain('isPaused={isCheckingIn || Boolean(codeReveal)}');
+  it('locks the scanner while Stage 1 QR reporting or reveal is active to prevent duplicate scans', () => {
+    expect(pageSrc).toContain('isPaused={isScanningQr || Boolean(codeReveal)}');
     expect(scannerSrc).toContain('scanLockedRef');
     expect(scannerSrc).toContain('isPausedRef.current');
     expect(scannerSrc).toContain('onScanSuccessRef.current(decodedText)');

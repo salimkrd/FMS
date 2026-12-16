@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { auth, db } from '@/lib/firebase/client';
 import { onAuthStateChanged } from 'firebase/auth';
-import { collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, query, where, getDocs, runTransaction, type CollectionReference, type DocumentReference, type Firestore, type DocumentData } from 'firebase/firestore';
+import { collection, doc, setDoc, updateDoc, deleteDoc, deleteField, onSnapshot, query, where, getDocs, runTransaction, type CollectionReference, type DocumentReference, type Firestore, type DocumentData } from 'firebase/firestore';
 import {
   mapStoredCategory,
   mapStoredCompetition,
@@ -2166,10 +2166,15 @@ export function FestProvider({
       }
     } else {
       const newId = 'cat-' + Date.now().toString(36) + '-' + Math.random().toString(36).substring(2, 6);
-      const isOpen = catData.participantEligibility === 'OPEN_TO_ALL';
+      const isOpen =
+        catData.participantEligibility === 'OPEN_TO_ALL' ||
+        catData.participantEligibility === 'OPEN_TO_SELECTED';
       newCat = {
         ...catData,
         id: newId,
+        ...(catData.participantEligibility === 'OPEN_TO_SELECTED'
+          ? { eligibleCategoryIds: catData.eligibleCategoryIds || [] }
+          : {}),
         chestNumberMode: isOpen ? 'AUTO' : (catData.chestNumberMode || 'AUTO'),
         ...(isOpen ? { chestNumberStart: undefined } : { chestNumberStart: catData.chestNumberStart || suggestNextChestNumberStart(categories) }),
         enrolledCount: 0,
@@ -2228,12 +2233,26 @@ export function FestProvider({
         rebalancedList = data.categories as Category[];
       }
     } else {
+      const cleanedUpdate: Partial<Category> = { ...updated };
+      if (
+        cleanedUpdate.participantEligibility &&
+        cleanedUpdate.participantEligibility !== 'OPEN_TO_SELECTED'
+      ) {
+        delete cleanedUpdate.eligibleCategoryIds;
+      }
       if (db) {
-        await updateDoc(festDoc(db, 'categories', id), sanitizeForFirestore(updated));
+        await updateDoc(festDoc(db, 'categories', id), sanitizeForFirestore(cleanedUpdate));
       }
       const counts = new Map<string, number>();
       participants.forEach(p => { if (p.categoryId) counts.set(p.categoryId, (counts.get(p.categoryId) || 0) + 1); });
-      const merged = categories.map(c => (c.id === id ? { ...c, ...updated } : c));
+      const merged = categories.map(c => {
+        if (c.id !== id) return c;
+        const nextCat = { ...c, ...cleanedUpdate };
+        if (nextCat.participantEligibility !== 'OPEN_TO_SELECTED') {
+          delete nextCat.eligibleCategoryIds;
+        }
+        return nextCat;
+      });
       const starts = rebalanceAutoCategoryChestStarts(merged, counts);
       rebalancedList = merged.map(c => ({ ...c, chestNumberStart: starts.get(c.id) }));
     }
@@ -2424,7 +2443,11 @@ export function FestProvider({
     }
 
     if (!isIsolatedDemoOrTest && db) {
-      await updateDoc(festDoc(db, 'competitions', id), sanitizeForFirestore(payload));
+      const firestorePayload: Record<string, unknown> = { ...sanitizeForFirestore(payload) };
+      if ('durationMinutes' in payload && payload.durationMinutes === undefined) {
+        firestorePayload.durationMinutes = deleteField();
+      }
+      await updateDoc(festDoc(db, 'competitions', id), firestorePayload);
     }
     setCompetitions(prev => prev.map(c => c.id === id ? { ...c, ...payload } : c));
   };

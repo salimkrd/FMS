@@ -47,6 +47,7 @@ export const FESTIVAL_COLLECTION_NAMES = [
   'judgeAssignments',
   'markEntries',
   'greenRoomAssignments',
+  'greenRoomReports',
   'greenRoomCounters',
   'competitionMarkingLocks',
   'results',

@@ -607,7 +607,7 @@ export function deriveSurfaceFromPrimary(primaryHex: string): string {
   return mixHexColors(primaryHex, '#07090F', 0.72);
 }
 
-function contrastTextColor(bgHex: string): string {
+export function contrastTextColor(bgHex: string): string {
   const [r, g, b] = parseHexRgb(bgHex, [27, 9, 11]);
   const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
   return lum > 0.58 ? '#1A080B' : '#FFF8EE';

@@ -1,6 +1,6 @@
 export type CategoryTier = 'SUB_JUNIOR' | 'JUNIOR' | 'SENIOR' | 'GENERAL';
 
-export type CategoryParticipantEligibility = 'CATEGORY_ONLY' | 'OPEN_TO_ALL';
+export type CategoryParticipantEligibility = 'CATEGORY_ONLY' | 'OPEN_TO_ALL' | 'OPEN_TO_SELECTED';
 
 export interface Category {
   id: string;
@@ -13,6 +13,8 @@ export interface Category {
   competitionsCount: number;
   status: 'ACTIVE' | 'INACTIVE';
   participantEligibility?: CategoryParticipantEligibility;
+  /** Target category IDs allowed when participantEligibility === 'OPEN_TO_SELECTED'. */
+  eligibleCategoryIds?: string[];
   /** Starting chest number for participants in this category (e.g. 1001, 2001, 3001). */
   chestNumberStart?: number;
   chestNumberMode?: 'AUTO' | 'MANUAL';
@@ -87,7 +89,7 @@ export interface Competition {
   scheduleStatus?: CompetitionScheduleStatus;
   date: string;
   timeSlot: string;
-  durationMinutes: number;
+  durationMinutes?: number;
   maxEntriesPerTeam: number;
   criteria: JudgingCriterion[];
 }
@@ -138,12 +140,15 @@ export interface Registration {
   registeredAt: string;
 }
 
+export type StageMode = 'STAGE' | 'OFF_STAGE' | 'BOTH';
+
 export interface Stage {
   id: string;
   code: string; // e.g. STG-01
   name: string;
   venue: string;
   capacity: number;
+  stageMode?: StageMode;
   managerName: string;
   managerPhone: string;
   audioVisualStatus: 'OPERATIONAL' | 'STANDBY' | 'MAINTENANCE';
@@ -898,6 +903,34 @@ export interface PublicThemeSettings {
 }
 
 export type GreenRoomContestantStatus = 'CHECKED_IN' | 'ON_STAGE' | 'COMPLETED' | 'ABSENT';
+
+export type GreenRoomReportingStatus = 'OPEN' | 'REPORTING_CLOSED' | 'CODES_ALLOCATED';
+
+export interface GreenRoomReport {
+  id: string; // `${competitionId}_${registrationId}`
+  competitionId: string;
+  competitionCode: string;
+  competitionName: string;
+  categoryId: string;
+  categoryName: string;
+  registrationId: string;
+  registrationCode: string;
+  participantId?: string;
+  participantName: string;
+  teamId: string;
+  teamCode: string;
+  teamName: string;
+  chestNumber: string;
+  type: CompetitionType;
+  reportedAt: string;
+  reportedBy: string;
+  reportedByRole: 'ADMIN' | 'GREEN_ROOM_STAFF';
+  reportMethod: 'QR_SCAN' | 'CHECKLIST' | 'LATE_ARRIVAL';
+  qrVerified?: boolean;
+  lateArrival?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface GreenRoomAssignment {
   id: string; // `${competitionId}_${registrationId}`

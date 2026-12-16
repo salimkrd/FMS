@@ -261,17 +261,32 @@ service cloud.firestore {
       allow update: if !isResetMaintenanceActive() && !isRegistrationLocked() && (
         request.resource.data.status == 'APPROVED' ||
         request.resource.data.status == resource.data.status ||
-        !('competitionId' in resource.data && resource.data.competitionId is string && exists(/databases/$(database)/documents/greenRoomAssignments/$(resource.data.competitionId + '_' + registrationId)))
+        (
+          !('competitionId' in resource.data && resource.data.competitionId is string && exists(/databases/$(database)/documents/greenRoomAssignments/$(resource.data.competitionId + '_' + registrationId))) &&
+          !('competitionId' in resource.data && resource.data.competitionId is string && exists(/databases/$(database)/documents/greenRoomReports/$(resource.data.competitionId + '_' + registrationId)))
+        )
       ) && (isAdmin() || (
         isSignedIn() && 
         isTeamManager(resource.data.teamId) && 
         request.resource.data.teamId == resource.data.teamId
       ));
       allow delete: if !isResetMaintenanceActive() && !isRegistrationLocked() && (
-        !('competitionId' in resource.data && resource.data.competitionId is string && exists(/databases/$(database)/documents/greenRoomAssignments/$(resource.data.competitionId + '_' + registrationId)))
+        !('competitionId' in resource.data && resource.data.competitionId is string && exists(/databases/$(database)/documents/greenRoomAssignments/$(resource.data.competitionId + '_' + registrationId))) &&
+        !('competitionId' in resource.data && resource.data.competitionId is string && exists(/databases/$(database)/documents/greenRoomReports/$(resource.data.competitionId + '_' + registrationId)))
       ) && (isAdmin() || (
         isSignedIn() && isTeamManager(resource.data.teamId)
       ));
+    }
+
+    // ==========================================
+    // GREEN ROOM REPORTS (STAGE 1 ATTENDANCE DESK)
+    // Read: Admin and Green Room Staff ONLY.
+    // Judges, Team Managers, and Public CANNOT read Stage 1 attendance.
+    // Client writes strictly prohibited; managed via server transactions.
+    // ==========================================
+    match /greenRoomReports/{reportId} {
+      allow read: if isAdminOrGreenRoomStaff();
+      allow write: if !isResetMaintenanceActive() && (false);
     }
 
     // ==========================================
@@ -455,17 +470,26 @@ service cloud.firestore {
         allow update: if !isResetMaintenanceActive() && !isFestivalRegistrationLocked(festivalId) && (
           request.resource.data.status == 'APPROVED' ||
           request.resource.data.status == resource.data.status ||
-          !('competitionId' in resource.data && resource.data.competitionId is string && exists(/databases/$(database)/documents/festivals/$(festivalId)/greenRoomAssignments/$(resource.data.competitionId + '_' + registrationId)))
+          (
+            !('competitionId' in resource.data && resource.data.competitionId is string && exists(/databases/$(database)/documents/festivals/$(festivalId)/greenRoomAssignments/$(resource.data.competitionId + '_' + registrationId))) &&
+            !('competitionId' in resource.data && resource.data.competitionId is string && exists(/databases/$(database)/documents/festivals/$(festivalId)/greenRoomReports/$(resource.data.competitionId + '_' + registrationId)))
+          )
         ) && (isFestivalAdmin(festivalId) || (
           isSignedIn() &&
           isFestivalTeamManager(festivalId, resource.data.teamId) &&
           request.resource.data.teamId == resource.data.teamId
         ));
         allow delete: if !isResetMaintenanceActive() && !isFestivalRegistrationLocked(festivalId) && (
-          !('competitionId' in resource.data && resource.data.competitionId is string && exists(/databases/$(database)/documents/festivals/$(festivalId)/greenRoomAssignments/$(resource.data.competitionId + '_' + registrationId)))
+          !('competitionId' in resource.data && resource.data.competitionId is string && exists(/databases/$(database)/documents/festivals/$(festivalId)/greenRoomAssignments/$(resource.data.competitionId + '_' + registrationId))) &&
+          !('competitionId' in resource.data && resource.data.competitionId is string && exists(/databases/$(database)/documents/festivals/$(festivalId)/greenRoomReports/$(resource.data.competitionId + '_' + registrationId)))
         ) && (isFestivalAdmin(festivalId) || (
           isSignedIn() && isFestivalTeamManager(festivalId, resource.data.teamId)
         ));
+      }
+
+      match /greenRoomReports/{reportId} {
+        allow read: if isFestivalAdminOrGreenRoom(festivalId);
+        allow write: if !isResetMaintenanceActive() && (false);
       }
 
       match /greenRoomAssignments/{assignmentId} {

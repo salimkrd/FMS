@@ -1,11 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { FieldValue } from 'firebase-admin/firestore';
 import { getAdminDb, syncWorkloadIdentityToken } from '@/lib/firebase/admin';
 import { getAdminFestivalCollection, getAdminFestivalDoc, resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import { AuthService } from '@/services/authService';
 import { handleApiError } from '@/lib/apiErrorHelper';
-import { resolveCategoryEligibilityPolicy, isParticipantEligibleForCategory } from '@/domain/eligibility';
+import {
+  resolveCategoryEligibilityPolicy,
+  isParticipantEligibleForCategory,
+  normalizeEligibleCategoryIds,
+  validateOpenToSelectedTargets,
+} from '@/domain/eligibility';
 import { rebalanceCategoriesInFirestore } from '@/lib/categoryChestSync';
-import { Category, Competition, Participant } from '@/types/fest';
+import { Category, CategoryParticipantEligibility, Competition, Participant } from '@/types/fest';
 
 class CategoryConflictError extends Error {
   conflicts: string[];
@@ -175,7 +181,9 @@ export async function PATCH(
         updateData.chestNumberMode = body.chestNumberMode;
       }
 
-      if (body.chestNumberStart !== undefined && body.participantEligibility !== 'OPEN_TO_ALL') {
+      const isNextOpenTier =
+        body.participantEligibility === 'OPEN_TO_ALL' || body.participantEligibility === 'OPEN_TO_SELECTED';
+      if (body.chestNumberStart !== undefined && !isNextOpenTier) {
         if (body.chestNumberStart === null || body.chestNumberStart === '') {
           updateData.chestNumberMode = 'AUTO';
         } else {
@@ -198,24 +206,74 @@ export async function PATCH(
         }
       }
 
-      if (body.participantEligibility !== undefined) {
-        if (body.participantEligibility !== 'CATEGORY_ONLY' && body.participantEligibility !== 'OPEN_TO_ALL') {
-          throw new Error('Validation Error: Participant eligibility must be CATEGORY_ONLY or OPEN_TO_ALL.');
+      const existingCategory = { id: catDoc.id, ...catDoc.data() } as Category;
+      const currentPolicy = resolveCategoryEligibilityPolicy(existingCategory);
+      const policyChanged = body.participantEligibility !== undefined;
+      const targetsChanged = body.eligibleCategoryIds !== undefined;
+
+      if (policyChanged || targetsChanged) {
+        if (
+          policyChanged &&
+          body.participantEligibility !== 'CATEGORY_ONLY' &&
+          body.participantEligibility !== 'OPEN_TO_ALL' &&
+          body.participantEligibility !== 'OPEN_TO_SELECTED'
+        ) {
+          throw new Error('Validation Error: Participant eligibility must be CATEGORY_ONLY, OPEN_TO_ALL, or OPEN_TO_SELECTED.');
         }
 
-        const newPolicy = body.participantEligibility as 'CATEGORY_ONLY' | 'OPEN_TO_ALL';
-        const existingCategory = { id: catDoc.id, ...catDoc.data() } as Category;
-        const currentPolicy = resolveCategoryEligibilityPolicy(existingCategory);
+        const newPolicy: CategoryParticipantEligibility = policyChanged
+          ? (body.participantEligibility as CategoryParticipantEligibility)
+          : currentPolicy;
 
-        // If switching from OPEN_TO_ALL to CATEGORY_ONLY, inspect all active registrations
-        if (currentPolicy === 'OPEN_TO_ALL' && newPolicy === 'CATEGORY_ONLY') {
+        const allCatsSnap = await transaction.get(getAdminFestivalCollection(db, scope, 'categories'));
+        const allCategories = allCatsSnap.docs.map(d => ({ id: d.id, ...d.data() } as Category));
+        const otherCategories = allCategories.filter(c => c.id !== id);
+
+        const targetValidation = validateOpenToSelectedTargets({
+          policy: newPolicy,
+          eligibleCategoryIds: targetsChanged ? body.eligibleCategoryIds : existingCategory.eligibleCategoryIds,
+          selfCategoryId: id,
+          allCategories: otherCategories,
+        });
+        if (!targetValidation.ok) {
+          throw new Error(targetValidation.error);
+        }
+
+        // If switching this category away from CATEGORY_ONLY, verify/clean any OPEN_TO_SELECTED categories referencing it.
+        const referencingCleanups: Array<{ ref: FirebaseFirestore.DocumentReference; nextIds: string[] }> = [];
+        if (newPolicy !== 'CATEGORY_ONLY') {
+          for (const other of otherCategories) {
+            if (resolveCategoryEligibilityPolicy(other) !== 'OPEN_TO_SELECTED') continue;
+            const currentIds = normalizeEligibleCategoryIds(other.eligibleCategoryIds, other.id);
+            if (!currentIds.includes(id)) continue;
+            const nextIds = currentIds.filter(targetId => targetId !== id);
+            if (nextIds.length === 0) {
+              throw new Error(
+                `Validation Error: Category "${other.name}" relies exclusively on "${existingCategory.name}". Update "${other.name}" before changing this category's policy.`
+              );
+            }
+            referencingCleanups.push({
+              ref: getAdminFestivalDoc(db, scope, 'categories', other.id),
+              nextIds,
+            });
+          }
+        }
+
+        // If policy narrowed or selected targets changed, verify active registrations remain eligible.
+        const simulatedCategory: Category = {
+          ...existingCategory,
+          participantEligibility: newPolicy,
+          eligibleCategoryIds: targetValidation.eligibleCategoryIds,
+        };
+        const updatedAllCategories = allCategories.map(c => (c.id === id ? simulatedCategory : c));
+
+        if (newPolicy !== 'OPEN_TO_ALL') {
           const compsSnap = await transaction.get(getAdminFestivalCollection(db, scope, 'competitions').where('categoryId', '==', id));
           if (!compsSnap.empty) {
             const comps = compsSnap.docs.map(d => ({ id: d.id, ...d.data() } as Competition));
             const compMap = new Map(comps.map(c => [c.id, c]));
             const compIds = comps.map(c => c.id);
 
-            // Fetch all registrations for these competitions inside the transaction
             const regSnaps = await Promise.all(
               compIds.map(cId => transaction.get(getAdminFestivalCollection(db, scope, 'registrations').where('competitionId', '==', cId)))
             );
@@ -227,13 +285,13 @@ export async function PATCH(
               });
 
             if (activeRegDocs.length > 0) {
-              // Collect all participants involved in active registrations
               const partIds = Array.from(new Set(activeRegDocs.flatMap(d => {
                 const data = d.data();
                 return [
                   data.participantId,
                   data.groupLeaderId,
-                  ...(Array.isArray(data.groupMembers) ? data.groupMembers : [])
+                  ...(Array.isArray(data.groupMembers) ? data.groupMembers : []),
+                  ...(Array.isArray(data.groupMemberIds) ? data.groupMemberIds : []),
                 ].filter(Boolean);
               })));
 
@@ -242,12 +300,6 @@ export async function PATCH(
               );
               const partMap = new Map(partSnaps.map(s => [s.id, { id: s.id, ...s.data() } as Participant]));
 
-              // Simulate the category with restricted CATEGORY_ONLY policy
-              const simulatedCategory: Category = {
-                ...existingCategory,
-                participantEligibility: 'CATEGORY_ONLY'
-              };
-
               const conflicts: string[] = [];
               for (const regDoc of activeRegDocs) {
                 const regData = regDoc.data();
@@ -255,13 +307,17 @@ export async function PATCH(
                 if (!comp) continue;
 
                 const regPartIds = regData.type === 'GROUP'
-                  ? Array.from(new Set([regData.groupLeaderId, ...(Array.isArray(regData.groupMembers) ? regData.groupMembers : [])].filter(Boolean)))
+                  ? Array.from(new Set([
+                      regData.groupLeaderId,
+                      ...(Array.isArray(regData.groupMembers) ? regData.groupMembers : []),
+                      ...(Array.isArray(regData.groupMemberIds) ? regData.groupMemberIds : []),
+                    ].filter(Boolean)))
                   : [regData.participantId].filter(Boolean);
 
                 for (const pId of regPartIds) {
                   const part = partMap.get(pId);
                   if (!part) continue;
-                  const isEligible = isParticipantEligibleForCategory(part, simulatedCategory);
+                  const isEligible = isParticipantEligibleForCategory(part, simulatedCategory, updatedAllCategories);
                   if (!isEligible) {
                     conflicts.push(
                       `${comp.code || 'CMP'} (${comp.name}) - ${part.name} [Participant Category: ${part.categoryName || 'Different'}]`
@@ -272,7 +328,7 @@ export async function PATCH(
 
               if (conflicts.length > 0) {
                 throw new CategoryConflictError(
-                  `Validation Error: Cannot change eligibility policy to Restricted. Incompatible active registrations exist in: ${conflicts.join('; ')}. Please resolve conflicting registrations first.`,
+                  `Validation Error: Cannot update eligibility policy. Incompatible active registrations exist in: ${conflicts.join('; ')}. Please resolve conflicting registrations first.`,
                   conflicts
                 );
               }
@@ -280,12 +336,32 @@ export async function PATCH(
           }
         }
 
+        for (const cleanup of referencingCleanups) {
+          transaction.update(cleanup.ref, {
+            eligibleCategoryIds: cleanup.nextIds,
+            updatedAt: updateData.updatedAt,
+          });
+        }
+
         updateData.participantEligibility = newPolicy;
+        if (newPolicy === 'OPEN_TO_SELECTED') {
+          updateData.eligibleCategoryIds = targetValidation.eligibleCategoryIds;
+          updateData.chestNumberMode = 'AUTO';
+        } else {
+          updateData.eligibleCategoryIds = FieldValue.delete();
+          if (newPolicy === 'OPEN_TO_ALL') {
+            updateData.chestNumberMode = 'AUTO';
+          }
+        }
       }
 
       transaction.update(catRef, updateData);
 
-      return { id, ...catDoc.data(), ...updateData };
+      const mergedResult: Record<string, unknown> = { id, ...catDoc.data(), ...updateData };
+      if (updateData.eligibleCategoryIds === FieldValue.delete()) {
+        delete mergedResult.eligibleCategoryIds;
+      }
+      return mergedResult;
     });
 
     const categories = await rebalanceCategoriesInFirestore(db, scope);
@@ -386,8 +462,35 @@ export async function DELETE(
       );
     }
 
+    // Dependency check 3: Check or clean up referencing OPEN_TO_SELECTED categories
+    const allCatsSnap = await getAdminFestivalCollection(db, scope, 'categories').get();
+    const referencingCleanups: Array<{ ref: FirebaseFirestore.DocumentReference; nextIds: string[] }> = [];
+    for (const doc of allCatsSnap.docs) {
+      if (doc.id === id) continue;
+      const cat = { id: doc.id, ...doc.data() } as Category;
+      if (resolveCategoryEligibilityPolicy(cat) !== 'OPEN_TO_SELECTED') continue;
+      const currentIds = normalizeEligibleCategoryIds(cat.eligibleCategoryIds, cat.id);
+      if (!currentIds.includes(id)) continue;
+      const nextIds = currentIds.filter(targetId => targetId !== id);
+      if (nextIds.length === 0) {
+        return NextResponse.json(
+          {
+            error: `Cannot delete category: "${cat.name}" relies exclusively on this category under "Open to Selected Categories". Update "${cat.name}" first.`,
+          },
+          { status: 400 }
+        );
+      }
+      referencingCleanups.push({ ref: doc.ref, nextIds });
+    }
+
     // Only delete after dependency checks pass
-    await catRef.delete();
+    const batch = db.batch();
+    const now = new Date().toISOString();
+    referencingCleanups.forEach(cleanup => {
+      batch.update(cleanup.ref, { eligibleCategoryIds: cleanup.nextIds, updatedAt: now });
+    });
+    batch.delete(catRef);
+    await batch.commit();
 
     return NextResponse.json({
       success: true,
