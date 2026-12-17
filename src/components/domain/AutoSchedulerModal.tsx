@@ -13,9 +13,11 @@ import {
   findCompetitionsMissingDuration,
   generateConflictFreeSchedule,
   normalizeStageMode,
+  type AutoScheduleTimeWindow,
+  type MissingDurationBehavior,
 } from '@/domain/autoScheduler';
 import type { CompetitionPerformanceMode, ScheduleSlot } from '@/types/fest';
-import { AlertTriangle, CalendarClock, CheckCircle2, Sparkles, Clock } from 'lucide-react';
+import { AlertTriangle, CalendarClock, CheckCircle2, Sparkles, Clock, Plus, Trash2, Search } from 'lucide-react';
 
 interface AutoSchedulerModalProps {
   isOpen: boolean;
@@ -32,8 +34,10 @@ export function AutoSchedulerModal({
 }: AutoSchedulerModalProps) {
   const {
     competitions,
+    categories,
     stages,
     registrations,
+    markEntries,
     schedules,
     scopedHeaders,
     addSchedule,
@@ -43,11 +47,23 @@ export function AutoSchedulerModal({
     process.env.NEXT_PUBLIC_DEMO_MODE === 'true' && !auth?.currentUser;
 
   const [date, setDate] = useState(defaultDate);
-  const [startTime, setStartTime] = useState('09:00');
-  const [endTime, setEndTime] = useState('12:00');
-  const [bufferMinutes, setBufferMinutes] = useState(0);
+  const [timeWindows, setTimeWindows] = useState<AutoScheduleTimeWindow[]>([
+    { startTime: '09:00', endTime: '12:00' },
+  ]);
+  const [stageBufferMinutes, setStageBufferMinutes] = useState(5);
+  const [participantBufferMinutes, setParticipantBufferMinutes] = useState(10);
   const [modeFilter, setModeFilter] = useState<'ALL' | CompetitionPerformanceMode>('ALL');
   const [replaceExisting, setReplaceExisting] = useState(false);
+
+  // Explicit scheduler rules
+  const [allowParallelAcrossStages, setAllowParallelAcrossStages] = useState(true);
+  const [avoidBackToBackSameCategory, setAvoidBackToBackSameCategory] = useState(false);
+  const [protectEmptyOpenCategoryOverlap, setProtectEmptyOpenCategoryOverlap] = useState(true);
+  const [avoidJudgeOverlap, setAvoidJudgeOverlap] = useState(true);
+
+  // Competition picker filters
+  const [compSearch, setCompSearch] = useState('');
+  const [compCategoryFilter, setCompCategoryFilter] = useState('ALL');
 
   const [selectedStageIds, setSelectedStageIds] = useState<string[]>(() =>
     stages.filter(s => s.audioVisualStatus !== 'MAINTENANCE').map(s => s.id)
@@ -58,7 +74,7 @@ export function AutoSchedulerModal({
   });
 
   const [durationOverrides, setDurationOverrides] = useState<Record<string, string>>({});
-  const [useFallbackDuration, setUseFallbackDuration] = useState(false);
+  const [missingDurationBehavior, setMissingDurationBehavior] = useState<MissingDurationBehavior>('WARN_SKIP');
   const [fallbackDurationMinutes, setFallbackDurationMinutes] = useState('60');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -72,11 +88,21 @@ export function AutoSchedulerModal({
   }, [stages, modeFilter]);
 
   const filteredCompetitions = useMemo(() => {
+    const term = compSearch.trim().toLowerCase();
     return competitions.filter(comp => {
-      if (modeFilter === 'ALL') return true;
-      return !comp.performanceMode || comp.performanceMode === modeFilter;
+      if (modeFilter !== 'ALL' && comp.performanceMode && comp.performanceMode !== modeFilter) {
+        return false;
+      }
+      if (compCategoryFilter !== 'ALL' && comp.categoryId !== compCategoryFilter) {
+        return false;
+      }
+      if (term) {
+        const hay = `${comp.code || ''} ${comp.name || ''} ${comp.categoryName || ''}`.toLowerCase();
+        if (!hay.includes(term)) return false;
+      }
+      return true;
     });
-  }, [competitions, modeFilter]);
+  }, [competitions, modeFilter, compCategoryFilter, compSearch]);
 
   const selectedStages = useMemo(
     () => stages.filter(s => selectedStageIds.includes(s.id)),
@@ -105,10 +131,10 @@ export function AutoSchedulerModal({
   );
 
   const resolvedFallback = useMemo(() => {
-    if (!useFallbackDuration) return undefined;
+    if (missingDurationBehavior !== 'USE_FALLBACK') return undefined;
     const parsed = Number(fallbackDurationMinutes);
     return Number.isFinite(parsed) && parsed >= 5 ? Math.round(parsed) : undefined;
-  }, [useFallbackDuration, fallbackDurationMinutes]);
+  }, [missingDurationBehavior, fallbackDurationMinutes]);
 
   const previewResult = useMemo(() => {
     if (!date || selectedStages.length === 0 || selectedCompetitions.length === 0) {
@@ -117,15 +143,22 @@ export function AutoSchedulerModal({
     try {
       return generateConflictFreeSchedule({
         date,
-        startTime,
-        endTime,
+        timeWindows,
         competitions: selectedCompetitions,
+        categories,
         stages: selectedStages,
         registrations,
+        judgeAssignments: markEntries,
         existingSchedules: schedules,
         durationOverrides: numericOverrides,
         fallbackDurationMinutes: resolvedFallback,
-        bufferMinutes,
+        missingDurationBehavior,
+        stageBufferMinutes,
+        participantBufferMinutes,
+        allowParallelAcrossStages,
+        avoidBackToBackSameCategory,
+        protectEmptyOpenCategoryOverlap,
+        avoidJudgeOverlap,
         replaceExistingForSelected: replaceExisting,
       });
     } catch (err) {
@@ -133,17 +166,40 @@ export function AutoSchedulerModal({
     }
   }, [
     date,
-    startTime,
-    endTime,
+    timeWindows,
     selectedCompetitions,
+    categories,
     selectedStages,
     registrations,
+    markEntries,
     schedules,
     numericOverrides,
     resolvedFallback,
-    bufferMinutes,
+    missingDurationBehavior,
+    stageBufferMinutes,
+    participantBufferMinutes,
+    allowParallelAcrossStages,
+    avoidBackToBackSameCategory,
+    protectEmptyOpenCategoryOverlap,
+    avoidJudgeOverlap,
     replaceExisting,
   ]);
+
+  const addTimeWindow = () => {
+    setTimeWindows(prev => {
+      const last = prev[prev.length - 1];
+      const nextStart = last?.endTime === '12:00' ? '14:00' : '14:00';
+      return [...prev, { startTime: nextStart, endTime: '17:00' }];
+    });
+  };
+
+  const updateTimeWindow = (index: number, field: keyof AutoScheduleTimeWindow, value: string) => {
+    setTimeWindows(prev => prev.map((win, idx) => (idx === index ? { ...win, [field]: value } : win)));
+  };
+
+  const removeTimeWindow = (index: number) => {
+    setTimeWindows(prev => (prev.length > 1 ? prev.filter((_, idx) => idx !== index) : prev));
+  };
 
   const toggleStage = (id: string) => {
     setSelectedStageIds(prev => (prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]));
@@ -170,10 +226,8 @@ export function AutoSchedulerModal({
       setError('Select at least one competition.');
       return;
     }
-    if (missingDurationList.length > 0 && !resolvedFallback) {
-      setError(
-        `Enter durationMinutes for ${missingDurationList.map(c => c.competitionName).join(', ')} or enable "Use default duration" below.`
-      );
+    if (missingDurationList.length > 0 && missingDurationBehavior === 'USE_FALLBACK' && !resolvedFallback) {
+      setError('Enter a valid fallback duration (at least 5 minutes) or switch Missing Duration Behavior to "Warn & Skip".');
       return;
     }
     if (previewResult && 'error' in previewResult) {
@@ -181,7 +235,7 @@ export function AutoSchedulerModal({
       return;
     }
     if (!previewResult || previewResult.slots.length === 0) {
-      setError('No conflict-free slots could be generated within the selected time window and stages.');
+      setError('No conflict-free slots could be generated within the selected time windows, durations, and stages.');
       return;
     }
 
@@ -226,13 +280,20 @@ export function AutoSchedulerModal({
         }),
         body: JSON.stringify({
           date,
-          startTime,
-          endTime,
+          startTime: timeWindows[0]?.startTime || '09:00',
+          endTime: timeWindows[0]?.endTime || '12:00',
+          timeWindows,
           stageIds: selectedStageIds,
           competitionIds: selectedCompetitionIds,
           durationOverrides: numericOverrides,
           fallbackDurationMinutes: resolvedFallback,
-          bufferMinutes,
+          missingDurationBehavior,
+          stageBufferMinutes,
+          participantBufferMinutes,
+          allowParallelAcrossStages,
+          avoidBackToBackSameCategory,
+          protectEmptyOpenCategoryOverlap,
+          avoidJudgeOverlap,
           replaceExistingForSelected: replaceExisting,
           dryRun: false,
         }),
@@ -284,7 +345,7 @@ export function AutoSchedulerModal({
               leftIcon={<Sparkles className="h-4 w-4" />}
               onClick={handleApplySchedule}
               isLoading={submitting}
-              disabled={submitting || !validPreview || validPreview.slots.length === 0 || (missingDurationList.length > 0 && !resolvedFallback)}
+              disabled={submitting || !validPreview || validPreview.slots.length === 0 || (missingDurationList.length > 0 && missingDurationBehavior === 'USE_FALLBACK' && !resolvedFallback)}
             >
               Generate &amp; Save ({validPreview?.slots.length || 0})
             </Button>
@@ -299,11 +360,9 @@ export function AutoSchedulerModal({
           </div>
         )}
 
-        {/* Day, Time Window, Mode & Buffer */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-5">
+        {/* Day, Buffers, Mode & Multiple Time Windows */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
           <Input label="Festival Date" type="date" value={date} onChange={e => setDate(e.target.value)} required />
-          <Input label="Window Start" type="time" value={startTime} onChange={e => setStartTime(e.target.value)} required />
-          <Input label="Window End" type="time" value={endTime} onChange={e => setEndTime(e.target.value)} required />
           <Select
             label="Mode Filter"
             value={modeFilter}
@@ -314,45 +373,168 @@ export function AutoSchedulerModal({
               { value: 'OFF_STAGE', label: 'Off-Stage Only' },
             ]}
           />
-          <Select
-            label="Gap Buffer"
-            value={String(bufferMinutes)}
-            onChange={e => setBufferMinutes(Number(e.target.value))}
-            options={[
-              { value: '0', label: '0 min (Back-to-back)' },
-              { value: '5', label: '5 min gap' },
-              { value: '10', label: '10 min gap' },
-              { value: '15', label: '15 min gap' },
-            ]}
+          <Input
+            label="Stage Buffer (min)"
+            type="number"
+            min={0}
+            max={120}
+            value={String(stageBufferMinutes)}
+            onChange={e => setStageBufferMinutes(Math.max(0, Number(e.target.value) || 0))}
+          />
+          <Input
+            label="Participant Buffer (min)"
+            type="number"
+            min={0}
+            max={120}
+            value={String(participantBufferMinutes)}
+            onChange={e => setParticipantBufferMinutes(Math.max(0, Number(e.target.value) || 0))}
           />
         </div>
 
-        <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={replaceExisting}
-            onChange={e => setReplaceExisting(e.target.checked)}
-            className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-          />
-          Replace existing SCHEDULED slots on {date} for the selected competitions (LIVE / COMPLETED slots are never altered)
-        </label>
+        {/* Multiple Time Windows */}
+        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold uppercase tracking-wide text-slate-700">
+              Time Windows on {date} ({timeWindows.length})
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              leftIcon={<Plus className="h-3.5 w-3.5" />}
+              onClick={addTimeWindow}
+            >
+              Add Time Window
+            </Button>
+          </div>
+          <div className="space-y-2">
+            {timeWindows.map((win, idx) => (
+              <div key={idx} className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto] items-end">
+                <Input
+                  label={`Window ${idx + 1} Start`}
+                  type="time"
+                  value={win.startTime}
+                  onChange={e => updateTimeWindow(idx, 'startTime', e.target.value)}
+                  required
+                />
+                <Input
+                  label={`Window ${idx + 1} End`}
+                  type="time"
+                  value={win.endTime}
+                  onChange={e => updateTimeWindow(idx, 'endTime', e.target.value)}
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => removeTimeWindow(idx)}
+                  disabled={timeWindows.length <= 1}
+                  aria-label={`Remove time window ${idx + 1}`}
+                  className="h-10 px-2.5 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-red-600 hover:border-red-200 disabled:opacity-40 cursor-pointer"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
 
-        {/* Non-blocking Missing Duration Warning */}
+        {/* Explicit Scheduling Rules */}
+        <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
+          <span className="text-xs font-bold uppercase tracking-wide text-slate-700 block">
+            Conflict &amp; Placement Rules
+          </span>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs text-slate-700">
+            <label className="inline-flex items-center gap-2 font-medium cursor-pointer">
+              <input
+                type="checkbox"
+                checked={allowParallelAcrossStages}
+                onChange={e => setAllowParallelAcrossStages(e.target.checked)}
+                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+              />
+              Allow parallel across stages
+            </label>
+            <label className="inline-flex items-center gap-2 font-medium cursor-pointer">
+              <input
+                type="checkbox"
+                checked={avoidBackToBackSameCategory}
+                onChange={e => setAvoidBackToBackSameCategory(e.target.checked)}
+                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+              />
+              Avoid back-to-back in same category
+            </label>
+            <label className="inline-flex items-center gap-2 font-medium cursor-pointer">
+              <input
+                type="checkbox"
+                checked={protectEmptyOpenCategoryOverlap}
+                onChange={e => setProtectEmptyOpenCategoryOverlap(e.target.checked)}
+                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+              />
+              Protect empty open-category overlap
+            </label>
+            <label className="inline-flex items-center gap-2 font-medium cursor-pointer">
+              <input
+                type="checkbox"
+                checked={avoidJudgeOverlap}
+                onChange={e => setAvoidJudgeOverlap(e.target.checked)}
+                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+              />
+              Avoid judge overlap
+            </label>
+            <label className="inline-flex items-center gap-2 font-medium cursor-pointer sm:col-span-2">
+              <input
+                type="checkbox"
+                checked={replaceExisting}
+                onChange={e => setReplaceExisting(e.target.checked)}
+                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+              />
+              Replace existing SCHEDULED slots on {date} for selected competitions (LIVE / COMPLETED preserved)
+            </label>
+          </div>
+        </div>
+
+        {/* Missing Duration Behavior & Inline Warning */}
         {missingDurationList.length > 0 && (
           <div
             role="status"
             data-testid="missing-duration-warning"
             className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 space-y-3"
           >
-            <div className="flex items-start gap-2.5">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-bold text-amber-950">
-                  {missingDurationList.length} selected competition{missingDurationList.length === 1 ? '' : 's'} lack durationMinutes
-                </p>
-                <p className="mt-0.5 text-[11px] leading-4 text-amber-900">
-                  Fill durations below or confirm a default duration before generating slots:
-                </p>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-amber-950">
+                    {missingDurationList.length} selected competition{missingDurationList.length === 1 ? '' : 's'} lack durationMinutes
+                  </p>
+                  <p className="mt-0.5 text-[11px] leading-4 text-amber-900">
+                    Choose Missing Duration Behavior or enter per-competition durations below:
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <select
+                  aria-label="Missing Duration Behavior"
+                  value={missingDurationBehavior}
+                  onChange={e => setMissingDurationBehavior(e.target.value as MissingDurationBehavior)}
+                  className="rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-amber-950 focus:border-blue-500 focus:outline-none"
+                >
+                  <option value="WARN_SKIP">Warn &amp; Skip</option>
+                  <option value="USE_FALLBACK">Use Fallback Duration</option>
+                </select>
+                {missingDurationBehavior === 'USE_FALLBACK' && (
+                  <div className="inline-flex items-center gap-1.5">
+                    <input
+                      type="number"
+                      min={5}
+                      max={720}
+                      aria-label="Fallback duration minutes"
+                      value={fallbackDurationMinutes}
+                      onChange={e => setFallbackDurationMinutes(e.target.value)}
+                      className="w-16 rounded-md border border-amber-300 bg-white px-2 py-1.5 text-xs font-semibold text-slate-900"
+                    />
+                    <span className="text-[11px] font-medium text-amber-900">min</span>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -374,28 +556,6 @@ export function AutoSchedulerModal({
                   />
                 </div>
               ))}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3 border-t border-amber-200 pt-2.5">
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-amber-950 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={useFallbackDuration}
-                  onChange={e => setUseFallbackDuration(e.target.checked)}
-                  className="rounded border-amber-400 text-amber-600 focus:ring-amber-500"
-                />
-                Use default duration for remaining competitions:
-              </label>
-              <input
-                type="number"
-                min={5}
-                max={720}
-                value={fallbackDurationMinutes}
-                onChange={e => setFallbackDurationMinutes(e.target.value)}
-                disabled={!useFallbackDuration}
-                className="w-20 rounded-md border border-amber-300 bg-white px-2 py-1 text-xs font-semibold text-slate-900 disabled:opacity-50"
-              />
-              <span className="text-[11px] text-amber-900">minutes</span>
             </div>
           </div>
         )}
@@ -473,16 +633,40 @@ export function AutoSchedulerModal({
                   type="button"
                   onClick={() =>
                     setSelectedCompetitionIds(
-                      selectedCompetitionIds.length === filteredCompetitions.length
-                        ? []
-                        : filteredCompetitions.map(c => c.id)
+                      filteredCompetitions.every(c => selectedCompetitionIds.includes(c.id))
+                        ? selectedCompetitionIds.filter(id => !filteredCompetitions.some(c => c.id === id))
+                        : Array.from(new Set([...selectedCompetitionIds, ...filteredCompetitions.map(c => c.id)]))
                     )
                   }
                   className="text-[11px] font-semibold text-blue-600 hover:underline cursor-pointer"
                 >
-                  {selectedCompetitionIds.length === filteredCompetitions.length ? 'Clear' : 'All'}
+                  {filteredCompetitions.length > 0 && filteredCompetitions.every(c => selectedCompetitionIds.includes(c.id)) ? 'Clear' : 'All'}
                 </button>
               </div>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="search"
+                  aria-label="Search competitions in auto scheduler"
+                  placeholder="Search code or name..."
+                  value={compSearch}
+                  onChange={e => setCompSearch(e.target.value)}
+                  className="h-8 w-full rounded-lg border border-slate-200 bg-white pl-8 pr-2.5 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+                />
+              </div>
+              <select
+                aria-label="Filter competitions by category in auto scheduler"
+                value={compCategoryFilter}
+                onChange={e => setCompCategoryFilter(e.target.value)}
+                className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 focus:border-blue-500 focus:outline-none"
+              >
+                <option value="ALL">All Categories</option>
+                {categories.map(cat => (
+                  <option key={cat.id} value={cat.id}>{cat.name}</option>
+                ))}
+              </select>
             </div>
             <div className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
               {filteredCompetitions.length === 0 ? (

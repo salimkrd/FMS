@@ -4,8 +4,13 @@ import { getAdminDb, syncWorkloadIdentityToken } from '@/lib/firebase/admin';
 import { getAdminFestivalCollection, getAdminFestivalDoc, resolveApiFestivalScope } from '@/lib/firebase/festivalApiScope';
 import { AuthService } from '@/services/authService';
 import { handleApiError } from '@/lib/apiErrorHelper';
-import { mapStoredCompetition, mapStoredSchedule, mapStoredStage } from '@/domain/festMappers';
-import { generateConflictFreeSchedule } from '@/domain/autoScheduler';
+import { mapStoredCategory, mapStoredCompetition, mapStoredSchedule, mapStoredStage } from '@/domain/festMappers';
+import {
+  generateConflictFreeSchedule,
+  type AutoScheduleJudgeAssignmentInput,
+  type AutoScheduleTimeWindow,
+  type MissingDurationBehavior,
+} from '@/domain/autoScheduler';
 import type { Registration } from '@/types/fest';
 
 export const runtime = 'nodejs';
@@ -48,6 +53,17 @@ export async function POST(req: NextRequest) {
     const date = typeof body.date === 'string' ? body.date.trim() : '';
     const startTime = typeof body.startTime === 'string' ? body.startTime.trim() : '';
     const endTime = typeof body.endTime === 'string' ? body.endTime.trim() : '';
+    const timeWindows: AutoScheduleTimeWindow[] | undefined = Array.isArray(body.timeWindows)
+      ? body.timeWindows
+          .map(item => {
+            if (!item || typeof item !== 'object') return null;
+            const r = item as Record<string, unknown>;
+            const s = typeof r.startTime === 'string' ? r.startTime.trim() : '';
+            const e = typeof r.endTime === 'string' ? r.endTime.trim() : '';
+            return s && e ? { startTime: s, endTime: e } : null;
+          })
+          .filter((item): item is AutoScheduleTimeWindow => item !== null)
+      : undefined;
     const stageIds = Array.isArray(body.stageIds)
       ? body.stageIds.map(v => String(v || '').trim()).filter(Boolean)
       : [];
@@ -55,6 +71,20 @@ export async function POST(req: NextRequest) {
       ? body.competitionIds.map(v => String(v || '').trim()).filter(Boolean)
       : [];
     const bufferMinutes = Number(body.bufferMinutes ?? 0);
+    const stageBufferMinutes =
+      body.stageBufferMinutes !== undefined && body.stageBufferMinutes !== null && body.stageBufferMinutes !== ''
+        ? Number(body.stageBufferMinutes)
+        : undefined;
+    const participantBufferMinutes =
+      body.participantBufferMinutes !== undefined && body.participantBufferMinutes !== null && body.participantBufferMinutes !== ''
+        ? Number(body.participantBufferMinutes)
+        : undefined;
+    const allowParallelAcrossStages = body.allowParallelAcrossStages !== false;
+    const avoidBackToBackSameCategory = Boolean(body.avoidBackToBackSameCategory);
+    const protectEmptyOpenCategoryOverlap = body.protectEmptyOpenCategoryOverlap !== false;
+    const avoidJudgeOverlap = body.avoidJudgeOverlap !== false;
+    const missingDurationBehavior: MissingDurationBehavior =
+      body.missingDurationBehavior === 'WARN_SKIP' ? 'WARN_SKIP' : 'USE_FALLBACK';
     const fallbackDurationMinutes =
       body.fallbackDurationMinutes !== undefined && body.fallbackDurationMinutes !== null && body.fallbackDurationMinutes !== ''
         ? Number(body.fallbackDurationMinutes)
@@ -80,15 +110,29 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Validation Error: Select at least one competition to schedule.' }, { status: 400 });
     }
 
-    const [compsSnap, stagesSnap, regsSnap] = await Promise.all([
+    const [compsSnap, stagesSnap, regsSnap, catsSnap, judgeAssignSnap] = await Promise.all([
       getAdminFestivalCollection(db, scope, 'competitions').get(),
       getAdminFestivalCollection(db, scope, 'stages').get(),
       getAdminFestivalCollection(db, scope, 'registrations').get(),
+      getAdminFestivalCollection(db, scope, 'categories').get(),
+      getAdminFestivalCollection(db, scope, 'judgeAssignments').get(),
     ]);
 
     const allCompetitions = compsSnap.docs.map(d => mapStoredCompetition(d.id, d.data()));
     const allStages = stagesSnap.docs.map(d => mapStoredStage(d.id, d.data()));
     const allRegistrations = regsSnap.docs.map(d => ({ id: d.id, ...(d.data() as Omit<Registration, 'id'>) }));
+    const allCategories = catsSnap.docs.map(d => mapStoredCategory(d.id, d.data()));
+    const allJudgeAssignments: AutoScheduleJudgeAssignmentInput[] = judgeAssignSnap.docs.map(d => {
+      const data = d.data() || {};
+      return {
+        competitionId: String(data.competitionId || ''),
+        judgeId: typeof data.judgeId === 'string' ? data.judgeId : undefined,
+        judgeName: typeof data.judgeName === 'string' ? data.judgeName : undefined,
+        judgePhone: typeof data.judgePhone === 'string' ? data.judgePhone : undefined,
+        revoked: data.revoked === true,
+        status: typeof data.status === 'string' ? data.status : undefined,
+      };
+    });
 
     const selectedStageSet = new Set(stageIds);
     const selectedCompSet = new Set(competitionIds);
@@ -109,13 +153,23 @@ export async function POST(req: NextRequest) {
         date,
         startTime,
         endTime,
+        timeWindows,
         competitions: selectedCompetitions,
+        categories: allCategories,
         stages: selectedStages,
         registrations: allRegistrations,
+        judgeAssignments: allJudgeAssignments,
         existingSchedules,
         durationOverrides,
         fallbackDurationMinutes,
+        missingDurationBehavior,
         bufferMinutes,
+        stageBufferMinutes,
+        participantBufferMinutes,
+        allowParallelAcrossStages,
+        avoidBackToBackSameCategory,
+        protectEmptyOpenCategoryOverlap,
+        avoidJudgeOverlap,
         replaceExistingForSelected,
       });
       return NextResponse.json({ success: true, dryRun: true, ...preview }, { status: 200 });
@@ -131,13 +185,23 @@ export async function POST(req: NextRequest) {
         date,
         startTime,
         endTime,
+        timeWindows,
         competitions: selectedCompetitions,
+        categories: allCategories,
         stages: selectedStages,
         registrations: allRegistrations,
+        judgeAssignments: allJudgeAssignments,
         existingSchedules,
         durationOverrides,
         fallbackDurationMinutes,
+        missingDurationBehavior,
         bufferMinutes,
+        stageBufferMinutes,
+        participantBufferMinutes,
+        allowParallelAcrossStages,
+        avoidBackToBackSameCategory,
+        protectEmptyOpenCategoryOverlap,
+        avoidJudgeOverlap,
         replaceExistingForSelected,
       });
 

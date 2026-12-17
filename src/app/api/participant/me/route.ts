@@ -93,14 +93,15 @@ export async function GET(req: NextRequest) {
       const contest = values?.competition || {};
       const published = values?.result;
       const rank = published?.ranks?.find((row: { registrationId?: string }) => row.registrationId === doc.id);
-      const soloResult = reg.type === 'SOLO' && rank;
+      const isGroupEvent = contest.type === 'GROUP' || reg.type === 'GROUP';
+      const soloResult = !isGroupEvent && rank;
       const scheduleStatus = contest.scheduleStatus === 'LIVE' || contest.scheduleStatus === 'COMPLETED' ? contest.scheduleStatus : 'SCHEDULED';
       const isCompleted = scheduleStatus === 'COMPLETED' || Boolean(rank);
       return {
         registrationId: doc.id,
         name: contest.name || reg.competitionName || '',
         code: contest.code || '',
-        type: reg.type === 'GROUP' ? 'GROUP' : 'SOLO',
+        type: isGroupEvent ? 'GROUP' : 'SOLO',
         mode: contest.performanceMode || null,
         // Timetable data is sourced exclusively from Schedule slots, never legacy Competition fields.
         date: [...new Set((values?.schedules || []).map(slot => String(slot.date || '')).filter(Boolean))].join(', '),
@@ -109,14 +110,14 @@ export async function GET(req: NextRequest) {
         scheduleStatus,
         codeLetter: isCompleted ? (codeLetterByRegId.get(doc.id) ?? null) : null,
         registrationStatus: reg.status,
-        groupName: reg.type === 'GROUP' ? reg.participantName : undefined,
+        groupName: isGroupEvent ? reg.participantName : undefined,
         published: !!rank,
         score: rank && Number.isFinite(rank.score) ? rank.score : null,
         grade: rank?.grade || null,
         position: rank?.rank ?? null,
         // Only individual SOLO results contribute to the participant's points.
         individualPoints: soloResult ? Number(rank.officialPoints ?? rank.totalEarnedPoints ?? (rank as { points?: unknown }).points ?? 0) : 0,
-        groupTeamPoints: reg.type === 'GROUP' && rank ? Number(rank.officialPoints ?? rank.totalEarnedPoints ?? (rank as { points?: unknown }).points ?? 0) : 0
+        groupTeamPoints: isGroupEvent && rank ? Number(rank.officialPoints ?? rank.totalEarnedPoints ?? (rank as { points?: unknown }).points ?? 0) : 0
       };
     });
     events.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));

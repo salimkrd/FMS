@@ -15,7 +15,9 @@ import {
   filterParticipantsForBulkIdExport,
   paginateIdCardsForA4,
   type BulkIdCardDensity,
+  type BulkIdCardSortOrder,
 } from '@/domain/bulkIdCardLayout';
+import { buildParticipantEventRegistrationCounts } from '@/domain/registrationCounts';
 import { ID_CARD_DIMENSIONS, ID_CARD_QR_OPTIONS, resolveIdCardPalette } from '@/domain/idCardDesign';
 import { buildIdCardSvg, extractIdCardData } from '@/domain/idCardSvg';
 import { loadPosterFonts } from '@/domain/posterFonts';
@@ -51,6 +53,7 @@ export function BulkIdCardsExportPanel({ onNotify }: BulkIdCardsExportPanelProps
     participantsSyncState,
     categories,
     teams,
+    registrations,
     theme,
     scopedHeaders,
   } = useFest();
@@ -59,9 +62,12 @@ export function BulkIdCardsExportPanel({ onNotify }: BulkIdCardsExportPanelProps
   const [teamFilter, setTeamFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const [density, setDensity] = useState<BulkIdCardDensity>('AUTO');
+  const [sortOrder, setSortOrder] = useState<BulkIdCardSortOrder>('CHEST');
+  const [showCropMarks, setShowCropMarks] = useState<boolean>(true);
   const [preparing, setPreparing] = useState(false);
   const [exportProgress, setExportProgress] = useState('');
   const [preparedCards, setPreparedCards] = useState<PreparedBulkCard[]>([]);
+  const [previewQrMap, setPreviewQrMap] = useState<Record<string, string>>({});
   const [printPending, setPrintPending] = useState(false);
 
   const enrollableCategories = useMemo(
@@ -77,13 +83,52 @@ export function BulkIdCardsExportPanel({ onNotify }: BulkIdCardsExportPanelProps
     return map;
   }, [participants]);
 
+  const registrationCountByParticipant = useMemo(
+    () => buildParticipantEventRegistrationCounts(registrations),
+    [registrations]
+  );
+
   const filteredParticipants = useMemo(
     () =>
       filterParticipantsForBulkIdExport(participants, selectedCategoryIds, {
         teamId: teamFilter,
         search,
+        sortOrder,
       }),
-    [participants, selectedCategoryIds, teamFilter, search]
+    [participants, selectedCategoryIds, teamFilter, search, sortOrder]
+  );
+
+  const firstPagePreview = useMemo(() => {
+    const firstSlice = paginateIdCardsForA4(filteredParticipants, density);
+    return {
+      layout: firstSlice.layout,
+      page: firstSlice.pages[0] || null,
+    };
+  }, [filteredParticipants, density]);
+
+  useEffect(() => {
+    const slots = firstPagePreview.page?.slots || [];
+    if (slots.length === 0) return;
+    let active = true;
+    Promise.all(
+      slots.map(async slot => {
+        const p = slot.item;
+        const uri = await QRCode.toDataURL(`PREVIEW:${p.id}:${p.bib || ''}`, {
+          ...ID_CARD_QR_OPTIONS,
+          color: { ...ID_CARD_QR_OPTIONS.color },
+        }).catch(() => '');
+        return [p.id, uri] as const;
+      })
+    ).then(entries => {
+      if (!active) return;
+      setPreviewQrMap(Object.fromEntries(entries.filter(([, u]) => Boolean(u))));
+    });
+    return () => { active = false; };
+  }, [firstPagePreview]);
+
+  const preparedQrByParticipantId = useMemo(
+    () => new Map(preparedCards.map(c => [c.participant.id, c.qrDataUri] as const)),
+    [preparedCards]
   );
 
   const gridSummary = useMemo(
@@ -302,23 +347,25 @@ export function BulkIdCardsExportPanel({ onNotify }: BulkIdCardsExportPanelProps
 
           doc.addImage(jpegData, 'JPEG', slot.xMm, slot.yMm, slot.widthMm, slot.heightMm, undefined, 'FAST');
 
-          // Crisp crop alignment marks around each card
-          doc.setDrawColor(148, 163, 184);
-          doc.setLineWidth(0.2);
-          doc.rect(slot.xMm, slot.yMm, slot.widthMm, slot.heightMm);
-          const tick = 2.2;
-          const x1 = slot.xMm;
-          const y1 = slot.yMm;
-          const x2 = slot.xMm + slot.widthMm;
-          const y2 = slot.yMm + slot.heightMm;
-          doc.line(x1 - tick, y1, x1 - 0.5, y1);
-          doc.line(x1, y1 - tick, x1, y1 - 0.5);
-          doc.line(x2 + 0.5, y1, x2 + tick, y1);
-          doc.line(x2, y1 - tick, x2, y1 - 0.5);
-          doc.line(x1 - tick, y2, x1 - 0.5, y2);
-          doc.line(x1, y2 + 0.5, x1, y2 + tick);
-          doc.line(x2 + 0.5, y2, x2 + tick, y2);
-          doc.line(x2, y2 + 0.5, x2, y2 + tick);
+          if (showCropMarks) {
+            // Crisp crop alignment marks around each card
+            doc.setDrawColor(148, 163, 184);
+            doc.setLineWidth(0.2);
+            doc.rect(slot.xMm, slot.yMm, slot.widthMm, slot.heightMm);
+            const tick = 2.2;
+            const x1 = slot.xMm;
+            const y1 = slot.yMm;
+            const x2 = slot.xMm + slot.widthMm;
+            const y2 = slot.yMm + slot.heightMm;
+            doc.line(x1 - tick, y1, x1 - 0.5, y1);
+            doc.line(x1, y1 - tick, x1, y1 - 0.5);
+            doc.line(x2 + 0.5, y1, x2 + tick, y1);
+            doc.line(x2, y1 - tick, x2, y1 - 0.5);
+            doc.line(x1 - tick, y2, x1 - 0.5, y2);
+            doc.line(x1, y2 + 0.5, x1, y2 + tick);
+            doc.line(x2 + 0.5, y2, x2 + tick, y2);
+            doc.line(x2, y2 + 0.5, x2, y2 + tick);
+          }
         }
       }
 
@@ -431,7 +478,7 @@ export function BulkIdCardsExportPanel({ onNotify }: BulkIdCardsExportPanelProps
           })}
         </div>
 
-        <div className="grid grid-cols-1 gap-3 border-t border-[#E1E7EF] pt-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 border-t border-[#E1E7EF] pt-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
             <input
@@ -452,6 +499,16 @@ export function BulkIdCardsExportPanel({ onNotify }: BulkIdCardsExportPanelProps
             ]}
           />
           <Select
+            aria-label="Sort Order"
+            value={sortOrder}
+            onChange={e => setSortOrder(e.target.value as BulkIdCardSortOrder)}
+            options={[
+              { value: 'CHEST', label: 'Sort: Chest Number' },
+              { value: 'NAME', label: 'Sort: Name (A–Z)' },
+              { value: 'TEAM', label: 'Sort: Team' },
+            ]}
+          />
+          <Select
             aria-label="A4 Grid Density"
             value={density}
             onChange={e => setDensity(e.target.value as BulkIdCardDensity)}
@@ -462,6 +519,21 @@ export function BulkIdCardsExportPanel({ onNotify }: BulkIdCardsExportPanelProps
               { value: 'COMPACT_9', label: 'Compact 9 / Portrait A4' },
             ]}
           />
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#334155] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={showCropMarks}
+              onChange={e => setShowCropMarks(e.target.checked)}
+              className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+            />
+            Show Crop Marks &amp; Cut Guidelines
+          </label>
+          <span className="text-[11px] text-[#64748B]">
+            Sorted by {sortOrder === 'CHEST' ? 'Chest Number' : sortOrder === 'NAME' ? 'Name' : 'Team'}
+          </span>
         </div>
 
         {/* Sheet Summary Bar */}
@@ -476,32 +548,68 @@ export function BulkIdCardsExportPanel({ onNotify }: BulkIdCardsExportPanelProps
         </div>
       </div>
 
-      {/* On-screen preview of matching participants (first 12) */}
+      {/* Visual First-Page A4 ID Card Sheet Preview */}
       <div className="rounded-xl border border-[#E1E7EF] bg-white overflow-hidden shadow-sm">
-        <div className="border-b border-[#E1E7EF] bg-[#F8FAFC] px-4 py-3 flex items-center justify-between">
+        <div className="border-b border-[#E1E7EF] bg-[#F8FAFC] px-4 py-3 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-xs font-bold uppercase tracking-wide text-[#475569]">
-            Batch Queue Preview ({Math.min(12, filteredParticipants.length)} of {filteredParticipants.length})
+            First-Page A4 Visual Preview ({firstPagePreview.page ? firstPagePreview.page.slots.length : 0} of {filteredParticipants.length} cards)
           </h3>
-          <span className="text-[11px] text-[#64748B]">Full batch exports on Print A4 / Download Bulk A4 PDF</span>
+          <span className="text-[11px] text-[#64748B]">
+            Server-signed QR passes issue on Print A4 / Download Bulk A4 PDF
+          </span>
         </div>
-        {filteredParticipants.length === 0 ? (
+        {!firstPagePreview.page ? (
           <div className="px-4 py-12 text-center text-xs text-[#64748B]">
             No participants found for the selected categories/filters.
           </div>
         ) : (
-          <div className="divide-y divide-[#E1E7EF]">
-            {filteredParticipants.slice(0, 12).map(p => (
-              <div key={p.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs">
-                <div className="min-w-0">
-                  <span className="font-mono font-bold text-blue-700 mr-2">{p.bib || '—'}</span>
-                  <span className="font-semibold text-[#111827]">{p.name}</span>
-                  <span className="ml-2 text-[#64748B]">· {p.categoryName}</span>
-                </div>
-                <span className="shrink-0 text-[11px] font-medium text-[#475569]">
-                  {p.teamName} ({p.teamCode})
-                </span>
-              </div>
-            ))}
+          <div className="bg-slate-100/80 p-4 sm:p-6 flex flex-col items-center gap-4">
+            <div
+              className="relative w-full bg-white shadow-md border border-slate-300 overflow-hidden"
+              style={{
+                maxWidth: firstPagePreview.layout.orientation === 'landscape' ? '760px' : '560px',
+                aspectRatio: `${firstPagePreview.layout.pageWidthMm} / ${firstPagePreview.layout.pageHeightMm}`,
+              }}
+              aria-label="Visual first-page A4 ID card sheet preview"
+            >
+              {firstPagePreview.page.slots.map(slot => {
+                const leftPct = (slot.xMm / firstPagePreview.layout.pageWidthMm) * 100;
+                const topPct = (slot.yMm / firstPagePreview.layout.pageHeightMm) * 100;
+                const widthPct = (slot.widthMm / firstPagePreview.layout.pageWidthMm) * 100;
+                const heightPct = (slot.heightMm / firstPagePreview.layout.pageHeightMm) * 100;
+                return (
+                  <div
+                    key={slot.item.id}
+                    style={{
+                      position: 'absolute',
+                      left: `${leftPct}%`,
+                      top: `${topPct}%`,
+                      width: `${widthPct}%`,
+                      height: `${heightPct}%`,
+                      border: showCropMarks ? '1px dashed #94A3B8' : '1px solid #E2E8F0',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <IdCardBadge
+                      participant={slot.item}
+                      festivalName={theme.festivalName}
+                      institutionName={theme.institutionName}
+                      festivalNameFont={theme.festivalNameFont}
+                      registeredCompetitionsCount={
+                        registrationCountByParticipant.get(slot.item.id) ??
+                        slot.item.registeredEventIds?.length ??
+                        0
+                      }
+                      qrDataUrl={
+                        preparedQrByParticipantId.get(slot.item.id) ||
+                        previewQrMap[slot.item.id]
+                      }
+                      theme={theme}
+                    />
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
       </div>
@@ -532,7 +640,7 @@ export function BulkIdCardsExportPanel({ onNotify }: BulkIdCardsExportPanelProps
                     top: `${slot.yMm}mm`,
                     width: `${slot.widthMm}mm`,
                     height: `${slot.heightMm}mm`,
-                    border: '0.25mm dashed #94A3B8',
+                    border: showCropMarks ? '0.25mm dashed #94A3B8' : 'none',
                     overflow: 'hidden',
                   }}
                 >

@@ -338,4 +338,44 @@ describe('Conflict-Free Auto Scheduler', () => {
     });
     expect(Array.from(written.keys()).some(k => k.startsWith('festivals/fest-1/schedules/'))).toBe(true);
   });
+
+  it('supports multiple time windows, separate stage/participant buffers, rule toggles, and Warn & Skip missing durations', () => {
+    const stg1 = makeStage('stg-1', 'Stage 1', 'STAGE');
+    const stg2 = makeStage('stg-2', 'Stage 2', 'STAGE');
+    const c1 = makeComp('c1', 'Junior Debate', 'cat-jr', 'Junior', { durationMinutes: 45 });
+    const c2 = makeComp('c2', 'Junior Essay', 'cat-jr', 'Junior', { durationMinutes: 45 });
+    const cNoDur = makeComp('c3', 'No Duration Item', 'cat-sr', 'Senior', { durationMinutes: undefined });
+
+    const res = generateConflictFreeSchedule({
+      date: '2026-12-20',
+      timeWindows: [
+        { startTime: '09:00', endTime: '09:50' },
+        { startTime: '14:00', endTime: '16:00' },
+      ],
+      competitions: [c1, c2, cNoDur],
+      stages: [stg1, stg2],
+      registrations: [makeSoloReg('r1', 'c1', 'p1'), makeSoloReg('r2', 'c2', 'p1')],
+      judgeAssignments: [
+        { competitionId: 'c1', judgeId: 'judge-1' },
+        { competitionId: 'c2', judgeId: 'judge-1' },
+      ],
+      existingSchedules: [],
+      stageBufferMinutes: 5,
+      participantBufferMinutes: 15,
+      allowParallelAcrossStages: false,
+      avoidBackToBackSameCategory: true,
+      protectEmptyOpenCategoryOverlap: true,
+      avoidJudgeOverlap: true,
+      missingDurationBehavior: 'WARN_SKIP',
+    });
+
+    // c1 fits in 09:00-09:45, c2 cannot fit before 09:50 due to participant/judge/parallel rules -> spills to 14:00!
+    // c3 is warned & skipped without blocking c1 & c2.
+    expect(res.slots).toHaveLength(2);
+    expect(res.unscheduled.map(u => `${u.competitionId}:${u.reason}`)).toEqual(['c3:MISSING_DURATION']);
+    const s1 = res.slots.find(s => s.competitionId === 'c1')!;
+    const s2 = res.slots.find(s => s.competitionId === 'c2')!;
+    expect(s1.startTime).toBe('09:00 AM');
+    expect(s2.startTime).toBe('02:00 PM');
+  });
 });

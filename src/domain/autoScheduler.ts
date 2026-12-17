@@ -1,22 +1,50 @@
 import type {
+  Category,
   Competition,
   Registration,
   ScheduleSlot,
   Stage,
   StageMode,
 } from '@/types/fest';
+import { resolveCategoryEligibilityPolicy } from '@/domain/eligibility';
+
+export interface AutoScheduleTimeWindow {
+  startTime: string; // HH:MM or hh:mm AM/PM
+  endTime: string;   // HH:MM or hh:mm AM/PM
+}
+
+export interface AutoScheduleJudgeAssignmentInput {
+  competitionId: string;
+  judgeId?: string;
+  judgeName?: string;
+  judgePhone?: string;
+  revoked?: boolean;
+  status?: string;
+}
+
+export type MissingDurationBehavior = 'WARN_SKIP' | 'USE_FALLBACK';
 
 export interface AutoScheduleInput {
   date: string;
-  startTime: string; // HH:MM or hh:mm AM/PM
-  endTime: string;   // HH:MM or hh:mm AM/PM
+  startTime?: string; // HH:MM or hh:mm AM/PM (legacy single-window support)
+  endTime?: string;   // HH:MM or hh:mm AM/PM (legacy single-window support)
+  timeWindows?: AutoScheduleTimeWindow[];
   competitions: Competition[];
+  categories?: Category[];
   stages: Stage[];
   registrations: Registration[];
+  judgeAssignments?: AutoScheduleJudgeAssignmentInput[];
   existingSchedules: ScheduleSlot[];
   durationOverrides?: Record<string, number>;
   fallbackDurationMinutes?: number;
+  missingDurationBehavior?: MissingDurationBehavior;
   bufferMinutes?: number;
+  stageBufferMinutes?: number;
+  participantBufferMinutes?: number;
+  allowParallelAcrossStages?: boolean;
+  avoidBackToBackSameCategory?: boolean;
+  protectEmptyOpenCategoryOverlap?: boolean;
+  avoidJudgeOverlap?: boolean;
   replaceExistingForSelected?: boolean;
 }
 
@@ -199,30 +227,146 @@ function addInterval(map: Map<string, BusyInterval[]>, key: string, interval: Bu
   }
 }
 
+interface NumericTimeWindow {
+  start: number;
+  end: number;
+  label: string;
+}
+
+function normalizeTimeWindows(
+  timeWindows?: AutoScheduleTimeWindow[],
+  startTime?: string,
+  endTime?: string
+): NumericTimeWindow[] {
+  const rawList: AutoScheduleTimeWindow[] =
+    Array.isArray(timeWindows) && timeWindows.length > 0
+      ? timeWindows
+      : startTime && endTime
+        ? [{ startTime, endTime }]
+        : [];
+
+  const parsed = rawList.map((w) => {
+    const start = parseScheduleTimeToMinutes(w.startTime);
+    const end = parseScheduleTimeToMinutes(w.endTime);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+      throw new Error('Validation Error: Each schedule time window must have an end time after its start time.');
+    }
+    return {
+      start,
+      end,
+      label: `${formatMinutesToStoredTime(start)}–${formatMinutesToStoredTime(end)}`,
+    };
+  });
+
+  if (parsed.length === 0) {
+    throw new Error('Validation Error: Add at least one valid schedule time window.');
+  }
+
+  return parsed.sort((a, b) => a.start - b.start || a.end - b.end);
+}
+
+function buildJudgeKeySetByCompetition(
+  judgeAssignments?: AutoScheduleJudgeAssignmentInput[]
+): Map<string, Set<string>> {
+  const map = new Map<string, Set<string>>();
+  if (!Array.isArray(judgeAssignments)) return map;
+
+  for (const item of judgeAssignments) {
+    const compId = String(item.competitionId || '').trim();
+    if (!compId) continue;
+    const status = String(item.status || '').trim().toUpperCase();
+    if (item.revoked === true || status === 'REVOKED' || status === 'EXPIRED') continue;
+    const judgeKey =
+      String(item.judgeId || '').trim() ||
+      String(item.judgePhone || '').trim() ||
+      String(item.judgeName || '').trim().toLowerCase();
+    if (!judgeKey) continue;
+    let set = map.get(compId);
+    if (!set) {
+      set = new Set<string>();
+      map.set(compId, set);
+    }
+    set.add(judgeKey);
+  }
+  return map;
+}
+
+function categoriesCanShareParticipantsWhenEmpty(
+  categoryIdA: string,
+  categoryIdB: string,
+  categoryById: Map<string, Category>
+): boolean {
+  const catA = categoryById.get(categoryIdA);
+  const catB = categoryById.get(categoryIdB);
+  if (!catA || !catB) return false;
+  const polA = resolveCategoryEligibilityPolicy(catA);
+  const polB = resolveCategoryEligibilityPolicy(catB);
+
+  const checkOpenToTarget = (openCat: Category, openPolicy: ReturnType<typeof resolveCategoryEligibilityPolicy>, otherCat: Category, otherPolicy: ReturnType<typeof resolveCategoryEligibilityPolicy>) => {
+    if (openPolicy === 'OPEN_TO_ALL') return true;
+    if (openPolicy === 'OPEN_TO_SELECTED') {
+      if (otherPolicy === 'OPEN_TO_ALL') return true;
+      if (otherPolicy === 'OPEN_TO_SELECTED') {
+        const setA = new Set(openCat.eligibleCategoryIds || []);
+        return (otherCat.eligibleCategoryIds || []).some(id => setA.has(id));
+      }
+      return (openCat.eligibleCategoryIds || []).includes(otherCat.id);
+    }
+    return false;
+  };
+
+  return (
+    checkOpenToTarget(catA, polA, catB, polB) ||
+    checkOpenToTarget(catB, polB, catA, polA)
+  );
+}
+
 export function generateConflictFreeSchedule(input: AutoScheduleInput): AutoScheduleResult {
   const {
     date,
     startTime,
     endTime,
+    timeWindows,
     competitions,
+    categories = [],
     stages,
     registrations,
+    judgeAssignments = [],
     existingSchedules,
     durationOverrides,
     fallbackDurationMinutes,
+    missingDurationBehavior = 'USE_FALLBACK',
     bufferMinutes = 0,
+    stageBufferMinutes,
+    participantBufferMinutes,
+    allowParallelAcrossStages = true,
+    avoidBackToBackSameCategory = false,
+    protectEmptyOpenCategoryOverlap = true,
+    avoidJudgeOverlap = true,
     replaceExistingForSelected = false,
   } = input;
 
   const warnings: string[] = [];
-  const windowStart = parseScheduleTimeToMinutes(startTime);
-  const windowEnd = parseScheduleTimeToMinutes(endTime);
-  if (!date || !Number.isFinite(windowStart) || !Number.isFinite(windowEnd) || windowEnd <= windowStart) {
-    throw new Error('Validation Error: Select a valid schedule date and time window (end time after start time).');
+  if (!date) {
+    throw new Error('Validation Error: Select a valid schedule date.');
   }
+  const windows = normalizeTimeWindows(timeWindows, startTime, endTime);
 
-  const safeBuffer = Number.isFinite(bufferMinutes) && bufferMinutes > 0 ? Math.round(bufferMinutes) : 0;
+  const legacyBuffer = Number.isFinite(bufferMinutes) && bufferMinutes > 0 ? Math.round(bufferMinutes) : 0;
+  const safeStageBuffer =
+    typeof stageBufferMinutes === 'number' && Number.isFinite(stageBufferMinutes) && stageBufferMinutes >= 0
+      ? Math.round(stageBufferMinutes)
+      : legacyBuffer;
+  const safeParticipantBuffer =
+    typeof participantBufferMinutes === 'number' && Number.isFinite(participantBufferMinutes) && participantBufferMinutes >= 0
+      ? Math.round(participantBufferMinutes)
+      : legacyBuffer;
+  const categoryCooldownMinutes = avoidBackToBackSameCategory
+    ? Math.max(15, safeParticipantBuffer, safeStageBuffer)
+    : 0;
+
   const validFallback =
+    missingDurationBehavior !== 'WARN_SKIP' &&
     typeof fallbackDurationMinutes === 'number' &&
     Number.isFinite(fallbackDurationMinutes) &&
     fallbackDurationMinutes > 0
@@ -238,6 +382,9 @@ export function generateConflictFreeSchedule(input: AutoScheduleInput): AutoSche
 
   const selectedCompIds = new Set(competitions.map(c => c.id));
   const participantsByComp = extractCompetitionParticipantIds(registrations);
+  const judgesByComp = buildJudgeKeySetByCompetition(judgeAssignments);
+  const categoryById = new Map(categories.map(c => [c.id, c] as const));
+  const compById = new Map(competitions.map(c => [c.id, c] as const));
 
   const replacedSlotIds: string[] = [];
   const fixedExistingOnDate: ScheduleSlot[] = [];
@@ -260,11 +407,16 @@ export function generateConflictFreeSchedule(input: AutoScheduleInput): AutoSche
   const stageBusy = new Map<string, BusyInterval[]>();
   const stageSlotCount = new Map<string, number>();
   const participantBusy = new Map<string, BusyInterval[]>();
+  const judgeBusy = new Map<string, BusyInterval[]>();
+  const categoryBusy = new Map<string, BusyInterval[]>();
+  const globalBusy: BusyInterval[] = [];
+  const openProtectionBusy: Array<{ categoryId: string; isOpenEmpty: boolean; start: number; end: number }> = [];
 
   for (const slot of fixedExistingOnDate) {
     const s = parseScheduleTimeToMinutes(slot.startTime);
     const e = parseScheduleTimeToMinutes(slot.endTime);
     if (!Number.isFinite(s) || !Number.isFinite(e) || e <= s) continue;
+    globalBusy.push({ start: s, end: e });
     if (slot.stageId) {
       addInterval(stageBusy, slot.stageId, { start: s, end: e });
       stageSlotCount.set(slot.stageId, (stageSlotCount.get(slot.stageId) || 0) + 1);
@@ -274,6 +426,25 @@ export function generateConflictFreeSchedule(input: AutoScheduleInput): AutoSche
       for (const pid of compParticipants) {
         addInterval(participantBusy, pid, { start: s, end: e });
       }
+    }
+    const compJudges = judgesByComp.get(slot.competitionId);
+    if (compJudges) {
+      for (const jid of compJudges) {
+        addInterval(judgeBusy, jid, { start: s, end: e });
+      }
+    }
+    const existingComp = compById.get(slot.competitionId);
+    if (existingComp?.categoryId) {
+      addInterval(categoryBusy, existingComp.categoryId, { start: s, end: e });
+      const cat = categoryById.get(existingComp.categoryId);
+      const isOpen = cat ? resolveCategoryEligibilityPolicy(cat) !== 'CATEGORY_ONLY' : false;
+      const isEmpty = !compParticipants || compParticipants.size === 0;
+      openProtectionBusy.push({
+        categoryId: existingComp.categoryId,
+        isOpenEmpty: isOpen && isEmpty,
+        start: s,
+        end: e,
+      });
     }
   }
 
@@ -359,28 +530,57 @@ export function generateConflictFreeSchedule(input: AutoScheduleInput): AutoSche
     }
 
     const compParticipants = participantsByComp.get(comp.id) || new Set<string>();
+    const compJudges = judgesByComp.get(comp.id) || new Set<string>();
+    const compCat = comp.categoryId ? categoryById.get(comp.categoryId) : undefined;
+    const compIsOpenEmpty =
+      Boolean(compCat && resolveCategoryEligibilityPolicy(compCat) !== 'CATEGORY_ONLY') &&
+      compParticipants.size === 0;
 
-    // Collect all candidate start times: windowStart plus ends (+ buffer) of relevant stages and participants
-    const candidateStartsSet = new Set<number>([windowStart]);
+    // Collect candidate start times across all configured windows
+    const candidateStartsSet = new Set<number>(windows.map(w => w.start));
+    const pushIfFitsAnyWindow = (minute: number) => {
+      if (windows.some(w => minute >= w.start && minute + resolvedDuration <= w.end)) {
+        candidateStartsSet.add(minute);
+      }
+    };
+
     for (const stage of compatibleStages) {
       for (const busy of stageBusy.get(stage.id) || []) {
-        const nextStart = busy.end + safeBuffer;
-        if (nextStart >= windowStart && nextStart + resolvedDuration <= windowEnd) {
-          candidateStartsSet.add(nextStart);
-        }
+        pushIfFitsAnyWindow(busy.end + safeStageBuffer);
       }
     }
     for (const pid of compParticipants) {
       for (const busy of participantBusy.get(pid) || []) {
-        const nextStart = busy.end;
-        if (nextStart >= windowStart && nextStart + resolvedDuration <= windowEnd) {
-          candidateStartsSet.add(nextStart);
+        pushIfFitsAnyWindow(busy.end + safeParticipantBuffer);
+      }
+    }
+    if (avoidJudgeOverlap) {
+      for (const jid of compJudges) {
+        for (const busy of judgeBusy.get(jid) || []) {
+          pushIfFitsAnyWindow(busy.end);
+        }
+      }
+    }
+    if (!allowParallelAcrossStages) {
+      for (const busy of globalBusy) {
+        pushIfFitsAnyWindow(busy.end + safeStageBuffer);
+      }
+    }
+    if (avoidBackToBackSameCategory && comp.categoryId) {
+      for (const busy of categoryBusy.get(comp.categoryId) || []) {
+        pushIfFitsAnyWindow(busy.end + categoryCooldownMinutes);
+      }
+    }
+    if (protectEmptyOpenCategoryOverlap && comp.categoryId) {
+      for (const item of openProtectionBusy) {
+        if ((compIsOpenEmpty || item.isOpenEmpty) && categoriesCanShareParticipantsWhenEmpty(comp.categoryId, item.categoryId, categoryById)) {
+          pushIfFitsAnyWindow(item.end + safeParticipantBuffer);
         }
       }
     }
 
     const candidateStarts = Array.from(candidateStartsSet)
-      .filter(s => s >= windowStart && s + resolvedDuration <= windowEnd)
+      .filter(s => windows.some(w => s >= w.start && s + resolvedDuration <= w.end))
       .sort((a, b) => a - b);
 
     let chosenStage: Stage | null = null;
@@ -389,27 +589,90 @@ export function generateConflictFreeSchedule(input: AutoScheduleInput): AutoSche
     for (const candidateStart of candidateStarts) {
       const candidateEnd = candidateStart + resolvedDuration;
 
-      // 1. Verify zero participant overlap across all registered solo & group members
+      // 0. If parallel stage scheduling is disabled, reject any global venue overlap
+      if (
+        !allowParallelAcrossStages &&
+        globalBusy.some(interval => intervalsOverlap(candidateStart, candidateEnd, interval.start, interval.end))
+      ) {
+        continue;
+      }
+
+      // 1. Verify zero participant overlap (with Participant Buffer) across solo & group members
       let hasParticipantConflict = false;
       for (const pid of compParticipants) {
         const pIntervals = participantBusy.get(pid);
         if (!pIntervals) continue;
-        if (pIntervals.some(interval => intervalsOverlap(candidateStart, candidateEnd, interval.start, interval.end))) {
+        if (
+          pIntervals.some(interval =>
+            intervalsOverlap(
+              candidateStart,
+              candidateEnd,
+              interval.start - safeParticipantBuffer,
+              interval.end + safeParticipantBuffer
+            )
+          )
+        ) {
           hasParticipantConflict = true;
           break;
         }
       }
       if (hasParticipantConflict) continue;
 
-      // 2. Pick a free compatible stage (preferring comp.stageId if explicitly assigned, else least loaded stage)
+      // 2. Verify zero judge overlap when enabled
+      if (avoidJudgeOverlap && compJudges.size > 0) {
+        let hasJudgeConflict = false;
+        for (const jid of compJudges) {
+          const jIntervals = judgeBusy.get(jid);
+          if (!jIntervals) continue;
+          if (jIntervals.some(interval => intervalsOverlap(candidateStart, candidateEnd, interval.start, interval.end))) {
+            hasJudgeConflict = true;
+            break;
+          }
+        }
+        if (hasJudgeConflict) continue;
+      }
+
+      // 3. Avoid same-category back-to-back / overlap when enabled
+      if (avoidBackToBackSameCategory && comp.categoryId) {
+        const cIntervals = categoryBusy.get(comp.categoryId) || [];
+        if (
+          cIntervals.some(interval =>
+            intervalsOverlap(
+              candidateStart,
+              candidateEnd,
+              interval.start - categoryCooldownMinutes,
+              interval.end + categoryCooldownMinutes
+            )
+          )
+        ) {
+          continue;
+        }
+      }
+
+      // 4. Protect empty OPEN_TO_ALL / OPEN_TO_SELECTED competitions from overlapping eligible category events
+      if (protectEmptyOpenCategoryOverlap && comp.categoryId) {
+        const hasOpenProtectionConflict = openProtectionBusy.some(item => {
+          if (!compIsOpenEmpty && !item.isOpenEmpty) return false;
+          if (!categoriesCanShareParticipantsWhenEmpty(comp.categoryId, item.categoryId, categoryById)) return false;
+          return intervalsOverlap(
+            candidateStart,
+            candidateEnd,
+            item.start - safeParticipantBuffer,
+            item.end + safeParticipantBuffer
+          );
+        });
+        if (hasOpenProtectionConflict) continue;
+      }
+
+      // 5. Pick a free compatible stage (using Stage Buffer; preferring comp.stageId if explicitly assigned)
       const freeStages = compatibleStages.filter(stage => {
         const sIntervals = stageBusy.get(stage.id) || [];
         return !sIntervals.some(interval =>
           intervalsOverlap(
             candidateStart,
             candidateEnd,
-            interval.start - safeBuffer,
-            interval.end + safeBuffer
+            interval.start - safeStageBuffer,
+            interval.end + safeStageBuffer
           )
         );
       });
@@ -434,16 +697,29 @@ export function generateConflictFreeSchedule(input: AutoScheduleInput): AutoSche
         competitionCode: comp.code || '',
         competitionName: comp.name || '',
         reason: 'TIME_WINDOW_OR_CONFLICT_EXHAUSTED',
-        detail: `Could not fit a ${resolvedDuration}-minute conflict-free slot within ${startTime}–${endTime}.`,
+        detail: `Could not fit a ${resolvedDuration}-minute conflict-free slot within ${windows.map(w => w.label).join(', ')}.`,
       });
       continue;
     }
 
     const chosenEnd = chosenStart + resolvedDuration;
+    globalBusy.push({ start: chosenStart, end: chosenEnd });
     addInterval(stageBusy, chosenStage.id, { start: chosenStart, end: chosenEnd });
     stageSlotCount.set(chosenStage.id, (stageSlotCount.get(chosenStage.id) || 0) + 1);
     for (const pid of compParticipants) {
       addInterval(participantBusy, pid, { start: chosenStart, end: chosenEnd });
+    }
+    for (const jid of compJudges) {
+      addInterval(judgeBusy, jid, { start: chosenStart, end: chosenEnd });
+    }
+    if (comp.categoryId) {
+      addInterval(categoryBusy, comp.categoryId, { start: chosenStart, end: chosenEnd });
+      openProtectionBusy.push({
+        categoryId: comp.categoryId,
+        isOpenEmpty: compIsOpenEmpty,
+        start: chosenStart,
+        end: chosenEnd,
+      });
     }
 
     slots.push({

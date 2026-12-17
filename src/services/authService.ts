@@ -61,6 +61,13 @@ export class AuthService {
     } catch (tokenErr: unknown) {
       const code = typeof tokenErr === 'object' && tokenErr !== null && 'code' in tokenErr ? String((tokenErr as { code: unknown }).code) : '';
       const message = tokenErr instanceof Error ? tokenErr.message : String(tokenErr);
+      if (
+        code === 'auth/id-token-revoked' ||
+        code === 'auth/id-token-expired' ||
+        code === 'auth/user-token-expired'
+      ) {
+        throw new Error(`Unauthorized: Authentication token has expired or been revoked (${code}).`);
+      }
       throw new Error(`Unauthorized: Invalid or malformed authentication token (${code || message}).`);
     }
 

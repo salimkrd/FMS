@@ -3,6 +3,8 @@ import type { Participant } from '@/types/fest';
 
 export type BulkIdCardDensity = 'AUTO' | 'EXACT_4' | 'LANDSCAPE_6' | 'COMPACT_9';
 
+export type BulkIdCardSortOrder = 'CHEST' | 'NAME' | 'TEAM';
+
 export interface A4IdCardGridLayout {
   density: Exclude<BulkIdCardDensity, 'AUTO'>;
   orientation: 'portrait' | 'landscape';
@@ -189,34 +191,59 @@ export function paginateIdCardsForA4<T>(
   return { layout, pages };
 }
 
+function compareBibs(a: Participant, b: Participant): number {
+  return String(a.bib || '').localeCompare(String(b.bib || ''), undefined, { numeric: true });
+}
+
+export function sortParticipantsForBulkIdExport(
+  participants: ReadonlyArray<Participant>,
+  sortOrder: BulkIdCardSortOrder = 'CHEST'
+): Participant[] {
+  return [...participants].sort((a, b) => {
+    if (sortOrder === 'NAME') {
+      return (
+        String(a.name || '').localeCompare(String(b.name || '')) ||
+        compareBibs(a, b)
+      );
+    }
+    if (sortOrder === 'TEAM') {
+      return (
+        String(a.teamName || '').localeCompare(String(b.teamName || '')) ||
+        compareBibs(a, b) ||
+        String(a.name || '').localeCompare(String(b.name || ''))
+      );
+    }
+    return (
+      String(a.categoryName || '').localeCompare(String(b.categoryName || '')) ||
+      compareBibs(a, b) ||
+      String(a.name || '').localeCompare(String(b.name || ''))
+    );
+  });
+}
+
 export function filterParticipantsForBulkIdExport(
   participants: ReadonlyArray<Participant>,
   selectedCategoryIds: ReadonlyArray<string>,
-  options?: { teamId?: string; search?: string }
+  options?: { teamId?: string; search?: string; sortOrder?: BulkIdCardSortOrder }
 ): Participant[] {
   const categorySet = new Set(selectedCategoryIds.map(id => id.trim()).filter(Boolean));
   const includeAllCategories = categorySet.size === 0 || categorySet.has('ALL');
   const teamFilter = options?.teamId?.trim() || 'ALL';
   const query = (options?.search || '').trim().toLowerCase();
 
-  return participants
-    .filter(p => {
-      if (!includeAllCategories && !categorySet.has(p.categoryId)) return false;
-      if (teamFilter !== 'ALL' && p.teamId !== teamFilter) return false;
-      if (query) {
-        const matches =
-          (p.name || '').toLowerCase().includes(query) ||
-          (p.bib || '').toLowerCase().includes(query) ||
-          (p.teamName || '').toLowerCase().includes(query) ||
-          (p.categoryName || '').toLowerCase().includes(query);
-        if (!matches) return false;
-      }
-      return true;
-    })
-    .sort(
-      (a, b) =>
-        String(a.categoryName || '').localeCompare(String(b.categoryName || '')) ||
-        String(a.bib || '').localeCompare(String(b.bib || ''), undefined, { numeric: true }) ||
-        String(a.name || '').localeCompare(String(b.name || ''))
-    );
+  const matching = participants.filter(p => {
+    if (!includeAllCategories && !categorySet.has(p.categoryId)) return false;
+    if (teamFilter !== 'ALL' && p.teamId !== teamFilter) return false;
+    if (query) {
+      const matches =
+        (p.name || '').toLowerCase().includes(query) ||
+        (p.bib || '').toLowerCase().includes(query) ||
+        (p.teamName || '').toLowerCase().includes(query) ||
+        (p.categoryName || '').toLowerCase().includes(query);
+      if (!matches) return false;
+    }
+    return true;
+  });
+
+  return sortParticipantsForBulkIdExport(matching, options?.sortOrder || 'CHEST');
 }

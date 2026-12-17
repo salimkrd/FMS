@@ -51,6 +51,9 @@ export default function GreenRoomPage() {
   const [judgeMarkingStarted, setJudgeMarkingStarted] = useState<boolean>(false);
   const [judgeLockReason, setJudgeLockReason] = useState<string>('');
   const [canProvisionStaff, setCanProvisionStaff] = useState(false);
+  const [authUid, setAuthUid] = useState<string>('');
+  const effectiveCompIdRef = useRef<string>('');
+  const serverCounterCompIdRef = useRef<string>('');
 
   // Two-stage desk state
   const [checklistSearch, setChecklistSearch] = useState<string>('');
@@ -112,9 +115,13 @@ export default function GreenRoomPage() {
     let active = true;
     const unsubscribe = onAuthStateChanged(auth, async user => {
       if (!user) {
-        if (active) setCanProvisionStaff(false);
+        if (active) {
+          setAuthUid('');
+          setCanProvisionStaff(false);
+        }
         return;
       }
+      if (active) setAuthUid(user.uid);
       try {
         const token = await user.getIdTokenResult();
         if (active) setCanProvisionStaff(token.claims.role === 'ADMIN' || token.claims.role === 'SUPER_ADMIN');
@@ -152,6 +159,40 @@ export default function GreenRoomPage() {
     return registrations.filter(r => r.competitionId === selectedCompetition.id && r.status === 'APPROVED');
   }, [registrations, selectedCompetition]);
 
+  useEffect(() => {
+    effectiveCompIdRef.current = effectiveCompId;
+  }, [effectiveCompId]);
+
+  const applyServerDeskPayload = useCallback((compId: string, data: Record<string, unknown>) => {
+    if (effectiveCompIdRef.current && effectiveCompIdRef.current !== compId) return;
+    serverCounterCompIdRef.current = compId;
+    if (typeof data.reportingStatus === 'string') {
+      setCounterState(prev => ({
+        ...(prev?.competitionId === compId ? prev : {}),
+        competitionId: compId,
+        reportingStatus: data.reportingStatus as GreenRoomReportingStatus,
+        ...(typeof data.reportedCount === 'number' ? { reportedCount: data.reportedCount } : {}),
+      }));
+    }
+    if (Array.isArray(data.reports)) {
+      const items = [...(data.reports as FirestoreGreenRoomReport[])];
+      items.sort((a, b) => a.reportedAt.localeCompare(b.reportedAt));
+      setReports(items);
+    }
+    if (Array.isArray(data.assignments)) {
+      const items = [...(data.assignments as FirestoreGreenRoomAssignment[])];
+      items.sort((a, b) => (a.codeIndex ?? 0) - (b.codeIndex ?? 0));
+      setRoster(items);
+      setLoadingRoster(false);
+    }
+    if ('judgeMarkingStarted' in data) {
+      setJudgeMarkingStarted(Boolean(data.judgeMarkingStarted));
+    }
+    if ('judgeLockReason' in data) {
+      setJudgeLockReason(typeof data.judgeLockReason === 'string' ? data.judgeLockReason : '');
+    }
+  }, []);
+
   // Realtime subscription to greenRoomAssignments, greenRoomReports, and greenRoomCounters
   useEffect(() => {
     if (!effectiveCompId || !db) return;
@@ -176,9 +217,7 @@ export default function GreenRoomPage() {
       },
       (error) => {
         console.warn('[GreenRoomPage] assignments onSnapshot error:', error);
-        setRoster([]);
         setLoadingRoster(false);
-        setFeedbackMessage({ type: 'error', text: `Could not load the Green Room lineup: ${error.message}` });
       }
     );
 
@@ -191,17 +230,20 @@ export default function GreenRoomPage() {
       },
       (error) => {
         console.warn('[GreenRoomPage] reports onSnapshot error:', error);
-        setReports([]);
       }
     );
 
     const unsubCounter = onSnapshot(
       counterDocRef,
       (snapshot) => {
-        setCounterState(snapshot.exists() ? (snapshot.data() as Partial<FirestoreGreenRoomCounter>) : null);
+        if (snapshot.exists()) {
+          setCounterState(snapshot.data() as Partial<FirestoreGreenRoomCounter>);
+        } else if (serverCounterCompIdRef.current !== effectiveCompId) {
+          setCounterState(null);
+        }
       },
       () => {
-        setCounterState(null);
+        // Keep server-hydrated counter state intact if client snapshot is blocked or offline.
       }
     );
 
@@ -210,7 +252,7 @@ export default function GreenRoomPage() {
       unsubReports();
       unsubCounter();
     };
-  }, [effectiveCompId, festCol]);
+  }, [effectiveCompId, festCol, authUid]);
 
   // Helper to get auth ID token
   const getIdToken = useCallback(async (): Promise<string> => {
@@ -224,20 +266,25 @@ export default function GreenRoomPage() {
       const token = await getIdToken();
       const res = await fetch(`/api/admin/green-room/report?competitionId=${encodeURIComponent(compId)}`, {
         headers: scopedHeaders({ Authorization: `Bearer ${token}` }),
+        cache: 'no-store',
       });
       if (!res.ok) return;
       const data = await res.json().catch(() => null);
       if (data && typeof data === 'object') {
-        setJudgeMarkingStarted(Boolean(data.judgeMarkingStarted));
-        setJudgeLockReason(typeof data.judgeLockReason === 'string' ? data.judgeLockReason : '');
+        applyServerDeskPayload(compId, data as Record<string, unknown>);
       }
     } catch {
       // Realtime listeners still maintain desk state cleanly.
     }
-  }, [getIdToken, scopedHeaders]);
+  }, [applyServerDeskPayload, getIdToken, scopedHeaders]);
 
   const selectCompetition = (compId: string) => {
+    serverCounterCompIdRef.current = '';
     setSelectedCompId(compId);
+    setCounterState(null);
+    setReports([]);
+    setRoster([]);
+    setLoadingRoster(true);
     setCompetitionSearch('');
     setCompetitionPickerOpen(false);
     setChecklistSearch('');
@@ -248,19 +295,19 @@ export default function GreenRoomPage() {
   };
 
   useEffect(() => {
-    if (!effectiveCompId || !auth?.currentUser) return;
+    if (!effectiveCompId || !authUid || !auth?.currentUser) return;
     let active = true;
     const loadDeskLockState = async () => {
       try {
         const token = await getIdToken();
         const res = await fetch(`/api/admin/green-room/report?competitionId=${encodeURIComponent(effectiveCompId)}`, {
           headers: scopedHeaders({ Authorization: `Bearer ${token}` }),
+          cache: 'no-store',
         });
         if (!res.ok || !active) return;
         const data = await res.json().catch(() => null);
         if (active && data && typeof data === 'object') {
-          setJudgeMarkingStarted(Boolean(data.judgeMarkingStarted));
-          setJudgeLockReason(typeof data.judgeLockReason === 'string' ? data.judgeLockReason : '');
+          applyServerDeskPayload(effectiveCompId, data as Record<string, unknown>);
         }
       } catch {
         // Realtime listeners still maintain desk state cleanly.
@@ -268,7 +315,7 @@ export default function GreenRoomPage() {
     };
     void loadDeskLockState();
     return () => { active = false; };
-  }, [effectiveCompId, getIdToken, scopedHeaders]);
+  }, [effectiveCompId, authUid, applyServerDeskPayload, getIdToken, scopedHeaders]);
 
   const registrationById = useMemo(
     () => new Map(currentCompRegistrations.map(registration => [registration.id, registration])),
@@ -340,10 +387,12 @@ export default function GreenRoomPage() {
       if (!res.ok) {
         throw new Error(data.error || 'Could not update Stage 1 reporting status.');
       }
+      applyServerDeskPayload(selectedCompetition.id, data as Record<string, unknown>);
       setFeedbackMessage({
         type: 'success',
         text: data.message || (data.reported ? 'Contestant marked Reported.' : 'Reporting mark removed.'),
       });
+      void refreshDeskState(selectedCompetition.id);
     } catch (err: unknown) {
       setFeedbackMessage({
         type: 'error',
@@ -374,6 +423,7 @@ export default function GreenRoomPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Could not lock reporting pool.');
+      applyServerDeskPayload(selectedCompetition.id, data as Record<string, unknown>);
       setFeedbackMessage({
         type: 'success',
         text: data.message || `Code Letter pool locked to ${data.poolRangeLabel}.`,
@@ -410,6 +460,7 @@ export default function GreenRoomPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Batch Code Letter allocation failed.');
+      applyServerDeskPayload(selectedCompetition.id, data as Record<string, unknown>);
       setFeedbackMessage({
         type: 'success',
         text: data.message || 'Code Letters shuffled and assigned cleanly.',
@@ -450,6 +501,7 @@ export default function GreenRoomPage() {
       if (!res.ok) throw new Error(data.error || 'Spin Wheel allocation failed.');
 
       const assignment = data.assignment as FirestoreGreenRoomAssignment;
+      applyServerDeskPayload(selectedCompetition.id, data as Record<string, unknown>);
       setSelectedAssignmentForSlip(assignment);
       setCodeReveal({
         assignment,
@@ -488,6 +540,7 @@ export default function GreenRoomPage() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Could not admit late arrival.');
 
+      applyServerDeskPayload(selectedCompetition.id, data as Record<string, unknown>);
       setLateArrivalModalOpen(false);
       setLateArrivalRegId('');
       setLateArrivalSearch('');
@@ -528,6 +581,7 @@ export default function GreenRoomPage() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Could not reopen Stage 1 reporting.');
 
+      applyServerDeskPayload(selectedCompetition.id, { ...data, assignments: [] } as Record<string, unknown>);
       setReopenReportingModalOpen(false);
       setFeedbackMessage({
         type: 'success',
@@ -1135,7 +1189,7 @@ export default function GreenRoomPage() {
                   variant="outline"
                   size="sm"
                   leftIcon={<UserPlus className="h-4 w-4" />}
-                  disabled={judgeMarkingStarted || unreportedRegistrations.length === 0}
+                  disabled={judgeMarkingStarted}
                   onClick={() => {
                     setLateArrivalRegId('');
                     setLateArrivalSearch('');

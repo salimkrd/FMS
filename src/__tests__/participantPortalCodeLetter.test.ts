@@ -187,6 +187,8 @@ describe('Participant Portal Completed Competition Code Letter', () => {
     expect(completedEv.codeLetter).toBe('C');
     expect(publishedEv.codeLetter).toBe('A');
     expect(liveEv.codeLetter).toBeNull();
+    expect(publishedEv.individualPoints).toBe(11);
+    expect(json.summary.individualPoints).toBe(11);
 
     // Never reads greenRoomAssignments for LIVE/SCHEDULED unpublished competitions
     expect(readLog).toContain('greenRoomAssignments/comp-completed_reg-completed');

@@ -25,14 +25,16 @@ export function handleApiError(err: unknown): NextResponse {
     lower.includes('missing or invalid authentication token') ||
     lower.includes('invalid or malformed authentication token') ||
     lower.includes('token has expired') ||
+    lower.includes('been revoked') ||
     lower.includes('token verification failed') ||
     lower.includes('auth/argument-error') ||
     lower.includes('auth/id-token-expired') ||
+    lower.includes('auth/id-token-revoked') ||
     lower.includes('auth/invalid-id-token') ||
     lower.includes('auth/user-token-expired')
   ) {
-    const cleanError = lower.includes('expired')
-      ? 'Unauthorized: Authentication token has expired. Please sign in again.'
+    const cleanError = (lower.includes('expired') || lower.includes('revoked'))
+      ? 'Unauthorized: Authentication token has expired or been revoked. Please sign out and sign back in.'
       : 'Unauthorized: Invalid or malformed authentication token.';
     return NextResponse.json({ error: cleanError }, { status: 401 });
   }

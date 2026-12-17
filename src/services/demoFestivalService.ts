@@ -396,13 +396,13 @@ export class DemoFestivalService {
     ];
 
     const competitions = [
-      { id: 'demo-comp-elocution', code: 'SR-01', name: 'English Elocution', categoryId: 'cat-sen', categoryName: 'Senior', type: 'SOLO', performanceMode: 'STAGE', status: 'PUBLISHED', stageId: 'demo-stage-1', stageName: 'Main Auditorium', date: todayDate, timeSlot: '09:30 AM', scheduleStatus: 'COMPLETED', entriesCount: 4, maxEntriesPerTeam: 2, criteria: rubricCriteria },
-      { id: 'demo-comp-poetry', code: 'JR-02', name: 'Malayalam Poetry Recitation', categoryId: 'cat-jun', categoryName: 'Junior', type: 'SOLO', performanceMode: 'STAGE', status: 'PUBLISHED', stageId: 'demo-stage-2', stageName: 'Literary Pavilion', date: todayDate, timeSlot: '11:00 AM', scheduleStatus: 'COMPLETED', entriesCount: 3, maxEntriesPerTeam: 2, criteria: rubricCriteria },
-      { id: 'demo-comp-duff', code: 'GN-01', name: 'Duff Muttu (Group)', categoryId: 'cat-gen', categoryName: 'General', type: 'GROUP', performanceMode: 'STAGE', groupSize: 6, status: 'PUBLISHED', stageId: 'demo-stage-1', stageName: 'Main Auditorium', date: todayDate, timeSlot: '02:00 PM', scheduleStatus: 'COMPLETED', entriesCount: 3, maxEntriesPerTeam: 1, criteria: rubricCriteria },
+      { id: 'demo-comp-elocution', code: 'SR-01', name: 'English Elocution', categoryId: 'cat-sen', categoryName: 'Senior', type: 'SOLO', performanceMode: 'STAGE', status: 'PUBLISHED', stageId: 'demo-stage-1', stageName: 'Main Auditorium', date: todayDate, timeSlot: '09:30 AM', scheduleStatus: 'COMPLETED', entriesCount: 1, maxEntriesPerTeam: 2, criteria: rubricCriteria },
+      { id: 'demo-comp-poetry', code: 'JR-02', name: 'Malayalam Poetry Recitation', categoryId: 'cat-jun', categoryName: 'Junior', type: 'SOLO', performanceMode: 'STAGE', status: 'PUBLISHED', stageId: 'demo-stage-2', stageName: 'Literary Pavilion', date: todayDate, timeSlot: '11:00 AM', scheduleStatus: 'COMPLETED', entriesCount: 0, maxEntriesPerTeam: 2, criteria: rubricCriteria },
+      { id: 'demo-comp-duff', code: 'GN-01', name: 'Duff Muttu (Group)', categoryId: 'cat-gen', categoryName: 'General', type: 'GROUP', performanceMode: 'STAGE', groupSize: 6, status: 'PUBLISHED', stageId: 'demo-stage-1', stageName: 'Main Auditorium', date: todayDate, timeSlot: '02:00 PM', scheduleStatus: 'COMPLETED', entriesCount: 0, maxEntriesPerTeam: 1, criteria: rubricCriteria },
       { id: DEMO_JUDGE_COMPETITION_ID, code: 'SR-04', name: 'Short Story Writing', categoryId: 'cat-sen', categoryName: 'Senior', type: 'SOLO', performanceMode: 'OFF_STAGE', status: 'IN_PROGRESS', stageId: 'demo-stage-2', stageName: 'Literary Pavilion', date: todayDate, timeSlot: '03:30 PM', scheduleStatus: 'LIVE', entriesCount: 4, maxEntriesPerTeam: 2, criteria: rubricCriteria },
-      { id: 'demo-comp-mappilapattu', code: 'GN-03', name: 'Mappilapattu Solo', categoryId: 'cat-gen', categoryName: 'General', type: 'SOLO', performanceMode: 'STAGE', status: 'SCHEDULED', stageId: 'demo-stage-3', stageName: 'Open Amphitheatre', date: todayDate, timeSlot: '05:00 PM', scheduleStatus: 'SCHEDULED', entriesCount: 3, maxEntriesPerTeam: 2, criteria: rubricCriteria },
-      { id: 'demo-comp-essay', code: 'SR-05', name: 'Arabic Essay Composition', categoryId: 'cat-sen', categoryName: 'Senior', type: 'SOLO', performanceMode: 'OFF_STAGE', status: 'SCHEDULED', stageId: 'demo-stage-2', stageName: 'Literary Pavilion', date: tomorrowDate, timeSlot: '10:00 AM', scheduleStatus: 'SCHEDULED', entriesCount: 1, maxEntriesPerTeam: 2, criteria: rubricCriteria },
-      { id: 'demo-comp-quiz', code: 'SR-06', name: 'Cultural Heritage Quiz', categoryId: 'cat-sen', categoryName: 'Senior', type: 'GROUP', performanceMode: 'STAGE', groupSize: 2, status: 'SCHEDULED', stageId: 'demo-stage-1', stageName: 'Main Auditorium', date: tomorrowDate, timeSlot: '11:30 AM', scheduleStatus: 'SCHEDULED', entriesCount: 1, maxEntriesPerTeam: 1, criteria: rubricCriteria },
+      { id: 'demo-comp-mappilapattu', code: 'GN-03', name: 'Mappilapattu Solo', categoryId: 'cat-gen', categoryName: 'General', type: 'SOLO', performanceMode: 'STAGE', status: 'SCHEDULED', stageId: 'demo-stage-3', stageName: 'Open Amphitheatre', date: todayDate, timeSlot: '05:00 PM', scheduleStatus: 'SCHEDULED', entriesCount: 0, maxEntriesPerTeam: 2, criteria: rubricCriteria },
+      { id: 'demo-comp-essay', code: 'SR-05', name: 'Arabic Essay Composition', categoryId: 'cat-sen', categoryName: 'Senior', type: 'SOLO', performanceMode: 'OFF_STAGE', status: 'SCHEDULED', stageId: 'demo-stage-2', stageName: 'Literary Pavilion', date: tomorrowDate, timeSlot: '10:00 AM', scheduleStatus: 'SCHEDULED', entriesCount: 0, maxEntriesPerTeam: 2, criteria: rubricCriteria },
+      { id: 'demo-comp-quiz', code: 'SR-06', name: 'Cultural Heritage Quiz', categoryId: 'cat-sen', categoryName: 'Senior', type: 'GROUP', performanceMode: 'STAGE', groupSize: 2, status: 'SCHEDULED', stageId: 'demo-stage-1', stageName: 'Main Auditorium', date: tomorrowDate, timeSlot: '11:30 AM', scheduleStatus: 'SCHEDULED', entriesCount: 0, maxEntriesPerTeam: 1, criteria: rubricCriteria },
     ];
 
     const results = [
@@ -568,6 +568,7 @@ export class DemoFestivalService {
     for (const reg of storyRegistrations) {
       batch.set(db.doc(getFestivalDocPath(scope, 'registrations', reg.id)), {
         id: reg.id,
+        type: 'SOLO',
         participantId: reg.participantId,
         participantName: reg.participantName,
         chestNumber: reg.chestNumber,
@@ -585,6 +586,31 @@ export class DemoFestivalService {
       });
 
       const grId = `${reg.competitionId}_${reg.id}`;
+      batch.set(db.doc(getFestivalDocPath(scope, 'greenRoomReports', grId)), {
+        id: grId,
+        competitionId: reg.competitionId,
+        competitionCode: 'SR-04',
+        competitionName: reg.competitionName,
+        categoryId: reg.categoryId,
+        categoryName: reg.categoryName,
+        stageId: 'demo-stage-2',
+        stageName: 'Literary Pavilion',
+        registrationId: reg.id,
+        registrationCode: reg.id,
+        participantId: reg.participantId,
+        participantName: reg.participantName,
+        teamId: reg.teamId,
+        teamCode: reg.teamCode,
+        teamName: reg.teamName,
+        chestNumber: reg.chestNumber,
+        type: 'SOLO',
+        reportedAt: now,
+        reportedBy: adminUid,
+        reportedByRole: 'ADMIN',
+        reportMethod: 'CHECKLIST',
+        createdAt: now,
+        updatedAt: now,
+      });
       batch.set(db.doc(getFestivalDocPath(scope, 'greenRoomAssignments', grId)), {
         id: grId,
         competitionId: reg.competitionId,
@@ -614,9 +640,22 @@ export class DemoFestivalService {
       });
     }
 
+    batch.set(db.doc(getFestivalDocPath(scope, 'greenRoomCounters', DEMO_JUDGE_COMPETITION_ID)), {
+      competitionId: DEMO_JUDGE_COMPETITION_ID,
+      reportingStatus: 'CODES_ALLOCATED',
+      reportedCount: storyRegistrations.length,
+      assignedCodes: storyRegistrations.map(r => r.codeLetter),
+      totalCheckedIn: storyRegistrations.length,
+      lastAssignedCode: storyRegistrations[storyRegistrations.length - 1]?.codeLetter || 'D',
+      reportingClosedAt: now,
+      codesAllocatedAt: now,
+      updatedAt: now,
+    });
+
     // Seed published competition registrations too so participant portal shows full history for #1001.
     batch.set(db.doc(getFestivalDocPath(scope, 'registrations', 'reg-eloc-1')), {
       id: 'reg-eloc-1',
+      type: 'SOLO',
       participantId: DEMO_PARTICIPANT_ID,
       participantName: DEMO_PARTICIPANT_NAME,
       chestNumber: DEMO_PARTICIPANT_CHEST,

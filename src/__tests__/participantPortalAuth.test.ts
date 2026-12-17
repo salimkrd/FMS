@@ -157,4 +157,15 @@ describe('Participant Portal Bib + DOB session protections', () => {
     await expect(loginParticipant(loginRequest(), '1042', '2010-05-12'))
       .rejects.toThrow(/secret is not configured/i);
   });
+
+  it('authenticates participants stored with or without a leading # on Chest Number (e.g. demo 1001)', async () => {
+    documents.set('participants/part-demo-1001', {
+      id: 'part-demo-1001',
+      name: 'Amina Rahman',
+      dob: '2006-05-15',
+      bib: '1001',
+    });
+    expect((await loginParticipant(loginRequest(), '#1001', '2006-05-15')).ok).toBe(true);
+    expect((await loginParticipant(loginRequest(), '1001', '2006-05-15')).ok).toBe(true);
+  });
 });

@@ -764,6 +764,36 @@ export function FestProvider({
     [festivalScope]
   );
 
+  const fetchWithFreshStaffToken = useCallback(
+    async (
+      user: NonNullable<NonNullable<typeof auth>['currentUser']>,
+      url: string,
+      init: RequestInit = {}
+    ): Promise<Response> => {
+      const send = async (forceRefresh: boolean) => {
+        const token = await user.getIdToken(forceRefresh);
+        const existingHeaders =
+          init.headers && !(init.headers instanceof Headers) && !Array.isArray(init.headers)
+            ? (init.headers as Record<string, string>)
+            : {};
+        return fetch(url, {
+          ...init,
+          headers: scopedHeaders({
+            ...existingHeaders,
+            Authorization: `Bearer ${token}`,
+          }),
+        });
+      };
+
+      const res = await send(false);
+      if (res.status === 401) {
+        return send(true);
+      }
+      return res;
+    },
+    [scopedHeaders]
+  );
+
   const isProduction = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
   const isEmulator = !isProduction && process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === 'true';
   const isDemoMode = !isProduction && process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
@@ -790,7 +820,7 @@ export function FestProvider({
         return;
       }
       try {
-        let tokenResult = await user.getIdTokenResult();
+        let tokenResult = await user.getIdTokenResult(isEmulator);
         if (!tokenResult.claims.role) {
           tokenResult = await user.getIdTokenResult(true);
         }
@@ -1359,11 +1389,13 @@ export function FestProvider({
       const currentGeneration = generation;
       const currentRevision = posterRevision.current;
       try {
-        const token = isAdmin && auth?.currentUser ? await auth.currentUser.getIdToken() : null;
-        const response = await fetch(isAdmin ? '/api/posters?view=admin' : '/api/posters', {
-          cache: isAdmin ? 'no-store' : 'default',
-          headers: scopedHeaders(token ? { Authorization: `Bearer ${token}` } : {}),
-        });
+        const staffUser = isAdmin ? auth?.currentUser : null;
+        const response = staffUser
+          ? await fetchWithFreshStaffToken(staffUser, '/api/posters?view=admin', { cache: 'no-store' })
+          : await fetch('/api/posters', {
+              cache: 'default',
+              headers: scopedHeaders({}),
+            });
         if (!response.ok) throw new Error('Could not refresh saved posters.');
         const data = await response.json() as { posters: Array<PosterMediaRecord | ReleasedPoster> };
         if (stopped || generation !== currentGeneration || currentRevision !== posterRevision.current) return;
@@ -1646,10 +1678,8 @@ export function FestProvider({
       if (!force && Date.now() - lastSyncAt < 30_000) return;
       syncInFlight = true;
       try {
-        const idToken = await user.getIdToken();
-        const response = await fetch('/api/admin/schedule/sync', {
+        const response = await fetchWithFreshStaffToken(user, '/api/admin/schedule/sync', {
           method: 'POST',
-          headers: scopedHeaders({ Authorization: `Bearer ${idToken}` }),
           cache: 'no-store'
         });
         lastSyncAt = Date.now();
@@ -2815,22 +2845,23 @@ export function FestProvider({
       if (!user) throw new Error('Unauthorized: Sign in before registering for a competition.');
       if (!regData.teamId) throw new Error('Validation Error: Registration team is required.');
 
-      const response = await fetch(`/api/team/${encodeURIComponent(regData.teamId)}/registrations`, {
-        method: 'POST',
-        headers: scopedHeaders({
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${await user.getIdToken()}`
-        }),
-        body: JSON.stringify({
-          competitionId: regData.competitionId,
-          participantId: regData.participantId,
-          participantIds: regData.participantIds,
-          groupLeaderId: regData.groupLeaderId,
-          groupLeaderIds: regData.groupLeaderIds,
-          groupMemberIds: regData.groupMemberIds,
-          groupMembers: regData.groupMembers
-        })
-      });
+      const response = await fetchWithFreshStaffToken(
+        user,
+        `/api/team/${encodeURIComponent(regData.teamId)}/registrations`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            competitionId: regData.competitionId,
+            participantId: regData.participantId,
+            participantIds: regData.participantIds,
+            groupLeaderId: regData.groupLeaderId,
+            groupLeaderIds: regData.groupLeaderIds,
+            groupMemberIds: regData.groupMemberIds,
+            groupMembers: regData.groupMembers
+          })
+        }
+      );
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || 'Could not register for the competition.');
       newRegistrations = Array.isArray(payload.registrations)
@@ -2931,15 +2962,15 @@ export function FestProvider({
     let prevStatus: string | undefined = existingReg?.status;
 
     if (!isIsolatedDemoOrTest && auth?.currentUser) {
-      const token = await auth.currentUser.getIdToken();
-      const res = await fetch(`/api/registrations/${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        headers: scopedHeaders({
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        }),
-        body: JSON.stringify({ status })
-      });
+      const res = await fetchWithFreshStaffToken(
+        auth.currentUser,
+        `/api/registrations/${encodeURIComponent(id)}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status })
+        }
+      );
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;
         competitionId?: string;

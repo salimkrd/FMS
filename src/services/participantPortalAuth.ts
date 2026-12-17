@@ -244,19 +244,31 @@ export async function loginParticipant(request: NextRequest, bibInput: unknown, 
 
   const db = getAdminDb();
   if (!db) throw new Error('Participant service unavailable.');
-  const matches = await getAdminFestivalCollection(db, scope, 'participants').where('bib', '==', bib).limit(2).get();
-  // Fail closed on duplicate Bib numbers. Never pick the first arbitrarily,
+  const participantsCol = getAdminFestivalCollection(db, scope, 'participants');
+  const plainBib = bib.replace(/^#/, '');
+  const [prefixedMatches, plainMatches] = await Promise.all([
+    participantsCol.where('bib', '==', bib).limit(2).get(),
+    plainBib && plainBib !== bib
+      ? participantsCol.where('bib', '==', plainBib).limit(2).get()
+      : Promise.resolve(null),
+  ]);
+  const docsById = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
+  prefixedMatches.docs.forEach(doc => docsById.set(doc.id, doc));
+  plainMatches?.docs.forEach(doc => docsById.set(doc.id, doc));
+
+  // Fail closed on missing or duplicate Bib numbers. Never pick the first arbitrarily,
   // including when two participants have the same date of birth.
-  if (matches.size !== 1) {
+  if (docsById.size !== 1) {
     return { ok: false as const, limited: false };
   }
-  const participantDoc = matches.docs[0];
+  const participantDoc = Array.from(docsById.values())[0];
   const participantId = participantDoc.id;
   const record = participantDoc.data();
+  const storedDob = normalizeDob(String(record.dob || '').trim());
   if (!/^part-[a-zA-Z0-9_-]{1,100}$/.test(participantId) ||
       record.portalDisabled === true ||
-      !normalizeDob(String(record.dob || '')) ||
-      record.dob !== birthDate) {
+      !storedDob ||
+      storedDob !== birthDate) {
     return { ok: false as const, limited: false };
   }
 

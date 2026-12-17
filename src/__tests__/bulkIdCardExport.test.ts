@@ -117,6 +117,16 @@ describe('Bulk A4 ID Card Print, PDF Layout & Signed QR API', () => {
 
     const all = filterParticipantsForBulkIdExport(list, []);
     expect(all).toHaveLength(4);
+
+    const byName = filterParticipantsForBulkIdExport(list, [], { sortOrder: 'NAME' });
+    expect(byName.map(p => p.name)).toEqual(['Student p-1', 'Student p-2', 'Student p-3', 'Student p-4']);
+
+    const customList = [
+      { ...makeParticipant('a', '#2001', 'cat-jr', 'Junior'), name: 'Zaid', teamName: 'Alpha' },
+      { ...makeParticipant('b', '#1001', 'cat-sj', 'Sub Junior'), name: 'Amina', teamName: 'Zenith' },
+    ];
+    expect(filterParticipantsForBulkIdExport(customList, [], { sortOrder: 'NAME' }).map(p => p.id)).toEqual(['b', 'a']);
+    expect(filterParticipantsForBulkIdExport(customList, [], { sortOrder: 'TEAM' }).map(p => p.id)).toEqual(['a', 'b']);
   });
 
   it('issues scoped server-signed QR payloads compatible with Green Room verification', async () => {
