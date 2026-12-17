@@ -443,4 +443,46 @@ describe('Two-Stage Green Room Workflow', () => {
       })
     ).rejects.toThrow(/Lock Error/i);
   });
+
+  it('treats pre-migration competitions with existing greenRoomAssignments and no counter status as Stage 2 CODES_ALLOCATED', async () => {
+    const seed = buildTenContestantsSeed();
+    seed[`festivals/${FEST_ID}/greenRoomAssignments/${COMP_ID}_reg-1`] = {
+      id: `${COMP_ID}_reg-1`,
+      competitionId: COMP_ID,
+      registrationId: 'reg-1',
+      participantId: 'part-1',
+      participantName: 'Contestant 1',
+      teamId: 'team-a',
+      teamCode: 'TA',
+      teamName: 'Team Alpha',
+      chestNumber: '3001',
+      type: 'SOLO',
+      groupMembers: [],
+      groupMemberIds: [],
+      codeLetter: 'A',
+      codeIndex: 0,
+      status: 'CHECKED_IN',
+      checkedInAt: '2026-12-17T00:00:00.000Z',
+    };
+    const { db } = createInMemoryFirestore(seed);
+    mockGetAdminDb.mockReturnValue(db);
+
+    const state = await GreenRoomService.getTwoStageDeskState({
+      competitionId: COMP_ID,
+      operatorIdToken: 'token',
+      scope: SCOPE,
+    });
+    expect(state.reportingStatus).toBe('CODES_ALLOCATED');
+    expect(state.reportedCount).toBe(1);
+    expect(state.assignments).toHaveLength(1);
+
+    const late = await GreenRoomService.admitLateArrivalAndAssignNextCode({
+      competitionId: COMP_ID,
+      participantIdentifier: 'reg-2',
+      operatorIdToken: 'token',
+      scope: SCOPE,
+    });
+    expect(late.assignment.codeLetter).toBe('B');
+    expect(late.reportedCount).toBe(2);
+  });
 });

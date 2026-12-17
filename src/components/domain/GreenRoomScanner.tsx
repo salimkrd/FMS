@@ -13,7 +13,7 @@ interface GreenRoomScannerProps {
 interface Html5QrcodeInstance {
   isScanning: boolean;
   start: (
-    cameraConfig: MediaTrackConstraints,
+    cameraConfig: string | MediaTrackConstraints,
     configuration: {
       fps: number;
       qrbox: number | { width: number; height: number } | ((w: number, h: number) => { width: number; height: number });
@@ -128,21 +128,49 @@ export const GreenRoomScanner: React.FC<GreenRoomScannerProps> = ({
         // Frame parse error (ignored during continuous scanning)
       };
 
-      try {
-        await html5QrCode.start(
-          { facingMode: desiredFacingMode, width: { ideal: 1280 }, height: { ideal: 720 } },
-          scanConfig,
-          onFrameSuccess,
-          onFrameIgnored
-        );
-      } catch {
-        // Fallback if camera rejects explicit HD dimensions
-        await html5QrCode.start(
-          { facingMode: desiredFacingMode },
-          scanConfig,
-          onFrameSuccess,
-          onFrameIgnored
-        );
+      const startWithTarget = async (target: string | MediaTrackConstraints) =>
+        html5QrCode.start(target, scanConfig, onFrameSuccess, onFrameIgnored);
+
+      let started = false;
+      let lastErr: unknown = null;
+      const oppositeMode = desiredFacingMode === 'environment' ? 'user' : 'environment';
+
+      for (const candidate of [
+        { facingMode: desiredFacingMode },
+        { facingMode: oppositeMode },
+      ] as MediaTrackConstraints[]) {
+        try {
+          await startWithTarget(candidate);
+          started = true;
+          break;
+        } catch (attemptErr) {
+          lastErr = attemptErr;
+          if (html5QrCode.isScanning) {
+            await html5QrCode.stop().catch(() => {});
+          }
+        }
+      }
+
+      if (!started) {
+        const cameras = await Html5Qrcode.getCameras().catch(() => []);
+        if (cameras.length > 0) {
+          const preferredCamera =
+            cameras.find(cam =>
+              desiredFacingMode === 'environment'
+                ? /back|rear|environment/i.test(cam.label || '')
+                : /front|user|face|webcam|integrated/i.test(cam.label || '')
+            ) || cameras[0];
+          try {
+            await startWithTarget(preferredCamera.id);
+            started = true;
+          } catch (deviceErr) {
+            lastErr = deviceErr;
+          }
+        }
+      }
+
+      if (!started) {
+        throw lastErr || new Error('Camera unavailable.');
       }
 
       setCameraActive(true);
@@ -153,9 +181,11 @@ export const GreenRoomScanner: React.FC<GreenRoomScannerProps> = ({
       if (msg.includes('NotAllowedError') || msg.includes('Permission denied')) {
         setErrorMessage('Camera access denied. Please enable camera permissions in your browser settings.');
       } else if (msg.includes('NotFoundError') || msg.includes('DevicesNotFoundError')) {
-        setErrorMessage('No camera device detected on this system. You can upload a QR image or use manual search.');
+        setErrorMessage('No camera device detected on this system. You can upload a QR image below.');
+      } else if (msg.includes('NotReadableError') || msg.includes('TrackStartError')) {
+        setErrorMessage('Camera is busy in another tab or application. Close other camera apps and retry, or upload a QR image below.');
       } else {
-        setErrorMessage('Could not open camera stream. Try toggling camera or uploading a photo.');
+        setErrorMessage('Could not open camera stream. Check browser camera permission or upload a QR photo below.');
       }
     }
   };

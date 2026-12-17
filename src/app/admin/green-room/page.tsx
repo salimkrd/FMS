@@ -797,6 +797,9 @@ export default function GreenRoomPage() {
       const targetPool = Math.max(Number(counterState?.reportedCount || 0), validReports.length);
       return targetPool > 0 && validRoster.length >= targetPool ? 'CODES_ALLOCATED' : 'REPORTING_CLOSED';
     }
+    if (!raw && validRoster.length > 0) {
+      return 'CODES_ALLOCATED';
+    }
     return 'OPEN';
   }, [counterState, validReports.length, validRoster.length]);
 

@@ -567,6 +567,13 @@ function buildEffectiveDeskStatus(
     return { reportingStatus: effectiveStatus, reportedCount: lockedCount };
   }
 
+  // Legacy/pre-migration competitions that already hold Green Room Code Letters
+  // without a two-stage counter status belong in Stage 2 rather than reverting to Stage 1.
+  if (!rawStatus && liveAssignedCount > 0) {
+    const lockedCount = Math.max(liveReportedCount, liveAssignedCount);
+    return { reportingStatus: 'CODES_ALLOCATED', reportedCount: lockedCount };
+  }
+
   return {
     reportingStatus: 'OPEN',
     reportedCount: Math.max(liveReportedCount, liveAssignedCount),
@@ -1996,7 +2003,11 @@ export class GreenRoomService {
       }
 
       const counterData = counterDoc.exists ? (counterDoc.data() as Partial<FirestoreGreenRoomCounter>) : undefined;
-      if (counterData?.reportingStatus !== 'REPORTING_CLOSED' && counterData?.reportingStatus !== 'CODES_ALLOCATED') {
+      const isStage2Active =
+        counterData?.reportingStatus === 'REPORTING_CLOSED' ||
+        counterData?.reportingStatus === 'CODES_ALLOCATED' ||
+        (!counterData?.reportingStatus && assignmentsSnap.docs.length > 0);
+      if (!isStage2Active) {
         throw new Error('Conflict Error: Stage 1 reporting is still OPEN. Mark this contestant Reported on the checklist directly.');
       }
 
