@@ -879,6 +879,8 @@ export interface PublicThemeSettings {
   themeExposition?: ThemeExpositionConfig;
   responsive?: ThemeResponsiveSettings;
   logoUrl?: string;
+  /** Optional custom browser favicon URL configured in Festival Settings. */
+  faviconUrl?: string;
   /** Festival Name PNG / Wordmark artwork displayed in Public Header & Footer instead of text title when set. */
   brandWordmarkUrl?: string;
   /** Optional separate Footer Festival Name PNG override (falls back to brandWordmarkUrl when blank). */

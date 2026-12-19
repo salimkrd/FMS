@@ -16,7 +16,8 @@ export function createUnloadedFestivalTheme(defaults: PublicThemeSettings): Publ
     tagline: '',
     year: '',
     heroBannerText: '',
-    logoUrl: ''
+    logoUrl: '',
+    faviconUrl: ''
   };
 }
 
@@ -92,13 +93,15 @@ export function getFestivalStatus(
 
 export function normalizeFestivalSettings(form: {
   festivalName: string; institutionName: string; location?: string; logoUrl: string;
+  faviconUrl?: string;
   festivalStartDate: string; festivalEndDate: string;
   festivalNameFont?: string;
-}): { festivalName: string; festivalNameFont: string; institutionName: string; location?: string; logoUrl: string; festivalStartDate: string; festivalEndDate: string; year: string } {
+}): { festivalName: string; festivalNameFont: string; institutionName: string; location?: string; logoUrl: string; faviconUrl?: string; festivalStartDate: string; festivalEndDate: string; year: string } {
   const festivalName = form.festivalName.trim();
   const institutionName = form.institutionName.trim();
   const location = form.location !== undefined ? form.location.trim() : undefined;
   const logoUrl = form.logoUrl.trim();
+  const faviconUrl = form.faviconUrl !== undefined ? form.faviconUrl.trim() : undefined;
   const festivalNameFont = form.festivalNameFont || DEFAULT_FESTIVAL_NAME_FONT;
   if (!isFestivalNameFont(festivalNameFont)) throw new Error('Choose a font from the available Festival Name fonts.');
   if (!festivalName || festivalName.length > 100) throw new Error('Festival Name is required (maximum 100 characters).');
@@ -112,11 +115,19 @@ export function normalizeFestivalSettings(form: {
       throw new Error('Use a public direct image URL, not a ChatGPT conversation link.');
     }
   }
+  if (faviconUrl) {
+    let url: URL;
+    try { url = new URL(faviconUrl); } catch { throw new Error('Enter a valid direct image URL for the festival favicon.'); }
+    if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.username || url.password || faviconUrl.length > 2048) {
+      throw new Error('Use a valid HTTP/HTTPS image URL for the festival favicon.');
+    }
+  }
   validateFestivalDates(form.festivalStartDate, form.festivalEndDate);
   return {
     festivalName, festivalNameFont, institutionName,
     ...(location !== undefined ? { location } : {}),
     logoUrl,
+    ...(faviconUrl !== undefined ? { faviconUrl } : {}),
     festivalStartDate: form.festivalStartDate,
     festivalEndDate: form.festivalEndDate,
     year: form.festivalStartDate.slice(0, 4)

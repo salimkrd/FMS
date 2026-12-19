@@ -80,7 +80,7 @@ export async function POST(req: NextRequest) {
       (await FestivalService.isThemeBuilderEnabledForScope(scope));
 
     // Visual Elementor page sections/widgets are restricted to Super Admin unless enabled for this festival.
-    const { logoUrl: rawLogoUrl, ...restBody } = body;
+    const { logoUrl: rawLogoUrl, faviconUrl: rawFaviconUrl, ...restBody } = body;
     const sanitizedBody: Partial<PublicThemeSettings> = canUseThemeBuilder
       ? restBody
       : { ...restBody, builderSections: undefined };
@@ -101,6 +101,22 @@ export async function POST(req: NextRequest) {
         }
       }
       validatedPatch.logoUrl = cleanLogo;
+    }
+
+    if (rawFaviconUrl !== undefined) {
+      const cleanFavicon = String(rawFaviconUrl || '').trim();
+      if (cleanFavicon) {
+        let parsed: URL;
+        try {
+          parsed = new URL(cleanFavicon);
+        } catch {
+          return NextResponse.json({ error: 'Invalid favicon URL.' }, { status: 400 });
+        }
+        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+          return NextResponse.json({ error: 'Favicon URL must use HTTP or HTTPS.' }, { status: 400 });
+        }
+      }
+      validatedPatch.faviconUrl = cleanFavicon;
     }
 
     await ThemeService.updateTheme(validatedPatch, idToken, scope);

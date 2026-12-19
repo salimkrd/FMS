@@ -15,6 +15,26 @@ const getFestivalForLayout = cache(async (festSlug: string) => {
   return FestivalService.getFestivalBySlug(festSlug);
 });
 
+const getThemeForLayout = cache(async (festSlug: string) => {
+  const festival = await getFestivalForLayout(festSlug);
+  if (!festival) return null;
+  return ThemeService.getPublishedTheme(resolveFestivalScope(festival)).catch(() => null);
+});
+
+function resolveSafeFaviconUrl(raw?: string): string | undefined {
+  const clean = typeof raw === 'string' ? raw.trim() : '';
+  if (!clean) return undefined;
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return clean;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
 type LayoutProps = {
   children: React.ReactNode;
   params: Promise<{ festSlug: string }>;
@@ -33,11 +53,22 @@ export async function generateMetadata({
   if (!festival) {
     return { title: 'Festival Not Found' };
   }
+  const publishedTheme = await getThemeForLayout(festSlug);
+  const faviconUrl = resolveSafeFaviconUrl(publishedTheme?.faviconUrl);
   const title = `${festival.name} (${festival.year}) | Festival Portal`;
   const description = `${festival.name} — Official Festival Operations, Results & Live Standings`;
   return {
     title,
     description,
+    ...(faviconUrl
+      ? {
+          icons: {
+            icon: [{ url: faviconUrl }],
+            shortcut: faviconUrl,
+            apple: [{ url: faviconUrl }],
+          },
+        }
+      : {}),
     openGraph: {
       title,
       description,
@@ -58,7 +89,7 @@ export default async function ScopedFestivalLayout({ children, params }: LayoutP
     notFound();
   }
 
-  const initialTheme = await ThemeService.getPublishedTheme(resolveFestivalScope(festival)).catch(() => null);
+  const initialTheme = await getThemeForLayout(festSlug);
 
   return (
     <FestProvider initialFestival={festival} initialTheme={initialTheme}>
