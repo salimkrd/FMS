@@ -93,6 +93,50 @@ export interface AutoScheduleResult {
   warnings: string[];
 }
 
+export type PreviewSlotConflictType =
+  | 'INVALID_TIME_RANGE'
+  | 'OUTSIDE_TIME_WINDOW'
+  | 'STAGE_NOT_FOUND'
+  | 'STAGE_MODE_MISMATCH'
+  | 'STAGE_OVERLAP'
+  | 'SEQUENTIAL_VIOLATION'
+  | 'PARTICIPANT_CLASH'
+  | 'JUDGE_CLASH';
+
+export interface PreviewSlotConflict {
+  type: PreviewSlotConflictType;
+  slotIndex: number;
+  competitionId: string;
+  otherCompetitionId?: string;
+  message: string;
+}
+
+export interface ValidatePreviewSlotConflictsInput {
+  date: string;
+  slots: GeneratedScheduleSlotDraft[];
+  startTime?: string;
+  endTime?: string;
+  timeWindows?: AutoScheduleTimeWindow[];
+  competitions: Competition[];
+  stages: Stage[];
+  registrations: Registration[];
+  judgeAssignments?: AutoScheduleJudgeAssignmentInput[];
+  existingSchedules: ScheduleSlot[];
+  bufferMinutes?: number;
+  stageBufferMinutes?: number;
+  participantBufferMinutes?: number;
+  allowParallelAcrossStages?: boolean;
+  avoidJudgeOverlap?: boolean;
+  replaceExistingForSelected?: boolean;
+}
+
+export interface ValidatePreviewSlotConflictsResult {
+  valid: boolean;
+  conflicts: PreviewSlotConflict[];
+  conflictsByIndex: Record<number, PreviewSlotConflict[]>;
+  conflictsByCompetitionId: Record<string, PreviewSlotConflict[]>;
+}
+
 export function normalizeStageMode(mode?: unknown): StageMode {
   const clean = typeof mode === 'string' ? mode.trim().toUpperCase() : '';
   if (clean === 'STAGE' || clean === 'OFF_STAGE' || clean === 'BOTH') {
@@ -137,6 +181,55 @@ export function formatMinutesToStoredTime(totalMinutes: number): string {
   const minutes = clamped % 60;
   const displayHours = hours % 12 || 12;
   return `${String(displayHours).padStart(2, '0')}:${String(minutes).padStart(2, '0')} ${hours >= 12 ? 'PM' : 'AM'}`;
+}
+
+export function formatMinutesTo24HourTime(totalMinutes: number): string {
+  const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.round(totalMinutes)));
+  const hours = Math.floor(clamped / 60);
+  const minutes = clamped % 60;
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+}
+
+export function formatStoredTimeTo24Hour(value: string): string {
+  const mins = parseScheduleTimeToMinutes(value);
+  return Number.isFinite(mins) ? formatMinutesTo24HourTime(mins) : '';
+}
+
+export function calculateTimeWindowsCapacityMinutes(
+  timeWindows?: AutoScheduleTimeWindow[],
+  startTime?: string,
+  endTime?: string
+): number {
+  const rawList: AutoScheduleTimeWindow[] =
+    Array.isArray(timeWindows) && timeWindows.length > 0
+      ? timeWindows
+      : startTime && endTime
+        ? [{ startTime, endTime }]
+        : [];
+
+  const intervals = rawList
+    .map(w => ({
+      start: parseScheduleTimeToMinutes(w.startTime),
+      end: parseScheduleTimeToMinutes(w.endTime),
+    }))
+    .filter(w => Number.isFinite(w.start) && Number.isFinite(w.end) && w.end > w.start)
+    .sort((a, b) => a.start - b.start || a.end - b.end);
+
+  if (intervals.length === 0) return 0;
+  let total = 0;
+  let curStart = intervals[0].start;
+  let curEnd = intervals[0].end;
+  for (let i = 1; i < intervals.length; i += 1) {
+    if (intervals[i].start <= curEnd) {
+      curEnd = Math.max(curEnd, intervals[i].end);
+    } else {
+      total += curEnd - curStart;
+      curStart = intervals[i].start;
+      curEnd = intervals[i].end;
+    }
+  }
+  total += curEnd - curStart;
+  return total;
 }
 
 export function hasExplicitDuration(
@@ -361,9 +454,6 @@ export function generateConflictFreeSchedule(input: AutoScheduleInput): AutoSche
     typeof participantBufferMinutes === 'number' && Number.isFinite(participantBufferMinutes) && participantBufferMinutes >= 0
       ? Math.round(participantBufferMinutes)
       : legacyBuffer;
-  const categoryCooldownMinutes = avoidBackToBackSameCategory
-    ? Math.max(15, safeParticipantBuffer, safeStageBuffer)
-    : 0;
 
   const validFallback =
     missingDurationBehavior !== 'WARN_SKIP' &&
@@ -406,6 +496,7 @@ export function generateConflictFreeSchedule(input: AutoScheduleInput): AutoSche
 
   const stageBusy = new Map<string, BusyInterval[]>();
   const stageSlotCount = new Map<string, number>();
+  const stageAssignedEvents = new Map<string, Array<{ start: number; end: number; categoryId?: string }>>();
   const participantBusy = new Map<string, BusyInterval[]>();
   const judgeBusy = new Map<string, BusyInterval[]>();
   const categoryBusy = new Map<string, BusyInterval[]>();
@@ -417,9 +508,13 @@ export function generateConflictFreeSchedule(input: AutoScheduleInput): AutoSche
     const e = parseScheduleTimeToMinutes(slot.endTime);
     if (!Number.isFinite(s) || !Number.isFinite(e) || e <= s) continue;
     globalBusy.push({ start: s, end: e });
+    const existingComp = compById.get(slot.competitionId);
     if (slot.stageId) {
       addInterval(stageBusy, slot.stageId, { start: s, end: e });
       stageSlotCount.set(slot.stageId, (stageSlotCount.get(slot.stageId) || 0) + 1);
+      const stageList = stageAssignedEvents.get(slot.stageId) || [];
+      stageList.push({ start: s, end: e, categoryId: existingComp?.categoryId });
+      stageAssignedEvents.set(slot.stageId, stageList);
     }
     const compParticipants = participantsByComp.get(slot.competitionId);
     if (compParticipants) {
@@ -433,7 +528,6 @@ export function generateConflictFreeSchedule(input: AutoScheduleInput): AutoSche
         addInterval(judgeBusy, jid, { start: s, end: e });
       }
     }
-    const existingComp = compById.get(slot.competitionId);
     if (existingComp?.categoryId) {
       addInterval(categoryBusy, existingComp.categoryId, { start: s, end: e });
       const cat = categoryById.get(existingComp.categoryId);
@@ -566,11 +660,6 @@ export function generateConflictFreeSchedule(input: AutoScheduleInput): AutoSche
         pushIfFitsAnyWindow(busy.end + safeStageBuffer);
       }
     }
-    if (avoidBackToBackSameCategory && comp.categoryId) {
-      for (const busy of categoryBusy.get(comp.categoryId) || []) {
-        pushIfFitsAnyWindow(busy.end + categoryCooldownMinutes);
-      }
-    }
     if (protectEmptyOpenCategoryOverlap && comp.categoryId) {
       for (const item of openProtectionBusy) {
         if ((compIsOpenEmpty || item.isOpenEmpty) && categoriesCanShareParticipantsWhenEmpty(comp.categoryId, item.categoryId, categoryById)) {
@@ -585,8 +674,13 @@ export function generateConflictFreeSchedule(input: AutoScheduleInput): AutoSche
 
     let chosenStage: Stage | null = null;
     let chosenStart = -1;
+    let bestScore = Number.POSITIVE_INFINITY;
 
     for (const candidateStart of candidateStarts) {
+      if (chosenStage && candidateStart >= bestScore) {
+        break;
+      }
+
       const candidateEnd = candidateStart + resolvedDuration;
 
       // 0. If parallel stage scheduling is disabled, reject any global venue overlap
@@ -632,24 +726,7 @@ export function generateConflictFreeSchedule(input: AutoScheduleInput): AutoSche
         if (hasJudgeConflict) continue;
       }
 
-      // 3. Avoid same-category back-to-back / overlap when enabled
-      if (avoidBackToBackSameCategory && comp.categoryId) {
-        const cIntervals = categoryBusy.get(comp.categoryId) || [];
-        if (
-          cIntervals.some(interval =>
-            intervalsOverlap(
-              candidateStart,
-              candidateEnd,
-              interval.start - categoryCooldownMinutes,
-              interval.end + categoryCooldownMinutes
-            )
-          )
-        ) {
-          continue;
-        }
-      }
-
-      // 4. Protect empty OPEN_TO_ALL / OPEN_TO_SELECTED competitions from overlapping eligible category events
+      // 3. Protect empty OPEN_TO_ALL / OPEN_TO_SELECTED competitions from overlapping eligible category events
       if (protectEmptyOpenCategoryOverlap && comp.categoryId) {
         const hasOpenProtectionConflict = openProtectionBusy.some(item => {
           if (!compIsOpenEmpty && !item.isOpenEmpty) return false;
@@ -664,7 +741,7 @@ export function generateConflictFreeSchedule(input: AutoScheduleInput): AutoSche
         if (hasOpenProtectionConflict) continue;
       }
 
-      // 5. Pick a free compatible stage (using Stage Buffer; preferring comp.stageId if explicitly assigned)
+      // 4. Pick a free compatible stage (using Stage Buffer; preferring comp.stageId and soft category interleaving)
       const freeStages = compatibleStages.filter(stage => {
         const sIntervals = stageBusy.get(stage.id) || [];
         return !sIntervals.some(interval =>
@@ -677,16 +754,56 @@ export function generateConflictFreeSchedule(input: AutoScheduleInput): AutoSche
         );
       });
 
-      if (freeStages.length > 0) {
-        freeStages.sort((a, b) => {
-          if (comp.stageId && a.id === comp.stageId && b.id !== comp.stageId) return -1;
-          if (comp.stageId && b.id === comp.stageId && a.id !== comp.stageId) return 1;
-          const loadDiff = (stageSlotCount.get(a.id) || 0) - (stageSlotCount.get(b.id) || 0);
-          if (loadDiff !== 0) return loadDiff;
-          return a.name.localeCompare(b.name);
-        });
-        chosenStage = freeStages[0];
-        chosenStart = candidateStart;
+      if (freeStages.length === 0) continue;
+
+      const parallelSameCategory = Boolean(
+        avoidBackToBackSameCategory &&
+        comp.categoryId &&
+        (categoryBusy.get(comp.categoryId) || []).some(interval =>
+          intervalsOverlap(candidateStart, candidateEnd, interval.start, interval.end)
+        )
+      );
+
+      for (const stage of freeStages) {
+        let sameStageBackToBack = false;
+        if (avoidBackToBackSameCategory && comp.categoryId) {
+          const assigned = stageAssignedEvents.get(stage.id) || [];
+          let prevEvent: { start: number; end: number; categoryId?: string } | undefined;
+          let nextEvent: { start: number; end: number; categoryId?: string } | undefined;
+          for (const ev of assigned) {
+            if (ev.end <= candidateStart && (!prevEvent || ev.end > prevEvent.end)) {
+              prevEvent = ev;
+            }
+            if (ev.start >= candidateEnd && (!nextEvent || ev.start < nextEvent.start)) {
+              nextEvent = ev;
+            }
+          }
+          sameStageBackToBack =
+            prevEvent?.categoryId === comp.categoryId ||
+            nextEvent?.categoryId === comp.categoryId;
+        }
+
+        const stagePriorityPenalty =
+          comp.stageId && stage.id !== comp.stageId ? 2 : 0;
+        const loadPenalty = (stageSlotCount.get(stage.id) || 0) * 0.25;
+        const score =
+          candidateStart +
+          (sameStageBackToBack ? 45 : 0) +
+          (parallelSameCategory ? 5 : 0) +
+          stagePriorityPenalty +
+          loadPenalty;
+
+        if (
+          score < bestScore ||
+          (score === bestScore && chosenStage && stage.name.localeCompare(chosenStage.name) < 0)
+        ) {
+          bestScore = score;
+          chosenStage = stage;
+          chosenStart = candidateStart;
+        }
+      }
+
+      if (!avoidBackToBackSameCategory && chosenStage) {
         break;
       }
     }
@@ -706,6 +823,9 @@ export function generateConflictFreeSchedule(input: AutoScheduleInput): AutoSche
     globalBusy.push({ start: chosenStart, end: chosenEnd });
     addInterval(stageBusy, chosenStage.id, { start: chosenStart, end: chosenEnd });
     stageSlotCount.set(chosenStage.id, (stageSlotCount.get(chosenStage.id) || 0) + 1);
+    const chosenStageEvents = stageAssignedEvents.get(chosenStage.id) || [];
+    chosenStageEvents.push({ start: chosenStart, end: chosenEnd, categoryId: comp.categoryId });
+    stageAssignedEvents.set(chosenStage.id, chosenStageEvents);
     for (const pid of compParticipants) {
       addInterval(participantBusy, pid, { start: chosenStart, end: chosenEnd });
     }
@@ -748,5 +868,312 @@ export function generateConflictFreeSchedule(input: AutoScheduleInput): AutoSche
     missingDurationCompetitions,
     replacedSlotIds,
     warnings,
+  };
+}
+
+export function validatePreviewSlotConflicts(
+  input: ValidatePreviewSlotConflictsInput
+): ValidatePreviewSlotConflictsResult {
+  const {
+    date,
+    slots,
+    startTime,
+    endTime,
+    timeWindows,
+    competitions,
+    stages,
+    registrations,
+    judgeAssignments = [],
+    existingSchedules,
+    bufferMinutes = 0,
+    stageBufferMinutes,
+    participantBufferMinutes,
+    allowParallelAcrossStages = true,
+    avoidJudgeOverlap = true,
+    replaceExistingForSelected = false,
+  } = input;
+
+  const legacyBuffer = Number.isFinite(bufferMinutes) && bufferMinutes > 0 ? Math.round(bufferMinutes) : 0;
+  const safeStageBuffer =
+    typeof stageBufferMinutes === 'number' && Number.isFinite(stageBufferMinutes) && stageBufferMinutes >= 0
+      ? Math.round(stageBufferMinutes)
+      : legacyBuffer;
+  const safeParticipantBuffer =
+    typeof participantBufferMinutes === 'number' && Number.isFinite(participantBufferMinutes) && participantBufferMinutes >= 0
+      ? Math.round(participantBufferMinutes)
+      : legacyBuffer;
+
+  let windows: NumericTimeWindow[] = [];
+  try {
+    windows = normalizeTimeWindows(timeWindows, startTime, endTime);
+  } catch {
+    windows = [];
+  }
+
+  const participantsByComp = extractCompetitionParticipantIds(registrations);
+  const judgesByComp = buildJudgeKeySetByCompetition(judgeAssignments);
+  const compById = new Map(competitions.map(c => [c.id, c] as const));
+  const stageById = new Map(stages.map(s => [s.id, s] as const));
+  const selectedCompIds = new Set([
+    ...competitions.map(c => c.id),
+    ...slots.map(s => s.competitionId),
+  ]);
+
+  const fixedExistingOnDate = existingSchedules.filter(slot => {
+    if (slot.date !== date) return false;
+    const isReplaceable =
+      replaceExistingForSelected &&
+      selectedCompIds.has(slot.competitionId) &&
+      slot.status === 'SCHEDULED';
+    return !isReplaceable;
+  });
+
+  const conflicts: PreviewSlotConflict[] = [];
+  const conflictsByIndex: Record<number, PreviewSlotConflict[]> = {};
+  const conflictsByCompetitionId: Record<string, PreviewSlotConflict[]> = {};
+
+  const pushConflict = (conflict: PreviewSlotConflict) => {
+    conflicts.push(conflict);
+    if (!conflictsByIndex[conflict.slotIndex]) {
+      conflictsByIndex[conflict.slotIndex] = [];
+    }
+    conflictsByIndex[conflict.slotIndex].push(conflict);
+    if (!conflictsByCompetitionId[conflict.competitionId]) {
+      conflictsByCompetitionId[conflict.competitionId] = [];
+    }
+    conflictsByCompetitionId[conflict.competitionId].push(conflict);
+  };
+
+  const parsedSlots = slots.map(slot => {
+    const start = parseScheduleTimeToMinutes(slot.startTime);
+    const end = parseScheduleTimeToMinutes(slot.endTime);
+    return {
+      slot,
+      start: Number.isFinite(start) ? start : slot.startMinutes,
+      end: Number.isFinite(end) ? end : slot.endMinutes,
+    };
+  });
+
+  const windowLabels = windows.map(w => w.label).join(', ');
+
+  parsedSlots.forEach((item, index) => {
+    const { slot, start, end } = item;
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+      pushConflict({
+        type: 'INVALID_TIME_RANGE',
+        slotIndex: index,
+        competitionId: slot.competitionId,
+        message: 'End time must be after start time.',
+      });
+      return;
+    }
+
+    if (windows.length === 0 || !windows.some(w => start >= w.start && end <= w.end)) {
+      pushConflict({
+        type: 'OUTSIDE_TIME_WINDOW',
+        slotIndex: index,
+        competitionId: slot.competitionId,
+        message: windowLabels
+          ? `Slot falls outside configured time window(s): ${windowLabels}.`
+          : 'No valid time window is configured.',
+      });
+    }
+
+    const stage = stageById.get(slot.stageId);
+    if (!stage) {
+      pushConflict({
+        type: 'STAGE_NOT_FOUND',
+        slotIndex: index,
+        competitionId: slot.competitionId,
+        message: 'Selected stage is missing or not active for this scheduler run.',
+      });
+    } else {
+      const comp = compById.get(slot.competitionId);
+      if (comp && !doesStageMatchCompetitionMode(stage, comp)) {
+        const modeLabel = comp.performanceMode === 'OFF_STAGE' ? 'Off-Stage' : 'On-Stage';
+        pushConflict({
+          type: 'STAGE_MODE_MISMATCH',
+          slotIndex: index,
+          competitionId: slot.competitionId,
+          message: `Stage "${stage.name}" does not support ${modeLabel} events.`,
+        });
+      }
+    }
+
+    // Check against fixed existing schedules on the same date
+    for (const existing of fixedExistingOnDate) {
+      const exStart = parseScheduleTimeToMinutes(existing.startTime);
+      const exEnd = parseScheduleTimeToMinutes(existing.endTime);
+      if (!Number.isFinite(exStart) || !Number.isFinite(exEnd) || exEnd <= exStart) continue;
+
+      if (existing.stageId && existing.stageId === slot.stageId) {
+        if (intervalsOverlap(start, end, exStart - safeStageBuffer, exEnd + safeStageBuffer)) {
+          pushConflict({
+            type: 'STAGE_OVERLAP',
+            slotIndex: index,
+            competitionId: slot.competitionId,
+            otherCompetitionId: existing.competitionId,
+            message: `Overlaps existing "${existing.competitionName}" (${existing.startTime}–${existing.endTime}) on stage "${stage?.name || slot.stageName}".`,
+          });
+        }
+      } else if (!allowParallelAcrossStages && intervalsOverlap(start, end, exStart, exEnd)) {
+        pushConflict({
+          type: 'SEQUENTIAL_VIOLATION',
+          slotIndex: index,
+          competitionId: slot.competitionId,
+          otherCompetitionId: existing.competitionId,
+          message: `Parallel stages disabled: overlaps existing "${existing.competitionName}" (${existing.startTime}–${existing.endTime}).`,
+        });
+      }
+
+      const pA = participantsByComp.get(slot.competitionId);
+      const pB = participantsByComp.get(existing.competitionId);
+      if (pA && pB && intervalsOverlap(start, end, exStart - safeParticipantBuffer, exEnd + safeParticipantBuffer)) {
+        let sharedCount = 0;
+        for (const pid of pA) {
+          if (pB.has(pid)) sharedCount += 1;
+        }
+        if (sharedCount > 0) {
+          pushConflict({
+            type: 'PARTICIPANT_CLASH',
+            slotIndex: index,
+            competitionId: slot.competitionId,
+            otherCompetitionId: existing.competitionId,
+            message: `${sharedCount} participant(s) also registered in existing "${existing.competitionName}" (${existing.startTime}–${existing.endTime}).`,
+          });
+        }
+      }
+
+      if (avoidJudgeOverlap) {
+        const jA = judgesByComp.get(slot.competitionId);
+        const jB = judgesByComp.get(existing.competitionId);
+        if (jA && jB && intervalsOverlap(start, end, exStart, exEnd)) {
+          let sharedJudge = false;
+          for (const jid of jA) {
+            if (jB.has(jid)) {
+              sharedJudge = true;
+              break;
+            }
+          }
+          if (sharedJudge) {
+            pushConflict({
+              type: 'JUDGE_CLASH',
+              slotIndex: index,
+              competitionId: slot.competitionId,
+              otherCompetitionId: existing.competitionId,
+              message: `Assigned judge overlaps existing "${existing.competitionName}" (${existing.startTime}–${existing.endTime}).`,
+            });
+          }
+        }
+      }
+    }
+  });
+
+  // Check pairs of preview slots
+  for (let i = 0; i < parsedSlots.length; i += 1) {
+    const a = parsedSlots[i];
+    if (!Number.isFinite(a.start) || !Number.isFinite(a.end) || a.end <= a.start) continue;
+
+    for (let j = i + 1; j < parsedSlots.length; j += 1) {
+      const b = parsedSlots[j];
+      if (!Number.isFinite(b.start) || !Number.isFinite(b.end) || b.end <= b.start) continue;
+
+      if (a.slot.stageId && a.slot.stageId === b.slot.stageId) {
+        if (intervalsOverlap(a.start, a.end, b.start - safeStageBuffer, b.end + safeStageBuffer)) {
+          const stageName = stageById.get(a.slot.stageId)?.name || a.slot.stageName;
+          pushConflict({
+            type: 'STAGE_OVERLAP',
+            slotIndex: i,
+            competitionId: a.slot.competitionId,
+            otherCompetitionId: b.slot.competitionId,
+            message: `Stage overlap with "${b.slot.competitionName}" on "${stageName}" (includes ${safeStageBuffer}m buffer).`,
+          });
+          pushConflict({
+            type: 'STAGE_OVERLAP',
+            slotIndex: j,
+            competitionId: b.slot.competitionId,
+            otherCompetitionId: a.slot.competitionId,
+            message: `Stage overlap with "${a.slot.competitionName}" on "${stageName}" (includes ${safeStageBuffer}m buffer).`,
+          });
+        }
+      } else if (!allowParallelAcrossStages && intervalsOverlap(a.start, a.end, b.start, b.end)) {
+        pushConflict({
+          type: 'SEQUENTIAL_VIOLATION',
+          slotIndex: i,
+          competitionId: a.slot.competitionId,
+          otherCompetitionId: b.slot.competitionId,
+          message: `Parallel stages disabled: overlaps "${b.slot.competitionName}".`,
+        });
+        pushConflict({
+          type: 'SEQUENTIAL_VIOLATION',
+          slotIndex: j,
+          competitionId: b.slot.competitionId,
+          otherCompetitionId: a.slot.competitionId,
+          message: `Parallel stages disabled: overlaps "${a.slot.competitionName}".`,
+        });
+      }
+
+      const pA = participantsByComp.get(a.slot.competitionId);
+      const pB = participantsByComp.get(b.slot.competitionId);
+      if (pA && pB && intervalsOverlap(a.start, a.end, b.start - safeParticipantBuffer, b.end + safeParticipantBuffer)) {
+        let sharedCount = 0;
+        for (const pid of pA) {
+          if (pB.has(pid)) sharedCount += 1;
+        }
+        if (sharedCount > 0) {
+          pushConflict({
+            type: 'PARTICIPANT_CLASH',
+            slotIndex: i,
+            competitionId: a.slot.competitionId,
+            otherCompetitionId: b.slot.competitionId,
+            message: `${sharedCount} participant(s) clash with "${b.slot.competitionName}" (includes ${safeParticipantBuffer}m buffer).`,
+          });
+          pushConflict({
+            type: 'PARTICIPANT_CLASH',
+            slotIndex: j,
+            competitionId: b.slot.competitionId,
+            otherCompetitionId: a.slot.competitionId,
+            message: `${sharedCount} participant(s) clash with "${a.slot.competitionName}" (includes ${safeParticipantBuffer}m buffer).`,
+          });
+        }
+      }
+
+      if (avoidJudgeOverlap) {
+        const jA = judgesByComp.get(a.slot.competitionId);
+        const jB = judgesByComp.get(b.slot.competitionId);
+        if (jA && jB && intervalsOverlap(a.start, a.end, b.start, b.end)) {
+          let sharedJudge = false;
+          for (const jid of jA) {
+            if (jB.has(jid)) {
+              sharedJudge = true;
+              break;
+            }
+          }
+          if (sharedJudge) {
+            pushConflict({
+              type: 'JUDGE_CLASH',
+              slotIndex: i,
+              competitionId: a.slot.competitionId,
+              otherCompetitionId: b.slot.competitionId,
+              message: `Assigned judge clashes with "${b.slot.competitionName}".`,
+            });
+            pushConflict({
+              type: 'JUDGE_CLASH',
+              slotIndex: j,
+              competitionId: b.slot.competitionId,
+              otherCompetitionId: a.slot.competitionId,
+              message: `Assigned judge clashes with "${a.slot.competitionName}".`,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    valid: conflicts.length === 0,
+    conflicts,
+    conflictsByIndex,
+    conflictsByCompetitionId,
   };
 }

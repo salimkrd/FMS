@@ -1,7 +1,7 @@
 import { ID_CARD_DIMENSIONS } from '@/domain/idCardDesign';
 import type { Participant } from '@/types/fest';
 
-export type BulkIdCardDensity = 'AUTO' | 'EXACT_4' | 'LANDSCAPE_6' | 'COMPACT_9';
+export type BulkIdCardDensity = 'AUTO' | 'EXACT_4' | 'LANDSCAPE_6' | 'LANDSCAPE_8' | 'COMPACT_9';
 
 export type BulkIdCardSortOrder = 'CHEST' | 'NAME' | 'TEAM';
 
@@ -89,6 +89,38 @@ export function calculateA4IdCardGridLayout(
     const gapXMm = 8;
     const gapYMm = 6;
     const safeMarginX = 12;
+    const safeMarginY = 8;
+    const maxScaleX = (A4_LANDSCAPE_MM.width - safeMarginX * 2 - gapXMm * (columns - 1)) / (columns * ID_CARD_DIMENSIONS.widthMm);
+    const maxScaleY = (A4_LANDSCAPE_MM.height - safeMarginY * 2 - gapYMm * (rows - 1)) / (rows * ID_CARD_DIMENSIONS.heightMm);
+    const scale = Number(Math.min(1, maxScaleX, maxScaleY).toFixed(4));
+    const cardWidthMm = Number((ID_CARD_DIMENSIONS.widthMm * scale).toFixed(2));
+    const cardHeightMm = Number((ID_CARD_DIMENSIONS.heightMm * scale).toFixed(2));
+    const gridW = columns * cardWidthMm + (columns - 1) * gapXMm;
+    const gridH = rows * cardHeightMm + (rows - 1) * gapYMm;
+    return {
+      density,
+      orientation: 'landscape',
+      pageWidthMm: A4_LANDSCAPE_MM.width,
+      pageHeightMm: A4_LANDSCAPE_MM.height,
+      columns,
+      rows,
+      cardsPerPage: columns * rows,
+      cardWidthMm,
+      cardHeightMm,
+      scale,
+      marginLeftMm: Number(((A4_LANDSCAPE_MM.width - gridW) / 2).toFixed(2)),
+      marginTopMm: Number(((A4_LANDSCAPE_MM.height - gridH) / 2).toFixed(2)),
+      gapXMm,
+      gapYMm,
+    };
+  }
+
+  if (density === 'LANDSCAPE_8') {
+    const columns = 4;
+    const rows = 2;
+    const gapXMm = 6;
+    const gapYMm = 6;
+    const safeMarginX = 10;
     const safeMarginY = 8;
     const maxScaleX = (A4_LANDSCAPE_MM.width - safeMarginX * 2 - gapXMm * (columns - 1)) / (columns * ID_CARD_DIMENSIONS.widthMm);
     const maxScaleY = (A4_LANDSCAPE_MM.height - safeMarginY * 2 - gapYMm * (rows - 1)) / (rows * ID_CARD_DIMENSIONS.heightMm);
@@ -221,13 +253,38 @@ export function sortParticipantsForBulkIdExport(
   });
 }
 
+export function partitionPrintableParticipants(
+  participants: ReadonlyArray<Participant>
+): {
+  printable: Participant[];
+  missingBib: Participant[];
+  missingBibCount: number;
+} {
+  const printable: Participant[] = [];
+  const missingBib: Participant[] = [];
+  for (const participant of participants) {
+    if (String(participant.bib || '').trim().length > 0) {
+      printable.push(participant);
+    } else {
+      missingBib.push(participant);
+    }
+  }
+  return {
+    printable,
+    missingBib,
+    missingBibCount: missingBib.length,
+  };
+}
+
 export function filterParticipantsForBulkIdExport(
   participants: ReadonlyArray<Participant>,
   selectedCategoryIds: ReadonlyArray<string>,
-  options?: { teamId?: string; search?: string; sortOrder?: BulkIdCardSortOrder }
+  options?: { teamId?: string; search?: string; sortOrder?: BulkIdCardSortOrder; strictCategorySelection?: boolean }
 ): Participant[] {
   const categorySet = new Set(selectedCategoryIds.map(id => id.trim()).filter(Boolean));
-  const includeAllCategories = categorySet.size === 0 || categorySet.has('ALL');
+  const includeAllCategories = options?.strictCategorySelection
+    ? categorySet.has('ALL')
+    : categorySet.size === 0 || categorySet.has('ALL');
   const teamFilter = options?.teamId?.trim() || 'ALL';
   const query = (options?.search || '').trim().toLowerCase();
 

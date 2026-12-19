@@ -6,6 +6,7 @@ import {
   calculateA4IdCardGridLayout,
   filterParticipantsForBulkIdExport,
   paginateIdCardsForA4,
+  partitionPrintableParticipants,
 } from '@/domain/bulkIdCardLayout';
 import { parseParticipantQrPayload } from '@/domain/greenRoom';
 import { QrSignerService } from '@/services/qrSignerService';
@@ -198,5 +199,40 @@ describe('Bulk A4 ID Card Print, PDF Layout & Signed QR API', () => {
 
     const res = await bulkQrRoute(req);
     expect(res.status).toBe(403);
+  });
+
+  it('supports LANDSCAPE_8 (4x2) A4 grid layout, missingBibCount partitioning, and strict empty category selection', () => {
+    const items = Array.from({ length: 10 }, (_, idx) => ({ id: `p-${idx + 1}` }));
+    const { layout, pages } = paginateIdCardsForA4(items, 'LANDSCAPE_8');
+    expect(layout.density).toBe('LANDSCAPE_8');
+    expect(layout.orientation).toBe('landscape');
+    expect(layout.columns).toBe(4);
+    expect(layout.rows).toBe(2);
+    expect(layout.cardsPerPage).toBe(8);
+    expect(pages).toHaveLength(2);
+    expect(pages[0].slots).toHaveLength(8);
+    expect(pages[1].slots).toHaveLength(2);
+
+    for (const page of pages) {
+      for (const slot of page.slots) {
+        expect(slot.xMm).toBeGreaterThanOrEqual(0);
+        expect(slot.yMm).toBeGreaterThanOrEqual(0);
+        expect(slot.xMm + slot.widthMm).toBeLessThanOrEqual(A4_LANDSCAPE_MM.width);
+        expect(slot.yMm + slot.heightMm).toBeLessThanOrEqual(A4_LANDSCAPE_MM.height);
+      }
+    }
+
+    const list = [
+      makeParticipant('p-1', '#1001', 'cat-sj', 'Sub Junior'),
+      makeParticipant('p-2', '', 'cat-sj', 'Sub Junior'),
+      makeParticipant('p-3', '   ', 'cat-jr', 'Junior'),
+      makeParticipant('p-4', '#2001', 'cat-jr', 'Junior'),
+    ];
+    const partitioned = partitionPrintableParticipants(list);
+    expect(partitioned.printable.map(p => p.id)).toEqual(['p-1', 'p-4']);
+    expect(partitioned.missingBibCount).toBe(2);
+
+    expect(filterParticipantsForBulkIdExport(list, [], { strictCategorySelection: true })).toHaveLength(0);
+    expect(filterParticipantsForBulkIdExport(list, ['ALL'], { strictCategorySelection: true })).toHaveLength(4);
   });
 });

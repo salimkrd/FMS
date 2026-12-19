@@ -14,6 +14,7 @@ import {
   calculateA4IdCardGridLayout,
   filterParticipantsForBulkIdExport,
   paginateIdCardsForA4,
+  partitionPrintableParticipants,
   type BulkIdCardDensity,
   type BulkIdCardSortOrder,
 } from '@/domain/bulkIdCardLayout';
@@ -25,7 +26,7 @@ import { resolvePrintBrand } from '@/domain/printBranding';
 import { resolveCategoryEligibilityPolicy } from '@/domain/eligibility';
 import { blobToDataUri } from '@/utils/canvasExport';
 import type { Participant } from '@/types/fest';
-import { FileText, IdCard, LoaderCircle, Printer, Search, ShieldCheck, CheckSquare, Square } from 'lucide-react';
+import { AlertTriangle, FileText, IdCard, LoaderCircle, Printer, Search, ShieldCheck, CheckSquare, Square } from 'lucide-react';
 
 interface BulkQrCredential {
   participantId: string;
@@ -58,7 +59,8 @@ export function BulkIdCardsExportPanel({ onNotify }: BulkIdCardsExportPanelProps
     scopedHeaders,
   } = useFest();
 
-  const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([]);
+  // null = initial load defaults to all base (CATEGORY_ONLY) categories once loaded; ['ALL'] = explicit All Categories mode
+  const [manualSelectedCategoryIds, setManualSelectedCategoryIds] = useState<string[] | null>(null);
   const [teamFilter, setTeamFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const [density, setDensity] = useState<BulkIdCardDensity>('AUTO');
@@ -74,6 +76,16 @@ export function BulkIdCardsExportPanel({ onNotify }: BulkIdCardsExportPanelProps
     () => categories.filter(c => resolveCategoryEligibilityPolicy(c) === 'CATEGORY_ONLY'),
     [categories]
   );
+
+  const selectedCategoryIds = useMemo(
+    () =>
+      manualSelectedCategoryIds !== null
+        ? manualSelectedCategoryIds
+        : enrollableCategories.map(c => c.id),
+    [manualSelectedCategoryIds, enrollableCategories]
+  );
+
+  const isAllCategoriesMode = selectedCategoryIds.includes('ALL');
 
   const participantCountByCategory = useMemo(() => {
     const map = new Map<string, number>();
@@ -94,17 +106,23 @@ export function BulkIdCardsExportPanel({ onNotify }: BulkIdCardsExportPanelProps
         teamId: teamFilter,
         search,
         sortOrder,
+        strictCategorySelection: true,
       }),
     [participants, selectedCategoryIds, teamFilter, search, sortOrder]
   );
 
+  const { printable: printableParticipants, missingBibCount } = useMemo(
+    () => partitionPrintableParticipants(filteredParticipants),
+    [filteredParticipants]
+  );
+
   const firstPagePreview = useMemo(() => {
-    const firstSlice = paginateIdCardsForA4(filteredParticipants, density);
+    const firstSlice = paginateIdCardsForA4(printableParticipants, density);
     return {
       layout: firstSlice.layout,
       page: firstSlice.pages[0] || null,
     };
-  }, [filteredParticipants, density]);
+  }, [printableParticipants, density]);
 
   useEffect(() => {
     const slots = firstPagePreview.page?.slots || [];
@@ -132,8 +150,8 @@ export function BulkIdCardsExportPanel({ onNotify }: BulkIdCardsExportPanelProps
   );
 
   const gridSummary = useMemo(
-    () => calculateA4IdCardGridLayout(filteredParticipants.length, density),
-    [filteredParticipants.length, density]
+    () => calculateA4IdCardGridLayout(printableParticipants.length, density),
+    [printableParticipants.length, density]
   );
 
   const paginatedPrintCards = useMemo(
@@ -165,14 +183,18 @@ export function BulkIdCardsExportPanel({ onNotify }: BulkIdCardsExportPanelProps
   }, [printPending, paginatedPrintCards.pages.length]);
 
   const toggleCategory = (catId: string) => {
-    setSelectedCategoryIds(prev =>
-      prev.includes(catId) ? prev.filter(id => id !== catId) : [...prev, catId]
-    );
+    setManualSelectedCategoryIds(prev => {
+      const baseIds = enrollableCategories.map(c => c.id);
+      const current = prev === null ? baseIds : prev.includes('ALL') ? baseIds : prev;
+      return current.includes(catId)
+        ? current.filter(id => id !== catId)
+        : [...current, catId];
+    });
   };
 
   const prepareSignedCards = async (includePhotoDataUri: boolean): Promise<PreparedBulkCard[]> => {
-    if (filteredParticipants.length === 0) {
-      throw new Error('No participants match the selected category and filters.');
+    if (printableParticipants.length === 0) {
+      throw new Error('No participants with assigned chest numbers match the selected category and filters.');
     }
 
     const user = auth?.currentUser;
@@ -181,7 +203,7 @@ export function BulkIdCardsExportPanel({ onNotify }: BulkIdCardsExportPanelProps
     }
     const idToken = await user.getIdToken();
 
-    setExportProgress(`Signing QR badges for ${filteredParticipants.length} participant(s)...`);
+    setExportProgress(`Signing QR badges for ${printableParticipants.length} participant(s)...`);
     const response = await fetch('/api/admin/participants/bulk-qr', {
       method: 'POST',
       headers: scopedHeaders({
@@ -191,7 +213,7 @@ export function BulkIdCardsExportPanel({ onNotify }: BulkIdCardsExportPanelProps
       cache: 'no-store',
       body: JSON.stringify({
         categoryIds: selectedCategoryIds,
-        participantIds: filteredParticipants.map(p => p.id),
+        participantIds: printableParticipants.map(p => p.id),
       }),
     });
 
@@ -204,12 +226,12 @@ export function BulkIdCardsExportPanel({ onNotify }: BulkIdCardsExportPanelProps
     const credByParticipantId = new Map(credentials.map(c => [c.participantId, c] as const));
 
     const results: PreparedBulkCard[] = [];
-    for (let i = 0; i < filteredParticipants.length; i++) {
-      const p = filteredParticipants[i];
+    for (let i = 0; i < printableParticipants.length; i++) {
+      const p = printableParticipants[i];
       const cred = credByParticipantId.get(p.id);
       if (!cred) continue;
       if (i % 10 === 0) {
-        setExportProgress(`Rendering QR ${i + 1} of ${filteredParticipants.length}...`);
+        setExportProgress(`Rendering QR ${i + 1} of ${printableParticipants.length}...`);
       }
       const preferredPayload = (cred.compactPayload || cred.payload || '').trim();
       const qrDataUri = await QRCode.toDataURL(preferredPayload, {
@@ -380,8 +402,8 @@ export function BulkIdCardsExportPanel({ onNotify }: BulkIdCardsExportPanelProps
     }
   };
 
-  const totalPagesEstimate = filteredParticipants.length > 0
-    ? Math.ceil(filteredParticipants.length / gridSummary.cardsPerPage)
+  const totalPagesEstimate = printableParticipants.length > 0
+    ? Math.ceil(printableParticipants.length / gridSummary.cardsPerPage)
     : 0;
 
   return (
@@ -404,7 +426,7 @@ export function BulkIdCardsExportPanel({ onNotify }: BulkIdCardsExportPanelProps
             size="sm"
             leftIcon={preparing ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4 text-red-600" />}
             onClick={handleDownloadBulkPdf}
-            disabled={preparing || participantsSyncState !== 'ready' || filteredParticipants.length === 0}
+            disabled={preparing || participantsSyncState !== 'ready' || printableParticipants.length === 0}
           >
             {preparing ? 'Preparing…' : 'Download Bulk A4 PDF'}
           </Button>
@@ -413,7 +435,7 @@ export function BulkIdCardsExportPanel({ onNotify }: BulkIdCardsExportPanelProps
             size="sm"
             leftIcon={preparing ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
             onClick={handlePrintA4}
-            disabled={preparing || participantsSyncState !== 'ready' || filteredParticipants.length === 0}
+            disabled={preparing || participantsSyncState !== 'ready' || printableParticipants.length === 0}
           >
             Print A4 Sheets
           </Button>
@@ -431,31 +453,40 @@ export function BulkIdCardsExportPanel({ onNotify }: BulkIdCardsExportPanelProps
       <div className="rounded-xl border border-[#E1E7EF] bg-white p-4 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-bold text-[#111827]">
-            Filter by Category ({selectedCategoryIds.length === 0 ? 'All Categories' : `${selectedCategoryIds.length} selected`})
+            Filter by Category ({isAllCategoriesMode ? 'All Categories' : `${selectedCategoryIds.length} selected`})
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
-              onClick={() => setSelectedCategoryIds([])}
-              className="text-[11px] font-semibold text-blue-600 hover:underline cursor-pointer"
+              onClick={() => setManualSelectedCategoryIds(['ALL'])}
+              className={`text-[11px] font-semibold hover:underline cursor-pointer ${
+                isAllCategoriesMode ? 'text-blue-700 underline' : 'text-blue-600'
+              }`}
             >
               All Categories
             </button>
             {enrollableCategories.length > 0 && (
               <button
                 type="button"
-                onClick={() => setSelectedCategoryIds(enrollableCategories.map(c => c.id))}
+                onClick={() => setManualSelectedCategoryIds(enrollableCategories.map(c => c.id))}
                 className="text-[11px] font-semibold text-slate-600 hover:underline cursor-pointer"
               >
                 Select All Base
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setManualSelectedCategoryIds([])}
+              className="text-[11px] font-semibold text-slate-500 hover:text-red-600 hover:underline cursor-pointer"
+            >
+              Clear
+            </button>
           </div>
         </div>
 
         <div className="flex flex-wrap gap-2">
           {enrollableCategories.map(cat => {
-            const active = selectedCategoryIds.includes(cat.id);
+            const active = isAllCategoriesMode || selectedCategoryIds.includes(cat.id);
             const count = participantCountByCategory.get(cat.id) || 0;
             return (
               <button
@@ -516,6 +547,7 @@ export function BulkIdCardsExportPanel({ onNotify }: BulkIdCardsExportPanelProps
               { value: 'AUTO', label: 'Auto Optimal Grid' },
               { value: 'EXACT_4', label: 'Exact 74×105 mm (4 / Portrait A4)' },
               { value: 'LANDSCAPE_6', label: 'Balanced 6 / Landscape A4' },
+              { value: 'LANDSCAPE_8', label: 'Compact 8 / Landscape A4 (4×2)' },
               { value: 'COMPACT_9', label: 'Compact 9 / Portrait A4' },
             ]}
           />
@@ -536,11 +568,27 @@ export function BulkIdCardsExportPanel({ onNotify }: BulkIdCardsExportPanelProps
           </span>
         </div>
 
+        {missingBibCount > 0 && (
+          <div
+            role="status"
+            data-testid="missing-bib-warning"
+            className="flex items-start gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+            <span>
+              <strong>{missingBibCount}</strong> matched participant{missingBibCount === 1 ? '' : 's'} lack{missingBibCount === 1 ? 's' : ''} a Chest Number and will be skipped ({printableParticipants.length} printable card{printableParticipants.length === 1 ? '' : 's'}).
+            </span>
+          </div>
+        )}
+
         {/* Sheet Summary Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#F8FAFC] px-3.5 py-2.5 text-xs text-[#475569] border border-[#E1E7EF]">
           <div className="flex items-center gap-2 font-semibold text-[#111827]">
             <IdCard className="h-4 w-4 text-blue-600" />
-            <span>{filteredParticipants.length} participant{filteredParticipants.length === 1 ? '' : 's'} matched</span>
+            <span>
+              {printableParticipants.length} printable card{printableParticipants.length === 1 ? '' : 's'}
+              {missingBibCount > 0 ? ` (${filteredParticipants.length} matched)` : ''}
+            </span>
           </div>
           <span className="font-medium">
             Layout: {gridSummary.columns}×{gridSummary.rows} ({gridSummary.cardsPerPage}/page · {gridSummary.orientation}) · {gridSummary.cardWidthMm}×{gridSummary.cardHeightMm} mm · {totalPagesEstimate} A4 sheet{totalPagesEstimate === 1 ? '' : 's'}
@@ -552,7 +600,7 @@ export function BulkIdCardsExportPanel({ onNotify }: BulkIdCardsExportPanelProps
       <div className="rounded-xl border border-[#E1E7EF] bg-white overflow-hidden shadow-sm">
         <div className="border-b border-[#E1E7EF] bg-[#F8FAFC] px-4 py-3 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-xs font-bold uppercase tracking-wide text-[#475569]">
-            First-Page A4 Visual Preview ({firstPagePreview.page ? firstPagePreview.page.slots.length : 0} of {filteredParticipants.length} cards)
+            First-Page A4 Visual Preview ({firstPagePreview.page ? firstPagePreview.page.slots.length : 0} of {printableParticipants.length} cards)
           </h3>
           <span className="text-[11px] text-[#64748B]">
             Server-signed QR passes issue on Print A4 / Download Bulk A4 PDF

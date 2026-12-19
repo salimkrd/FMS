@@ -1,9 +1,11 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import {
+  calculateTimeWindowsCapacityMinutes,
   doesStageMatchCompetitionMode,
   findCompetitionsMissingDuration,
   generateConflictFreeSchedule,
+  validatePreviewSlotConflicts,
 } from '@/domain/autoScheduler';
 import type { Competition, Registration, ScheduleSlot, Stage } from '@/types/fest';
 
@@ -377,5 +379,221 @@ describe('Conflict-Free Auto Scheduler', () => {
     const s2 = res.slots.find(s => s.competitionId === 'c2')!;
     expect(s1.startTime).toBe('09:00 AM');
     expect(s2.startTime).toBe('02:00 PM');
+  });
+
+  it('treats avoidBackToBackSameCategory as soft interleaving so parallel stages never suffer false exhaustion', () => {
+    const stg1 = makeStage('stg-1', 'Stage 1', 'STAGE');
+    const stg2 = makeStage('stg-2', 'Stage 2', 'STAGE');
+    const jr1 = makeComp('c1', 'Junior Song', 'cat-jr', 'Junior', { durationMinutes: 30 });
+    const jr2 = makeComp('c2', 'Junior Dance', 'cat-jr', 'Junior', { durationMinutes: 30 });
+    const sr1 = makeComp('c3', 'Senior Song', 'cat-sr', 'Senior', { durationMinutes: 30 });
+
+    // Tight 60-minute window on 2 stages: 3 items x 30m MUST run 2 items concurrently in 09:00-09:30 and 1 in 09:30-10:00.
+    // Under old hard blocking, jr1 & jr2 couldn't share 09:00-09:30 and would fail!
+    const res = generateConflictFreeSchedule({
+      date: '2026-12-20',
+      timeWindows: [{ startTime: '09:00', endTime: '10:00' }],
+      competitions: [jr1, jr2, sr1],
+      stages: [stg1, stg2],
+      registrations: [
+        makeSoloReg('r1', 'c1', 'p1'),
+        makeSoloReg('r2', 'c2', 'p2'),
+        makeSoloReg('r3', 'c3', 'p3'),
+      ],
+      existingSchedules: [],
+      allowParallelAcrossStages: true,
+      avoidBackToBackSameCategory: true,
+    });
+
+    expect(res.unscheduled).toHaveLength(0);
+    expect(res.slots).toHaveLength(3);
+    expect(calculateTimeWindowsCapacityMinutes([{ startTime: '09:00', endTime: '10:00' }])).toBe(60);
+  });
+
+  it('validates manually edited preview slots for stage overlap, bounds, mode mismatch, participant, judge, and sequential conflicts', () => {
+    const stgStage = makeStage('stg-1', 'Main Stage', 'STAGE');
+    const stgOff = makeStage('stg-2', 'Off Stage Hall', 'OFF_STAGE');
+    const c1 = makeComp('c1', 'Elocution', 'cat-jr', 'Junior', { durationMinutes: 30, performanceMode: 'STAGE' });
+    const c2 = makeComp('c2', 'Painting', 'cat-sr', 'Senior', { durationMinutes: 30, performanceMode: 'OFF_STAGE' });
+
+    const baseSlots = [
+      {
+        competitionId: 'c1',
+        competitionCode: 'ELC',
+        competitionName: 'Elocution',
+        categoryName: 'Junior',
+        type: 'SOLO' as const,
+        stageId: 'stg-1',
+        stageName: 'Main Stage',
+        date: '2026-12-20',
+        startTime: '09:00 AM',
+        endTime: '09:30 AM',
+        startMinutes: 540,
+        endMinutes: 570,
+        durationMinutes: 30,
+        status: 'SCHEDULED' as const,
+      },
+      {
+        // Put c2 on stg-1 (stage overlap + OFF_STAGE mode mismatch), overlapping participant p1, shared judge j1, and outside 09:00-09:40 window!
+        competitionId: 'c2',
+        competitionCode: 'PNT',
+        competitionName: 'Painting',
+        categoryName: 'Senior',
+        type: 'SOLO' as const,
+        stageId: 'stg-1',
+        stageName: 'Main Stage',
+        date: '2026-12-20',
+        startTime: '09:20 AM',
+        endTime: '09:50 AM',
+        startMinutes: 560,
+        endMinutes: 590,
+        durationMinutes: 30,
+        status: 'SCHEDULED' as const,
+      },
+    ];
+
+    const validation = validatePreviewSlotConflicts({
+      date: '2026-12-20',
+      slots: baseSlots,
+      timeWindows: [{ startTime: '09:00', endTime: '09:40' }],
+      competitions: [c1, c2],
+      stages: [stgStage, stgOff],
+      registrations: [makeSoloReg('r1', 'c1', 'p1'), makeSoloReg('r2', 'c2', 'p1')],
+      judgeAssignments: [
+        { competitionId: 'c1', judgeId: 'j1' },
+        { competitionId: 'c2', judgeId: 'j1' },
+      ],
+      existingSchedules: [],
+      stageBufferMinutes: 5,
+      participantBufferMinutes: 10,
+      allowParallelAcrossStages: false,
+      avoidJudgeOverlap: true,
+    });
+
+    expect(validation.valid).toBe(false);
+    const types = new Set(validation.conflicts.map(c => c.type));
+    expect(types.has('OUTSIDE_TIME_WINDOW')).toBe(true);
+    expect(types.has('STAGE_MODE_MISMATCH')).toBe(true);
+    expect(types.has('STAGE_OVERLAP')).toBe(true);
+    expect(types.has('PARTICIPANT_CLASH')).toBe(true);
+    expect(types.has('JUDGE_CLASH')).toBe(true);
+
+    // Move c2 cleanly to stgOff at 09:45-10:15 (no stage overlap with stgStage, but still violates sequential rule when parallel disabled)
+    const seqCheck = validatePreviewSlotConflicts({
+      date: '2026-12-20',
+      slots: [
+        baseSlots[0],
+        {
+          ...baseSlots[1],
+          stageId: 'stg-2',
+          stageName: 'Off Stage Hall',
+          startTime: '09:10 AM',
+          endTime: '09:40 AM',
+          startMinutes: 550,
+          endMinutes: 580,
+        },
+      ],
+      timeWindows: [{ startTime: '09:00', endTime: '11:00' }],
+      competitions: [c1, c2],
+      stages: [stgStage, stgOff],
+      registrations: [],
+      judgeAssignments: [],
+      existingSchedules: [],
+      allowParallelAcrossStages: false,
+    });
+    expect(seqCheck.valid).toBe(false);
+    expect(seqCheck.conflicts.some(c => c.type === 'SEQUENTIAL_VIOLATION')).toBe(true);
+  });
+
+  it('persists entered durationUpdates and rejects conflicting manual slots in /api/admin/schedules/auto-schedule', async () => {
+    const written = new Map<string, Record<string, unknown>>();
+    const collections: Record<string, Array<{ id: string; data: Record<string, unknown> }>> = {
+      'festivals/fest-1/competitions': [
+        { id: 'c-1', data: { code: 'CMP-01', name: 'Junior Solo', categoryId: 'cat-jr', categoryName: 'Junior', type: 'SOLO', performanceMode: 'STAGE' } },
+      ],
+      'festivals/fest-1/stages': [
+        { id: 'stg-1', data: { code: 'STG-01', name: 'Main Stage', stageMode: 'STAGE' } },
+      ],
+      'festivals/fest-1/registrations': [],
+      'festivals/fest-1/schedules': [],
+    };
+
+    const makeSnap = (id: string, data: Record<string, unknown>) => ({
+      exists: true,
+      id,
+      data: () => data,
+    });
+
+    mockGetAdminDb.mockReturnValue({
+      collection: (path: string) => ({
+        get: async () => {
+          const list = collections[path] || [];
+          return { empty: list.length === 0, size: list.length, docs: list.map(item => makeSnap(item.id, item.data)) };
+        },
+        where: () => ({
+          get: async () => {
+            const list = collections[path] || [];
+            return { empty: list.length === 0, size: list.length, docs: list.map(item => makeSnap(item.id, item.data)) };
+          },
+        }),
+      }),
+      doc: (path: string) => ({ path }),
+      runTransaction: async <T>(fn: (tx: unknown) => Promise<T>) => {
+        const tx = {
+          get: async (q: { get: () => Promise<unknown> }) => q.get(),
+          set: (ref: { path: string }, data: Record<string, unknown>) => {
+            written.set(ref.path, data);
+          },
+          delete: () => {},
+        };
+        return fn(tx);
+      },
+    });
+
+    const badReq = new NextRequest('http://localhost/api/admin/schedules/auto-schedule', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer tok', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        date: '2026-12-20',
+        timeWindows: [{ startTime: '09:00', endTime: '11:00' }],
+        stageIds: ['stg-1'],
+        competitionIds: ['c-1'],
+        slots: [
+          {
+            competitionId: 'c-1',
+            stageId: 'stg-1',
+            date: '2026-12-20',
+            startTime: '12:00 PM',
+            endTime: '12:30 PM',
+          },
+        ],
+      }),
+    });
+    const badRes = await autoScheduleRoute(badReq);
+    expect(badRes.status).toBe(409);
+
+    const okReq = new NextRequest('http://localhost/api/admin/schedules/auto-schedule', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer tok', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        date: '2026-12-20',
+        timeWindows: [{ startTime: '09:00', endTime: '11:00' }],
+        stageIds: ['stg-1'],
+        competitionIds: ['c-1'],
+        durationUpdates: { 'c-1': 40 },
+        slots: [
+          {
+            competitionId: 'c-1',
+            stageId: 'stg-1',
+            date: '2026-12-20',
+            startTime: '09:00 AM',
+            endTime: '09:40 AM',
+          },
+        ],
+      }),
+    });
+    const okRes = await autoScheduleRoute(okReq);
+    expect(okRes.status).toBe(200);
+    expect(written.get('festivals/fest-1/competitions/c-1')).toMatchObject({ durationMinutes: 40 });
   });
 });
